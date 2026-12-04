@@ -46,8 +46,18 @@ const syncStaffContractStatus = async (staffId, transaction = null) => {
 
 const { toContractResponse } = require('../services/contractResponse');
 const { planContractChange, overlaps, localToday, error: contractError } = require('../services/contractTimeline');
-const { snapshotTerms } = require('../services/contractTerms');
+const { snapshotTerms, termsFor } = require('../services/contractTerms');
 const { buildContractPolicies } = require('../services/contractPolicies');
+
+const getSalaryComponents = async (req, res) => {
+  try {
+    const [rows] = await sequelize.query('SELECT id, name, code, type, calculation_type, default_amount FROM salary_component_masters WHERE is_active = 1 ORDER BY name');
+    return res.json(rows.map(row => ({ id: row.id, name: row.name, code: row.code, type: row.type, calculationType: row.calculation_type, amount: row.default_amount })));
+  } catch (err) {
+    console.error('Unable to load salary components:', err.message);
+    return res.status(500).json({ message: 'Unable to load salary components. Check that the salary component master table is available.' });
+  }
+};
 
 const getAll = async (req, res) => {
   try {
@@ -113,6 +123,14 @@ const createOrUpdate = async (req, res) => {
     if (!payload.employeeId) { await t.rollback(); return res.status(400).json({ message: 'Employee is required.' }); }
     if (!payload.typeId) { await t.rollback(); return res.status(400).json({ message: 'Contract type is required.' }); }
     if (!payload.startDate) { await t.rollback(); return res.status(400).json({ message: 'Start date is required.' }); }
+
+    if (payload.salaryComponents !== undefined) {
+      const rows = payload.salaryComponents;
+      const valid = Array.isArray(rows) && rows.length > 0 && rows.length <= 30 && rows.every(c => c && typeof c.name === 'string' && c.name.trim() && c.name.length <= 150 && ['earning', 'deduction'].includes(c.type) && ['fixed', 'percentage'].includes(c.calculationType) && /^(?:\d+)(?:\.\d{1,2})?$/.test(String(c.amount)) && Number(c.amount) > 0);
+      const basic = valid && rows.filter(c => c.type === 'earning' && c.calculationType === 'fixed' && String(c.code).toUpperCase() === 'BASIC');
+      const keys = valid && rows.map(c => String(c.id || c.code || c.name).toLowerCase());
+      if (!valid || basic.length !== 1 || new Set(keys).size !== keys.length) contractError('Enter one fixed basic salary and valid, uniquely named salary components with positive amounts and at most two decimal places.', 400);
+    }
 
     // Generate contract code sequentially if new
     let contractCode = payload.code;
@@ -209,6 +227,7 @@ const createOrUpdate = async (req, res) => {
       flatFields.current_version = Number(predecessor.current_version || 1) + 1;
       if (plan.predecessorEnd) await predecessor.update({ original_end_date: predecessor.original_end_date || predecessor.end_date, end_date: plan.predecessorEnd }, { transaction: t });
     }
+    const existingSalary = contract ? termsFor(contract).salaryComponents : predecessor ? termsFor(predecessor).salaryComponents : undefined;
     if (contract) await contract.update(flatFields, { transaction: t });
     else {
       flatFields.code = contractCode;
@@ -233,7 +252,7 @@ const createOrUpdate = async (req, res) => {
       ],
     });
 
-    await reloadedContract.update({ terms_snapshot: snapshotTerms(reloadedContract) }, { transaction: t });
+    await reloadedContract.update({ terms_snapshot: { ...snapshotTerms(reloadedContract), ...(payload.salaryComponents !== undefined ? { salaryComponents: payload.salaryComponents } : existingSalary !== undefined ? { salaryComponents: existingSalary } : {}) } }, { transaction: t });
     await t.commit();
     await syncStaffContractStatus(flatFields.employee_id);
     return res.json(toContractResponse(reloadedContract));
@@ -262,6 +281,7 @@ const remove = async (req, res) => {
 };
 
 module.exports = {
+  getSalaryComponents,
   getAll,
   getOne,
   createOrUpdate,

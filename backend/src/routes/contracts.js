@@ -9,6 +9,7 @@ router.get('/:id/document/download', authenticate, requireAdmin, documents.downl
 router.post('/:id/document', authenticate, requireAdmin, documents.uploadMiddleware, documents.uploadDocument);
 
 router.get('/', contractController.getAll);
+router.get('/salary-components/active', contractController.getSalaryComponents);
 router.get('/:id', contractController.getOne);
 router.post('/', contractController.createOrUpdate);
 router.delete('/:id', contractController.remove);

@@ -1,5 +1,6 @@
 import React from 'react';
 import ContractDocuments from './ContractDocuments';
+import { formatCurrency } from '../../../utils/format';
 
 const show = (value: any) => value === undefined || value === null || value === '' ? 'Not configured' : String(value);
 
@@ -10,6 +11,7 @@ export function ContractDetailsContent({ contract }: { contract: any }) {
   const leaves = contract.leaveAllocations || [];
   const holidays = contract.holidays || [];
   const days = contract.operationalDays || [];
+  const salaryComponents = contract.salaryComponents || [];
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <Section title="Documents"><ContractDocuments key={contract.id} contract={contract} /></Section>
@@ -19,6 +21,10 @@ export function ContractDetailsContent({ contract }: { contract: any }) {
         ['Probation Period', contract.probationPeriodMonths == null ? null : `${contract.probationPeriodMonths} months`],
         ['Notice Period', contract.noticePeriodDays == null ? null : `${contract.noticePeriodDays} days`],
       ]} /></Section>
+      <Section title="Salary Details">
+        {salaryComponents.length ? <div className="overflow-hidden rounded-xl border border-slate-200">{salaryComponents.map((component: any, index: number) => <div key={component.id || component.code || index} className="flex items-center justify-between gap-4 border-b border-slate-100 px-4 py-3 last:border-0"><div><p className="text-sm font-semibold text-slate-900">{component.name}</p><p className="mt-1 text-xs text-slate-500">{component.type === 'earning' ? 'Earning' : 'Deduction'} / {component.calculationType === 'percentage' ? 'Percentage' : 'Fixed monthly'}</p></div><span className="text-sm font-semibold tabular-nums text-slate-900">{component.calculationType === 'percentage' ? `${component.amount}%` : formatCurrency(component.amount)}</span></div>)}</div> : <p className="text-sm text-slate-500">No salary components were saved for this contract.</p>}
+        {salaryComponents.length > 0 && <p className="mt-3 text-xs text-slate-500">These are the saved contract terms. Payroll amounts depend on attendance, proration and salary settings.</p>}
+      </Section>
       <Section title="Work Schedule"><Facts fields={[
         ['Operational Shift', contract.shiftName], ['Shift Hours', contract.shiftStartTime && contract.shiftEndTime ? `${contract.shiftStartTime} – ${contract.shiftEndTime}` : null],
         ['Work Week', contract.workWeekName], ['Working Days', days.length ? days.join(', ') : null],

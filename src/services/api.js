@@ -24,6 +24,7 @@ const handleResponse = async (res) => {
   return data;
 };
 
+export const fetchSalaryComponents = async () => handleResponse(await fetch(`${API_BASE}/contracts/salary-components/active`, { headers: authHeaders() }));
 export const fetchPayroll = async (month) => handleResponse(await fetch(`${API_BASE}/payroll?${new URLSearchParams({ month })}`, { headers: authHeaders() }));
 export const fetchSalarySettings = async () => handleResponse(await fetch(`${API_BASE}/payroll/settings`, { headers: authHeaders() }));
 export const saveSalarySettings = async (payload) => handleResponse(await fetch(`${API_BASE}/payroll/settings`, { method: 'PUT', headers: authHeaders(), body: JSON.stringify(payload) }));

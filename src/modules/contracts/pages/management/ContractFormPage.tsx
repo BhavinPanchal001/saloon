@@ -6,11 +6,12 @@ import {
 } from 'lucide-react';
 import { useToastStore } from '../../../../stores/toastStore';
 import { 
-  fetchStaff, saveContract, fetchContractById, fetchContracts,
+  fetchSalarySettings, fetchSalaryComponents, fetchStaff, saveContract, fetchContractById, fetchContracts,
   fetchContractGroups, fetchContractTypes, fetchShifts, 
   fetchWorkWeeks, fetchHolidayTemplates, fetchLeaveTypes, fetchHolidays 
 } from '../../../../services/api';
 import { ContractStatus } from '../../types';
+import { formatCurrency } from '../../../../utils/format';
 import { findContractConflicts, revisionCandidates, previousContractEnd } from '../../../../../shared/contractOverlap.js';
 
 const normalizeDateStr = (str?: string): string => {
@@ -40,10 +41,11 @@ const formatDateForDisplay = (str?: string): string => {
 const WIZARD_STEPS = [
   { id: 1, key: 'basic', label: 'Basic Info' },
   { id: 2, key: 'timeline', label: 'Timeline & Policies' },
-  { id: 3, key: 'overtime', label: 'Overtime' },
-  { id: 4, key: 'leaves', label: 'Leave & Employee Config' },
-  { id: 5, key: 'schedule', label: 'Work Schedule' },
-  { id: 6, key: 'review', label: 'Review & Finish' },
+  { id: 3, key: 'salary', label: 'Salary' },
+  { id: 4, key: 'overtime', label: 'Overtime' },
+  { id: 5, key: 'leaves', label: 'Leave & Employee Config' },
+  { id: 6, key: 'schedule', label: 'Work Schedule' },
+  { id: 7, key: 'review', label: 'Review & Finish' },
 ];
 
 const DEFAULT_LEAVE_TYPES = [
@@ -119,6 +121,7 @@ const ContractFormPage: React.FC = () => {
       if (!cancelled) setFormData((previous: any) => ({
         ...previous, ...data,
         ...(revisionId ? { id: undefined, code: '', previousContractId: data.id, previousContractCode: data.code, previousStartDate: data.startDate, currentVersion: Number(data.currentVersion || 1) + 1, startDate: revisionStart, endDate: data.endDate || '', groupId: data.groupId || '', status: ContractStatus.ACTIVE } : {}),
+        salaryComponents: data.salaryComponents?.length ? data.salaryComponents : [{ code: 'BASIC', name: 'Basic Salary', type: 'earning', calculationType: 'fixed', amount: '' }],
         selectedLeaves: data.selectedLeaves || [], selectedHolidays: data.selectedHolidays || [], leaveCounts: data.leaveCounts || {},
         allowOvertime: Boolean(data.overtime?.enabled),
         probationPeriodMonths: data.probationPeriodMonths ?? 0, noticePeriodDays: data.noticePeriodDays ?? 30,
@@ -137,6 +140,13 @@ const ContractFormPage: React.FC = () => {
   const [leaveTypesList, setLeaveTypesList] = useState<any[]>([]);
   const [holidaysList, setHolidaysList] = useState<any[]>([]);
 
+  const [salaryMasters, setSalaryMasters] = useState<any[]>([]);
+  const [salaryMasterError, setSalaryMasterError] = useState('');
+  const [salaryModalOpen, setSalaryModalOpen] = useState(false);
+  const [salaryDraft, setSalaryDraft] = useState<any[]>([]);
+  const [salaryBasis, setSalaryBasis] = useState('');
+  useEffect(() => { fetchSalarySettings().then((result: any) => setSalaryBasis(result.policy?.deductionBase || '')).catch(() => setSalaryBasis('')); }, []);
+  useEffect(() => { fetchSalaryComponents().then(setSalaryMasters).catch((error: any) => setSalaryMasterError(error.message || 'Unable to load salary components.')); }, []);
   const [existingContracts, setExistingContracts] = useState<any[]>([]);
   const [contractsLoaded, setContractsLoaded] = useState(false);
   useEffect(() => {
@@ -164,6 +174,7 @@ const ContractFormPage: React.FC = () => {
 
     // Step 3: Financials
     allowOvertime: false,
+    salaryComponents: [{ code: 'BASIC', name: 'Basic Salary', type: 'earning', calculationType: 'fixed', amount: '' }],
 
     // Step 4: Leaves & Holidays
     selectedLeaves: [],
@@ -320,6 +331,14 @@ const ContractFormPage: React.FC = () => {
     }
   }, [selectedGroup?.id, selectedGroup?.startDate, selectedGroup?.endDate]);
 
+  const validSalary = () => {
+    const rows = formData.salaryComponents;
+    const valid = Array.isArray(rows) && rows.length > 0 && rows.length <= 30 && rows.every((c: any) => c.name?.trim() && /^(?:\d+)(?:\.\d{1,2})?$/.test(String(c.amount)) && Number(c.amount) > 0);
+    const basic = valid && rows.filter((c: any) => c.type === 'earning' && c.calculationType === 'fixed' && String(c.code).toUpperCase() === 'BASIC');
+    const keys = valid && rows.map((c: any) => String(c.id || c.code || c.name).toLowerCase());
+    if (!valid || basic.length !== 1 || new Set(keys).size !== keys.length) { toast.error('Enter one fixed basic salary and unique components with positive amounts and up to two decimal places.'); return false; }
+    return true;
+  };
   // Validation function for step navigation
   const validateCurrentStep = (): boolean => {
     if (currentStep === 1) {
@@ -364,12 +383,13 @@ const ContractFormPage: React.FC = () => {
         }
       }
     }
+    if (currentStep === 3 && !validSalary()) return false;
     return true;
   };
 
   const handleNextStep = () => {
     if (validateCurrentStep()) {
-      setCurrentStep(prev => Math.min(prev + 1, 6));
+      setCurrentStep(prev => Math.min(prev + 1, 7));
     }
   };
 
@@ -385,6 +405,7 @@ const ContractFormPage: React.FC = () => {
       return;
     }
     if (!canContinueTimeline()) { setCurrentStep(2); return; }
+    if (!validSalary()) { setCurrentStep(3); return; }
     setIsSaving(true);
     try {
       await saveContract(formData);
@@ -483,7 +504,7 @@ const ContractFormPage: React.FC = () => {
                 Previous
               </button>
             )}
-            {currentStep < 6 ? (
+            {currentStep < 7 ? (
               <button
                 onClick={handleNextStep}
                 className="px-4 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-xs flex items-center gap-1 cursor-pointer"
@@ -746,7 +767,38 @@ const ContractFormPage: React.FC = () => {
           )}
 
           {/* STEP 3: FINANCIALS (Image 4) */}
-          {currentStep === 3 && (
+          {currentStep === 3 && (() => {
+            const basicAmount = Number(formData.salaryComponents.find((c: any) => String(c.code).toUpperCase() === 'BASIC')?.amount || 0);
+            const rounded = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+            const totalEarnings = formData.salaryComponents.filter((c: any) => c.type === 'earning').reduce((sum: number, c: any) => sum + rounded(c.calculationType === 'percentage' ? basicAmount * Number(c.amount || 0) / 100 : Number(c.amount || 0)), 0);
+            const deductionBase = salaryBasis === 'basic' ? basicAmount : totalEarnings;
+            const hasPercentageDeduction = formData.salaryComponents.some((c: any) => c.type === 'deduction' && c.calculationType === 'percentage');
+            const canEstimate = !hasPercentageDeduction || ['basic', 'gross'].includes(salaryBasis);
+            const deductions = formData.salaryComponents.filter((c: any) => c.type === 'deduction').reduce((sum: number, c: any) => sum + rounded(c.calculationType === 'percentage' ? deductionBase * Number(c.amount || 0) / 100 : Number(c.amount || 0)), 0);
+            return <div className="rounded-2xl border border-slate-100 bg-white p-6 space-y-4">
+              <div><h3 className="text-base font-bold text-slate-900">Salary components</h3><p className="text-sm text-slate-500">Select components and enter the amounts for this contract.</p></div>
+              {salaryMasterError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{salaryMasterError}</p>}
+              <button type="button" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white" onClick={() => { setSalaryDraft(formData.salaryComponents.map((row: any) => ({ ...row }))); setSalaryModalOpen(true); }}>Configure salary components</button>
+              {!salaryMasterError && salaryMasters.length === 0 && <p className="text-sm text-slate-500">No active salary components are available in the master list.</p>}
+              <div className="overflow-hidden rounded-lg border border-slate-200">{formData.salaryComponents.map((component: any, index: number) => {
+                const basic = String(component.code).toUpperCase() === 'BASIC';
+                return <div key={component.id || component.code || index} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 last:border-0"><div><p className="text-sm font-semibold text-slate-900">{component.name}</p><p className="text-xs text-slate-500">{component.type === 'earning' ? 'Earning' : 'Deduction'} / {component.calculationType === 'fixed' ? 'Fixed' : 'Percentage'}</p></div><div className="flex items-center gap-2"><label className="sr-only" htmlFor={`salary-amount-${index}`}>{component.name} amount</label><input id={`salary-amount-${index}`} type="number" min="0.01" step="0.01" className="w-32 rounded-lg border border-slate-200 p-2 text-right text-sm" value={component.amount} onChange={e => { const amount = e.target.value; setFormData((previous: any) => ({ ...previous, salaryComponents: previous.salaryComponents.map((row: any, i: number) => i === index ? { ...row, amount } : row) })); }} /><span className="text-xs text-slate-500">{component.calculationType === 'percentage' ? '%' : 'RM'}</span>{!basic && <button type="button" aria-label={`Remove ${component.name}`} className="p-2 text-slate-600" onClick={() => setFormData((previous: any) => ({ ...previous, salaryComponents: previous.salaryComponents.filter((_: any, i: number) => i !== index) }))}><X className="h-4 w-4" /></button>}</div></div>;
+              })}</div>
+              <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm"><div className="flex justify-between"><span>Monthly earnings</span><strong>{formatCurrency(totalEarnings)}</strong></div><div className="flex justify-between"><span>Estimated deductions</span><strong>{canEstimate ? formatCurrency(deductions) : 'Set deduction basis in Salary Settings'}</strong></div><div className="flex justify-between border-t border-slate-200 pt-2"><span>Estimated net salary</span><strong>{canEstimate ? formatCurrency(totalEarnings - deductions) : 'Unavailable'}</strong></div></div>
+              <p className="text-xs text-slate-500">Full-month estimate before attendance, leave and payroll adjustments. Percentage deductions use {salaryBasis === 'basic' ? 'basic salary' : salaryBasis === 'gross' ? 'contract earnings' : 'the basis in Salary Settings'}. Actual payroll depends on attendance and proration.</p>
+              {salaryModalOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setSalaryModalOpen(false)}><div role="dialog" aria-modal="true" aria-labelledby="salary-dialog-title" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}><div className="flex justify-between gap-3"><div><h3 id="salary-dialog-title" className="font-bold text-slate-900">Configure Salary Components</h3><p className="mt-1 text-sm text-slate-500">Select the components and enter the values.</p></div><button type="button" aria-label="Close salary component dialog" onClick={() => setSalaryModalOpen(false)}><X className="h-5 w-5 text-slate-500" /></button></div><div className="mt-6 grid gap-3 sm:grid-cols-2">{(() => {
+                const list = [...salaryDraft, ...salaryMasters.filter((m: any) => String(m.code).toUpperCase() !== 'BASIC' && !salaryDraft.some((c: any) => String(c.id || '') === String(m.id) || (c.code && String(c.code).toLowerCase() === String(m.code).toLowerCase())))];
+                return list.map((component: any, index: number) => {
+                  const selectedIndex = salaryDraft.findIndex((c: any) => c === component);
+                  const selected = selectedIndex >= 0;
+                  const basic = String(component.code).toUpperCase() === 'BASIC';
+                  return <div key={component.id || component.code || index} className={`rounded-lg border p-3 ${selected ? 'border-blue-200 bg-blue-50' : 'border-slate-200 bg-slate-50'}`}><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={selected} disabled={basic} onChange={e => setSalaryDraft(rows => e.target.checked ? [...rows, { ...component, amount: Number(component.amount) > 0 ? component.amount : '' }] : rows.filter((_, i) => i !== selectedIndex))} /><span><strong className="block font-semibold">{component.name}</strong><span className="text-xs text-slate-500">{component.type === 'earning' ? 'Earning' : 'Deduction'} / {component.calculationType === 'fixed' ? 'Fixed' : 'Percentage'}</span></span></label>{selected && <div className="mt-3 flex items-center gap-2"><input aria-label={`${component.name} amount`} type="number" min="0.01" step="0.01" className="w-full rounded-md border border-slate-200 bg-white p-2 text-right text-sm" value={component.amount} onChange={e => { const amount = e.target.value; setSalaryDraft(rows => rows.map((row, i) => i === selectedIndex ? { ...row, amount } : row)); }} /><span className="text-xs text-slate-500">{component.calculationType === 'percentage' ? '%' : 'RM'}</span></div>}</div>;
+                });
+              })()}</div><div className="mt-6 flex justify-end gap-2"><button type="button" className="rounded-lg border border-slate-200 px-4 py-2 text-sm" onClick={() => setSalaryModalOpen(false)}>Cancel</button><button type="button" className="rounded-lg bg-navy-900 px-4 py-2 text-sm font-semibold text-white" onClick={() => { if (salaryDraft.some((c: any) => !/^(?:\d+)(?:\.\d{1,2})?$/.test(String(c.amount)) || Number(c.amount) <= 0)) { toast.error('Enter a positive amount with up to two decimal places for every selected component.'); return; } setFormData((previous: any) => ({ ...previous, salaryComponents: salaryDraft })); setSalaryModalOpen(false); }}>Save changes</button></div></div></div>}
+            </div>;
+          })()}
+
+          {currentStep === 4 && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Overtime</h3>
@@ -770,7 +822,7 @@ const ContractFormPage: React.FC = () => {
           )}
 
           {/* STEP 4: LEAVE & EMPLOYEE CONFIG (Image 5) */}
-          {currentStep === 4 && (
+          {currentStep === 5 && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Leave & Holiday Configuration</h3>
@@ -922,7 +974,7 @@ const ContractFormPage: React.FC = () => {
           )}
 
           {/* STEP 5: WORK SCHEDULE */}
-          {currentStep === 5 && (
+          {currentStep === 6 && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Work Schedule</h3>
@@ -964,7 +1016,7 @@ const ContractFormPage: React.FC = () => {
           )}
 
           {/* STEP 6: REVIEW & FINISH */}
-          {currentStep === 6 && (
+          {currentStep === 7 && (
             <div className="space-y-6 animate-in fade-in duration-200">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Review & Finish</h3>
@@ -1015,7 +1067,7 @@ const ContractFormPage: React.FC = () => {
               </button>
             ) : <div />}
 
-            {currentStep < 6 ? (
+            {currentStep < 7 ? (
               <button
                 type="button"
                 onClick={handleNextStep}

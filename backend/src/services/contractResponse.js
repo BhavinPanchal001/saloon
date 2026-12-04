@@ -33,6 +33,7 @@ const toContractResponse = (contract) => {
     status: contract.status,
     effectiveStatus: contract.status !== 'active' ? contract.status : contract.start_date > localToday() ? 'scheduled' : contract.end_date && contract.end_date < localToday() ? 'ended' : 'active',
     notes: contract.notes || '',
+    salaryComponents: terms.salaryComponents || [],
     shiftId: contract.shift_id || '',
     shiftName: shift ? shift.name : '',
     workWeekId: contract.work_week_id || '',
