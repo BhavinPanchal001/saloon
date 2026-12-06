@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { ListStatsBar } from "../../components/ui/ListLayout";
 import { Monitor, Plus, Edit2, Trash2, CheckCircle2, Lock, RefreshCw } from "lucide-react";
 import { useAuthStore } from "../../stores/authStore";
 import { useToastStore } from "../../stores/toastStore";
@@ -128,16 +129,18 @@ export function POSTerminalsPage() {
     }
   };
 
+  const activeShiftCount = terminals.filter((t) => t.shifts && t.shifts.length > 0).length;
+
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-3">
       <PageHeader
         title="POS Terminals Management"
-        subtitle="Configure register terminals and till counters per outlet"
+        description="Configure register terminals and till counters per outlet."
         action={
           canManageTerminals ? (
             <button
               onClick={handleOpenCreate}
-              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 transition shadow-md"
+              className="btn-premium-primary"
             >
               <Plus className="w-4 h-4" /> Add New Terminal
             </button>
@@ -145,14 +148,22 @@ export function POSTerminalsPage() {
         }
       />
 
+      <ListStatsBar
+        items={[
+          { label: "Total Terminals", value: terminals.length },
+          { label: "Shift Active", value: activeShiftCount, tone: "warning" },
+          { label: "Available", value: terminals.length - activeShiftCount, tone: "success" },
+        ]}
+      />
+
       {/* Outlet Selector Bar */}
-      <div className="p-4 rounded-2xl bg-white border border-navy-100 shadow-sm flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3 w-full max-w-xs">
-          <label className="text-xs font-bold text-navy-700 whitespace-nowrap">Selected Outlet:</label>
+      <div className="glass-card !p-2.5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          <label className="text-xs font-semibold text-[var(--ui-muted)] whitespace-nowrap">Outlet:</label>
           <select
             value={selectedOutletId}
             onChange={(e) => setSelectedOutletId(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-navy-200 bg-white text-navy-900 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text)] min-w-[180px]"
           >
             {outlets.map((o) => (
               <option key={o.id} value={o.id}>
@@ -164,105 +175,107 @@ export function POSTerminalsPage() {
 
         <button
           onClick={() => loadTerminals(selectedOutletId)}
-          className="px-3.5 py-2 bg-navy-50 hover:bg-navy-100 text-navy-800 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition"
+          className="btn-premium-outline !py-1.5 !px-3 text-xs"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
         </button>
       </div>
 
-      {/* Terminals Grid */}
+      {/* Terminals Table */}
       {loading ? (
-        <div className="p-12 text-center bg-white rounded-2xl border border-navy-100 shadow-sm">
-          <RefreshCw className="w-8 h-8 text-indigo-600 animate-spin mx-auto mb-3" />
-          <p className="text-xs text-slate-500 font-medium">Loading register terminals...</p>
+        <div className="glass-card p-10 text-center">
+          <RefreshCw className="w-6 h-6 text-[var(--ui-accent)] animate-spin mx-auto mb-2" />
+          <p className="text-xs text-[var(--ui-muted)]">Loading register terminals...</p>
         </div>
       ) : terminals.length === 0 ? (
-        <div className="p-12 text-center bg-white rounded-2xl border border-navy-100 shadow-sm">
-          <Monitor className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <h4 className="font-bold text-navy-900 text-base mb-1">No Terminals Found</h4>
-          <p className="text-xs text-slate-500 mb-4">No POS terminals configured for this outlet yet.</p>
+        <div className="glass-card p-10 text-center">
+          <Monitor className="w-10 h-10 text-[var(--ui-muted)] mx-auto mb-2 opacity-60" />
+          <h4 className="font-semibold text-sm mb-1">No Terminals Found</h4>
+          <p className="text-xs text-[var(--ui-muted)] mb-3">No POS terminals configured for this outlet yet.</p>
           {canManageTerminals && (
             <button
               onClick={handleOpenCreate}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold inline-flex items-center gap-2 transition"
+              className="btn-premium-primary"
             >
               <Plus className="w-4 h-4" /> Add First Terminal
             </button>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {terminals.map((term) => {
-            const activeShift = term.shifts && term.shifts.length > 0 ? term.shifts[0] : null;
-
-            return (
-              <div
-                key={term.id}
-                className="p-5 rounded-2xl bg-white border border-navy-100 shadow-sm space-y-4 flex flex-col justify-between hover:border-indigo-300 transition"
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-3">
-                    <div
-                      className={`flex h-12 w-12 items-center justify-center rounded-2xl font-bold shadow-xs ${
-                        activeShift
-                          ? "bg-amber-100 text-amber-700"
-                          : "bg-emerald-100 text-emerald-700"
-                      }`}
-                    >
-                      <Monitor className="w-6 h-6" />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-navy-900 text-base">{term.name}</h4>
-                      <span className="text-xs px-2 py-0.5 rounded-md bg-navy-50 font-mono font-bold text-navy-700">
-                        {term.code}
-                      </span>
-                    </div>
-                  </div>
-                  {canManageTerminals && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => handleOpenEdit(term)}
-                        className="flex h-8 w-8 items-center justify-center rounded-xl bg-navy-50 text-navy-500 hover:bg-navy-100 hover:text-navy-800 transition"
-                        title="Edit"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDeactivate(term)}
-                        className="flex h-8 w-8 items-center justify-center rounded-xl bg-red-50 text-red-500 hover:bg-red-100 hover:text-red-700 transition"
-                        title="Deactivate"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div className="p-3.5 rounded-xl bg-navy-50/60 border border-navy-100 text-xs">
-                  {activeShift ? (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between font-bold text-amber-700">
-                        <span className="inline-flex items-center gap-1">
-                          <Lock className="w-3.5 h-3.5" /> Shift Active
+        <div className="table-container">
+          <div className="overflow-x-auto">
+            <table className="premium-table">
+              <thead>
+                <tr>
+                  <th>Terminal</th>
+                  <th>Code</th>
+                  <th>Shift Status</th>
+                  <th>Cashier</th>
+                  <th>Opened At</th>
+                  {canManageTerminals && <th className="text-right">Actions</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {terminals.map((term) => {
+                  const activeShift = term.shifts && term.shifts.length > 0 ? term.shifts[0] : null;
+                  return (
+                    <tr key={term.id}>
+                      <td>
+                        <div className="flex items-center gap-2 font-semibold text-[var(--ui-text)]">
+                          <Monitor className="w-4 h-4 text-[var(--ui-accent)] shrink-0" />
+                          <span>{term.name}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <span className="px-2 py-0.5 rounded bg-[var(--ui-surface-2)] border border-[var(--ui-border)] font-mono text-[11px] font-semibold">
+                          {term.code}
                         </span>
-                        <span>Shift #{activeShift.id}</span>
-                      </div>
-                      <p className="text-slate-600 font-medium">
-                        Cashier: <strong className="text-navy-900">{activeShift.user?.name || "Staff"}</strong>
-                      </p>
-                      <p className="text-slate-500 text-[11px]">
-                        Opened at: {new Date(activeShift.opened_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 font-bold text-emerald-700">
-                      <CheckCircle2 className="w-4 h-4" /> Available for Shift
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                      </td>
+                      <td>
+                        {activeShift ? (
+                          <span className="status-badge status-warning gap-1">
+                            <Lock className="w-3 h-3" /> Shift #{activeShift.id} Active
+                          </span>
+                        ) : (
+                          <span className="status-badge status-success gap-1">
+                            <CheckCircle2 className="w-3 h-3" /> Available
+                          </span>
+                        )}
+                      </td>
+                      <td className="font-medium">
+                        {activeShift ? (activeShift.user?.name || "Staff") : "—"}
+                      </td>
+                      <td className="text-[var(--ui-muted)] tabular-nums">
+                        {activeShift
+                          ? new Date(activeShift.opened_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                          : "—"}
+                      </td>
+                      {canManageTerminals && (
+                        <td className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => handleOpenEdit(term)}
+                              className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                              title="Edit Terminal"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDeactivate(term)}
+                              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                              title="Deactivate Terminal"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

@@ -1,23 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { PageHeader } from '../../../components/ui/PageHeader';
+import { ListStatsBar } from '../../../components/ui/ListLayout';
+import { ConfirmModal } from '../../../components/ui/Modal';
 import { LoadingState } from '../../../components/ui/LoadingState';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { useToastStore } from '../../../stores/toastStore';
 import { fetchServiceByIdFromAPI, deleteServiceAPI, fetchOutletsFromAPI } from '../../../services/api';
 import { formatCurrency } from '../../../utils/format';
 import {
-  Scissors,
-  Clock,
-  DollarSign,
   Package,
   ArrowLeft,
-  Edit,
+  Edit2,
   Trash2,
   ChevronRight,
-  CheckCircle,
-  AlertCircle,
-  Store,
+  Copy,
 } from 'lucide-react';
 
 const ServiceDetailPage: React.FC = () => {
@@ -100,138 +97,109 @@ const ServiceDetailPage: React.FC = () => {
     );
   }
 
+  const linkedOutletNames = service.assignedOutletIds?.length
+    ? outlets.filter((o) => service.assignedOutletIds.includes(o.id)).map((o) => o.name)
+    : [];
+
   return (
-    <div className="space-y-6">
-      {/* Header with Actions */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
+    <div className="space-y-3.5">
+      {/* Compact Header Card */}
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <Link
             to="/services"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50"
+            className="btn-premium-outline !px-2.5 !py-1.5 text-xs shrink-0"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft className="h-3.5 w-3.5" /> Back
           </Link>
-          <div>
-            <h1 className="text-3xl font-bold text-navy-900">{service.serviceName}</h1>
-            <div className="mt-1 flex items-center gap-2 text-sm text-slate-500">
-              <span>Service ID: {service.id}</span>
-              <span>•</span>
-              <span className={service.active ? 'text-emerald-600' : 'text-rose-600'}>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-base font-semibold text-[var(--ui-text)] truncate">{service.serviceName}</h1>
+              <span className={`status-badge ${service.active ? 'status-active' : 'status-danger'}`}>
                 {service.active ? 'Active' : 'Inactive'}
               </span>
             </div>
+            <p className="text-xs text-[var(--ui-muted)]">
+              Service #{service.id} · {service.category || 'General'}
+            </p>
           </div>
         </div>
-        <div className="flex gap-3">
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
-            onClick={handleDelete}
-            className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-medium text-rose-700 transition-colors hover:bg-rose-100"
+            type="button"
+            onClick={() => navigate(`/services/add?duplicate=${id}`)}
+            className="btn-premium-outline"
           >
-            <Trash2 className="h-4 w-4" />
-            Delete
+            <Copy className="h-3.5 w-3.5" /> Duplicate
           </button>
-          <Link
-            to={`/services/edit/${id}`}
-            className="btn-premium-primary flex items-center gap-2"
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="btn-premium border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
           >
-            <Edit className="h-4 w-4" />
-            Edit Service
+            <Trash2 className="h-3.5 w-3.5" /> Delete
+          </button>
+          <Link to={`/services/edit/${id}`} className="btn-premium-primary">
+            <Edit2 className="h-3.5 w-3.5" /> Edit Service
           </Link>
         </div>
       </div>
 
-      {/* Quick Stats */}
-      <div className="grid gap-4 md:grid-cols-4">
-        <div className="glass-card p-6">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-black uppercase tracking-widest text-slate-400">Price</p>
-              <p className="mt-2 text-2xl font-black text-navy-900">{formatCurrency(service.servicePrice)}</p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-50 text-gold-600">
-              <DollarSign className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
+      <ListStatsBar
+        items={[
+          { label: 'Menu Price', value: formatCurrency(service.servicePrice), tone: 'accent' },
+          { label: 'Duration', value: `${service.serviceDuration} min` },
+          { label: 'Linked Products', value: service.product_linkages?.length || 0, tone: 'warning' },
+          { label: 'Outlets', value: linkedOutletNames.length > 0 ? linkedOutletNames.length : 'All', tone: 'success' },
+        ]}
+      />
 
-        <div className="glass-card p-6">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-black uppercase tracking-widest text-slate-400">Duration</p>
-              <p className="mt-2 text-2xl font-black text-navy-900">{service.serviceDuration} min</p>
+      {/* 12-Column Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+        {/* Left (8 cols): Service Info & Images */}
+        <div className="lg:col-span-8 space-y-3.5">
+          <div className="glass-card space-y-3">
+            <div className="pb-2 border-b border-[var(--ui-border)] text-xs font-semibold text-[var(--ui-text)]">
+              Service Information
             </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <Clock className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
-
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Service Details */}
-        <div className="lg:col-span-2 space-y-6">
-          <div className="glass-card p-6">
-            <h3 className="text-lg font-semibold text-navy-900">Service Information</h3>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-xl border border-slate-100 bg-white/50 p-4">
-                <p className="text-xs font-medium text-slate-500 uppercase">Service Type</p>
-                <p className="mt-1 font-medium text-navy-900">{service.serviceType || 'Standard Service'}</p>
+            <div className="grid gap-3 sm:grid-cols-2 text-xs">
+              <div className="p-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)]">
+                <p className="text-[11px] text-[var(--ui-muted)]">Service Type</p>
+                <p className="mt-0.5 font-semibold text-[var(--ui-text)]">{service.serviceType || 'Standard Service'}</p>
               </div>
-              <div className="rounded-xl border border-slate-100 bg-white/50 p-4">
-                <p className="text-xs font-medium text-slate-500 uppercase">Category</p>
-                <p className="mt-1 font-medium text-navy-900">{service.category || 'General'}</p>
+              <div className="p-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)]">
+                <p className="text-[11px] text-[var(--ui-muted)]">Category</p>
+                <p className="mt-0.5 font-semibold text-[var(--ui-text)]">{service.category || 'General'}</p>
               </div>
-              <div className="rounded-xl border border-slate-100 bg-white/50 p-4">
-                <p className="text-xs font-medium text-slate-500 uppercase">Status</p>
-                <div className="mt-1 flex items-center gap-2">
-                  {service.active ? (
-                    <>
-                      <CheckCircle className="h-4 w-4 text-emerald-600" />
-                      <span className="font-medium text-emerald-600">Active</span>
-                    </>
-                  ) : (
-                    <>
-                      <AlertCircle className="h-4 w-4 text-rose-600" />
-                      <span className="font-medium text-rose-600">Inactive</span>
-                    </>
-                  )}
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-100 bg-white/50 p-4">
-                <p className="text-xs font-medium text-slate-500 uppercase">Linked Outlets</p>
-                <p className="mt-1 font-medium text-navy-900">
-                  {service.assignedOutletIds && service.assignedOutletIds.length > 0 ? (
-                    outlets
-                      .filter((o) => service.assignedOutletIds.includes(o.id))
-                      .map((o) => o.name)
-                      .join(', ')
-                  ) : (
-                    <span className="italic text-slate-400">All Outlets</span>
-                  )}
+              <div className="sm:col-span-2 p-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)]">
+                <p className="text-[11px] text-[var(--ui-muted)]">Linked Outlets</p>
+                <p className="mt-0.5 font-semibold text-[var(--ui-text)]">
+                  {linkedOutletNames.length > 0 ? linkedOutletNames.join(', ') : 'All Outlets'}
                 </p>
               </div>
             </div>
 
             {service.serviceDescription && (
-              <div className="mt-6">
-                <p className="text-xs font-medium text-slate-500 uppercase">Description</p>
-                <p className="mt-2 text-sm leading-relaxed text-slate-700">{service.serviceDescription}</p>
+              <div className="pt-2 border-t border-[var(--ui-border)]">
+                <p className="text-[11px] font-semibold text-[var(--ui-muted)]">Description</p>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--ui-text)]">{service.serviceDescription}</p>
               </div>
             )}
           </div>
 
-          {/* Service Images */}
           {Array.isArray(service.images) && service.images.length > 0 && (
-            <div className="glass-card p-6">
-              <h3 className="text-lg font-semibold text-navy-900 mb-4">Service Images</h3>
-              <div className="flex flex-wrap gap-3">
+            <div className="glass-card space-y-2.5">
+              <div className="pb-2 border-b border-[var(--ui-border)] text-xs font-semibold text-[var(--ui-text)]">
+                Service Images ({service.images.length})
+              </div>
+              <div className="flex flex-wrap gap-2.5">
                 {service.images.map((src: string, idx: number) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => { setLightboxIndex(idx); setIsLightboxOpen(true); }}
-                    className="relative w-24 h-24 rounded-xl overflow-hidden border border-slate-200 hover:border-navy-400 transition-colors"
+                    className="relative w-20 h-20 rounded-lg overflow-hidden border border-[var(--ui-border)] hover:border-[var(--ui-accent)] transition-colors"
                   >
                     <img src={src} alt={`Service image ${idx + 1}`} className="w-full h-full object-cover" />
                   </button>
@@ -239,64 +207,79 @@ const ServiceDetailPage: React.FC = () => {
               </div>
             </div>
           )}
-
         </div>
 
-        {/* Sidebar Info */}
-        <div className="space-y-6">
-
-          {/* Linked Products */}
-          <div className="glass-card p-6">
-            <h3 className="text-lg font-semibold text-navy-900">Linked Products</h3>
+        {/* Right (4 cols): Linked Products & Quick Actions */}
+        <div className="lg:col-span-4 space-y-3.5">
+          <div className="glass-card space-y-2.5">
+            <div className="pb-2 border-b border-[var(--ui-border)] flex items-center justify-between">
+              <span className="text-xs font-semibold text-[var(--ui-text)]">Product Consumption</span>
+              <span className="text-[11px] text-[var(--ui-muted)] tabular-nums">
+                {service.product_linkages?.length || 0} item(s)
+              </span>
+            </div>
             {service.product_linkages && service.product_linkages.length > 0 ? (
-              <div className="mt-4 space-y-3">
+              <div className="space-y-2">
                 {service.product_linkages.map((linkage: any, index: number) => (
                   <div
                     key={linkage.inventoryId || index}
-                    className="flex items-center justify-between rounded-xl border border-slate-100 bg-white/50 p-3"
+                    className="flex items-center justify-between rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] p-2.5 text-xs"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gold-50">
-                        <Package className="h-4 w-4 text-gold-600" />
-                      </div>
-                      <div>
-                        <p className="font-medium text-navy-900">{linkage.productName || `Product #${linkage.inventoryId}`}</p>
-                        <p className="text-xs text-slate-500">Qty: {linkage.quantityUsed} {linkage.consumptionUnit || ''}</p>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <Package className="h-4 w-4 text-[var(--ui-accent)] shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[var(--ui-text)] truncate">
+                          {linkage.productName || `Product #${linkage.inventoryId}`}
+                        </p>
+                        <p className="text-[11px] text-[var(--ui-muted)] tabular-nums">
+                          Qty: {linkage.quantityUsed} {linkage.consumptionUnit || ''}
+                        </p>
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center">
-                <Package className="mx-auto h-8 w-8 text-slate-300" />
-                <p className="mt-2 text-sm text-slate-500">No products linked</p>
+              <div className="rounded-lg border border-dashed border-[var(--ui-border)] p-4 text-center text-xs text-[var(--ui-muted)]">
+                No products linked
               </div>
             )}
           </div>
 
-          {/* Quick Actions */}
-          <div className="glass-card p-6">
-            <h3 className="text-lg font-semibold text-navy-900">Quick Actions</h3>
-            <div className="mt-4 space-y-2">
-              <Link
-                to={`/services/edit/${id}`}
-                className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-3 text-sm font-medium text-navy-700 transition-colors hover:bg-slate-50"
-              >
-                Edit Service Details
-                <ChevronRight className="h-4 w-4" />
-              </Link>
-              <button
-                onClick={() => navigate(`/services/add?duplicate=${id}`)}
-                className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white p-3 text-sm font-medium text-navy-700 transition-colors hover:bg-slate-50"
-              >
-                Duplicate Service
-                <ChevronRight className="h-4 w-4" />
-              </button>
+          <div className="glass-card space-y-2">
+            <div className="pb-2 border-b border-[var(--ui-border)] text-xs font-semibold text-[var(--ui-text)]">
+              Quick Actions
             </div>
+            <Link
+              to={`/services/edit/${id}`}
+              className="flex w-full items-center justify-between rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] px-3 py-2 text-xs font-medium text-[var(--ui-text)] hover:opacity-85"
+            >
+              Edit Service Details
+              <ChevronRight className="h-3.5 w-3.5" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => navigate(`/services/add?duplicate=${id}`)}
+              className="flex w-full items-center justify-between rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] px-3 py-2 text-xs font-medium text-[var(--ui-text)] hover:opacity-85"
+            >
+              Duplicate Service
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
       </div>
+
+      {/* Delete Confirmation Modal */}
+      <ConfirmModal
+        isOpen={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        onConfirm={confirmDelete}
+        title="Delete Service"
+        message={`Are you sure you want to delete "${service.serviceName}"?`}
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="danger"
+      />
 
       {/* Lightbox */}
       {isLightboxOpen && Array.isArray(service.images) && service.images.length > 0 && (

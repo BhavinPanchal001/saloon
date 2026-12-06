@@ -388,7 +388,7 @@ export function SettingsPage() {
                     <label className="label-text">Full Name</label>
                     <input
                       type="text"
-                      value={settings.profile.fullName}
+                      value={settings.profile?.fullName ?? ""}
                       onChange={(e) => setSettings({ ...settings, profile: { ...settings.profile, fullName: e.target.value } })}
                       className="premium-input"
                       placeholder="Your full name"
@@ -398,7 +398,7 @@ export function SettingsPage() {
                     <label className="label-text">Email Address</label>
                     <input
                       type="email"
-                      value={settings.profile.email}
+                      value={settings.profile?.email ?? ""}
                       disabled
                       className="premium-input bg-slate-50"
                     />
@@ -408,7 +408,7 @@ export function SettingsPage() {
                     <label className="label-text">Phone Number</label>
                     <input
                       type="tel"
-                      value={settings.profile.phone}
+                      value={settings.profile?.phone ?? ""}
                       onChange={(e) => setSettings({ ...settings, profile: { ...settings.profile, phone: e.target.value } })}
                       className="premium-input"
                       placeholder="+1 234 567 8900"
@@ -417,7 +417,7 @@ export function SettingsPage() {
                   <div>
                     <label className="label-text">Time Zone</label>
                     <select
-                      value={settings.profile.timezone}
+                      value={settings.profile?.timezone ?? "Asia/Kolkata"}
                       onChange={(e) => setSettings({ ...settings, profile: { ...settings.profile, timezone: e.target.value } })}
                       className="premium-input"
                     >

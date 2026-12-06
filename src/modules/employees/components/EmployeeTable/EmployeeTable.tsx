@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Edit, Trash2 } from 'lucide-react';
+import { Eye, Edit2, Trash2 } from 'lucide-react';
 
 interface StaffMember {
   id: string;
@@ -46,7 +46,7 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
               <th>Employee</th>
               <th>Role / Outlet</th>
               <th>Status / Contract</th>
-              <th>Actions</th>
+              <th className="text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -86,24 +86,24 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
                     <div className="flex gap-2">
                       <button 
                         onClick={() => onView(emp.id)} 
-                        className="h-9 w-9 flex items-center justify-center rounded-xl border border-navy-100 bg-white/50 text-navy-600 hover:bg-navy-50 hover:text-navy-900 transition-all"
+                        className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
                         title="View"
                       >
-                        <Eye size={16} />
+                        <Eye className="w-4 h-4" />
                       </button>
                       <button 
                         onClick={() => onEdit(emp.id)} 
-                        className="h-9 w-9 flex items-center justify-center rounded-xl border border-navy-100 bg-white/50 text-navy-600 hover:bg-navy-50 hover:text-navy-900 transition-all"
+                        className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                         title="Edit"
                       >
-                        <Edit size={16} />
+                        <Edit2 className="w-4 h-4" />
                       </button>
                       <button 
                         onClick={() => onDelete(emp.id)} 
-                        className="h-9 w-9 flex items-center justify-center rounded-xl border border-rose-100 bg-rose-50/30 text-rose-500 hover:bg-rose-50 hover:text-rose-600 transition-all"
+                        className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                         title="Delete"
                       >
-                        <Trash2 size={16} />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </td>
@@ -164,7 +164,7 @@ export const EmployeeTable: React.FC<EmployeeTableProps> = ({
                 onClick={() => onEdit(emp.id)} 
                 className="flex-1 py-2 flex items-center justify-center gap-1.5 rounded-xl border border-navy-100 bg-white/50 text-xs font-semibold text-navy-600 hover:bg-navy-50 hover:text-navy-900 transition-all"
               >
-                <Edit size={14} />
+                <Edit2 size={14} />
                 <span>Edit</span>
               </button>
               <button 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { PageHeader } from "../../../components/ui/PageHeader";
+import { ArrowLeft, Edit2, Power, Trash2 } from "lucide-react";
+import { ListStatsBar } from "../../../components/ui/ListLayout";
 import {
   fetchPackageProfileFromAPI,
   deletePackageAPI,
@@ -8,11 +9,6 @@ import {
 } from "../../../services/api";
 import { formatCurrency } from "../../../utils/format";
 import { formatPackageValue } from "../utils/packageFormUtils";
-
-const statusBadgeClassName = {
-  active: "bg-emerald-100 text-emerald-700",
-  inactive: "bg-slate-200 text-slate-700",
-};
 
 export function PackageProfilePage() {
   const navigate = useNavigate();
@@ -32,11 +28,7 @@ export function PackageProfilePage() {
     const shouldDelete = window.confirm(
       "Delete this package? This will remove it from the package directory and POS catalog.",
     );
-
-    if (!shouldDelete) {
-      return;
-    }
-
+    if (!shouldDelete) return;
     await deletePackageAPI(packageId);
     navigate("/packages");
   };
@@ -47,193 +39,185 @@ export function PackageProfilePage() {
   };
 
   return (
-    <div>
-      <PageHeader
-        eyebrow="Package Profile"
-        title={servicePackage?.packageName || "Loading package"}
-        description="Review pricing, availability, redemption rules, and the services included inside this package."
-        action={
-          <div className="flex flex-wrap gap-3">
-            <Link to="/packages" className="btn-secondary">
-              Back to Packages
-            </Link>
-            {servicePackage ? (
-              <>
-                <Link to={`/packages/${packageId}/edit`} className="btn-secondary">
-                  Edit Package
-                </Link>
-                <button type="button" className="btn-secondary" onClick={handleStatusToggle}>
-                  Mark {servicePackage.status === "active" ? "Inactive" : "Active"}
-                </button>
-                <button type="button" className="btn-secondary" onClick={handleDelete}>
-                  Delete Package
-                </button>
-              </>
-            ) : null}
-          </div>
-        }
-      />
-
-      <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-        <div className="space-y-6">
-          <div className="glass-panel p-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-700">
-              Package Snapshot
-            </p>
-            <div className="mt-4 space-y-4 text-sm text-slate-700">
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="font-semibold text-slate-900">Code</p>
-                <p className="mt-1">{servicePackage?.packageCode || "--"}</p>
-              </div>
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="font-semibold text-slate-900">Category</p>
-                <p className="mt-1">{formatPackageValue(servicePackage?.category)}</p>
-              </div>
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="font-semibold text-slate-900">Status</p>
+    <div className="space-y-3.5">
+      {/* Compact Header Card */}
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link to="/packages" className="btn-premium-outline !px-2.5 !py-1.5 text-xs shrink-0">
+            <ArrowLeft size={14} /> Back
+          </Link>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-base font-semibold text-[var(--ui-text)] truncate">
+                {servicePackage?.packageName || "Loading package..."}
+              </h1>
+              {servicePackage && (
                 <span
-                  className={`badge mt-2 ${
-                    statusBadgeClassName[servicePackage?.status] || "bg-slate-200 text-slate-700"
+                  className={`status-badge ${
+                    servicePackage.status === "active" ? "status-active" : "status-danger"
                   }`}
                 >
-                  {formatPackageValue(servicePackage?.status)}
+                  {formatPackageValue(servicePackage.status)}
                 </span>
-              </div>
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="font-semibold text-slate-900">Validity</p>
-                <p className="mt-1">{servicePackage?.validityDays || 0} days</p>
-              </div>
+              )}
             </div>
-          </div>
-
-          <div className="glass-panel p-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-700">
-              Pricing
+            <p className="text-xs text-[var(--ui-muted)]">
+              Code: {servicePackage?.packageCode || "--"} · {formatPackageValue(servicePackage?.category)}
             </p>
-            <div className="mt-4 grid gap-3 md:grid-cols-2">
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="text-sm text-slate-500">Package Price</p>
-                <p className="mt-2 text-lg font-semibold text-brand-700">
-                  {formatCurrency(servicePackage?.price)}
-                </p>
-              </div>
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="text-sm text-slate-500">Regular Price</p>
-                <p className="mt-2 text-lg font-semibold text-slate-900">
-                  {formatCurrency(servicePackage?.totalOriginalPrice)}
-                </p>
-              </div>
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="text-sm text-slate-500">Savings</p>
-                <p className="mt-2 text-lg font-semibold text-emerald-700">
-                  {formatCurrency(servicePackage?.savings)}
-                </p>
-              </div>
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="text-sm text-slate-500">Duration</p>
-                <p className="mt-2 text-lg font-semibold text-slate-900">
-                  {servicePackage?.totalDuration || 0} min
-                </p>
-              </div>
-            </div>
           </div>
         </div>
 
-        <div className="space-y-6">
-          <div className="glass-panel p-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-700">
-              Availability & Rules
-            </p>
-            <div className="mt-4 space-y-4 text-sm text-slate-700">
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="font-semibold text-slate-900">Outlet Availability</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {servicePackage?.assignedOutletNames?.map((outletName) => (
-                    <span key={outletName} className="badge bg-brand-50 text-brand-700">
-                      {outletName}
-                    </span>
-                  ))}
+        {servicePackage && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" className="btn-premium-outline" onClick={handleStatusToggle}>
+              <Power size={14} />
+              Mark {servicePackage.status === "active" ? "Inactive" : "Active"}
+            </button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              className="btn-premium border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300"
+            >
+              <Trash2 size={14} /> Delete
+            </button>
+            <Link to={`/packages/${packageId}/edit`} className="btn-premium-primary">
+              <Edit2 size={14} /> Edit Package
+            </Link>
+          </div>
+        )}
+      </div>
+
+      <ListStatsBar
+        items={[
+          { label: "Package Price", value: formatCurrency(servicePackage?.price), tone: "accent" },
+          { label: "Regular Price", value: formatCurrency(servicePackage?.totalOriginalPrice) },
+          { label: "Client Savings", value: formatCurrency(servicePackage?.savings), tone: "success" },
+          { label: "Total Duration", value: `${servicePackage?.totalDuration || 0} min` },
+        ]}
+      />
+
+      {/* 12-Column Split */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+        {/* Left (8 cols): Included Services Table */}
+        <div className="lg:col-span-8 space-y-3.5">
+          <div className="table-container">
+            <div className="px-3.5 py-2.5 border-b border-[var(--ui-border)] bg-[var(--ui-surface-2)] flex items-center justify-between">
+              <span className="text-xs font-semibold text-[var(--ui-text)]">Included Services</span>
+              <span className="text-[11px] text-[var(--ui-muted)] tabular-nums">
+                {servicePackage?.serviceItems?.length || 0} service(s)
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="premium-table">
+                <thead>
+                  <tr>
+                    <th>Service</th>
+                    <th className="text-center">Sessions</th>
+                    <th className="text-center">Duration</th>
+                    <th className="text-right">Total Price</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {!servicePackage?.serviceItems?.length ? (
+                    <tr>
+                      <td colSpan={4} className="text-center py-8 text-xs text-[var(--ui-muted)]">
+                        No services linked to this package.
+                      </td>
+                    </tr>
+                  ) : (
+                    servicePackage.serviceItems.map((serviceItem) => (
+                      <tr key={serviceItem.serviceId}>
+                        <td className="font-semibold text-[var(--ui-text)]">{serviceItem.serviceName}</td>
+                        <td className="text-center tabular-nums">{serviceItem.sessions}</td>
+                        <td className="text-center tabular-nums text-[var(--ui-muted)]">
+                          {serviceItem.totalDuration} min
+                        </td>
+                        <td className="text-right font-semibold tabular-nums">
+                          {formatCurrency(serviceItem.totalPrice)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {servicePackage?.termsAndConditions && (
+            <div className="glass-card space-y-1.5">
+              <div className="text-xs font-semibold text-[var(--ui-text)]">Terms & Conditions</div>
+              <p className="text-xs leading-relaxed text-[var(--ui-muted)]">
+                {servicePackage.termsAndConditions}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Right (4 cols): Snapshot & Rules */}
+        <div className="lg:col-span-4 space-y-3.5">
+          <div className="glass-card space-y-2.5">
+            <div className="pb-2 border-b border-[var(--ui-border)] text-xs font-semibold text-[var(--ui-text)]">
+              Package Snapshot & Rules
+            </div>
+            <div className="space-y-2 text-xs">
+              <div className="flex justify-between">
+                <span className="text-[var(--ui-muted)]">Validity</span>
+                <span className="font-semibold tabular-nums">{servicePackage?.validityDays || 0} days</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--ui-muted)]">Featured</span>
+                <span className="font-semibold">{servicePackage?.featured ? "Yes" : "No"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--ui-muted)]">Online Booking</span>
+                <span className="font-semibold">{servicePackage?.bookableOnline ? "Enabled" : "Disabled"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--ui-muted)]">Prepaid Only</span>
+                <span className="font-semibold">{servicePackage?.prepaidOnly ? "Required" : "Optional"}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--ui-muted)]">Max Redemptions / Visit</span>
+                <span className="font-semibold tabular-nums">{servicePackage?.maxRedemptionsPerVisit || 1}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="glass-card space-y-2.5">
+            <div className="pb-2 border-b border-[var(--ui-border)] text-xs font-semibold text-[var(--ui-text)]">
+              Availability
+            </div>
+            <div className="space-y-2 text-xs">
+              <div>
+                <p className="text-[11px] text-[var(--ui-muted)] mb-1">Outlets</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {servicePackage?.assignedOutletNames?.length ? (
+                    servicePackage.assignedOutletNames.map((outletName) => (
+                      <span
+                        key={outletName}
+                        className="px-2 py-0.5 rounded-md bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] text-[11px] font-semibold"
+                      >
+                        {outletName}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-[var(--ui-muted)]">All Outlets</span>
+                  )}
                 </div>
               </div>
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="font-semibold text-slate-900">Sales Channels</p>
-                <div className="mt-3 flex flex-wrap gap-2">
+              <div>
+                <p className="text-[11px] text-[var(--ui-muted)] mb-1">Sales Channels</p>
+                <div className="flex flex-wrap gap-1.5">
                   {servicePackage?.saleChannels?.map((channel) => (
-                    <span key={channel} className="badge bg-slate-100 text-slate-700">
+                    <span
+                      key={channel}
+                      className="px-2 py-0.5 rounded-md bg-[var(--ui-surface-2)] border border-[var(--ui-border)] text-[11px] font-medium"
+                    >
                       {formatPackageValue(channel)}
                     </span>
                   ))}
                 </div>
               </div>
-              <div className="rounded-3xl border border-slate-100 bg-white/85 p-4">
-                <p className="font-semibold text-slate-900">Rules</p>
-                <div className="mt-3 grid gap-3 md:grid-cols-3">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Featured</p>
-                    <p className="mt-1 font-semibold text-slate-900">
-                      {servicePackage?.featured ? "Yes" : "No"}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Online</p>
-                    <p className="mt-1 font-semibold text-slate-900">
-                      {servicePackage?.bookableOnline ? "Enabled" : "Disabled"}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.2em] text-slate-400">
-                      Prepaid
-                    </p>
-                    <p className="mt-1 font-semibold text-slate-900">
-                      {servicePackage?.prepaidOnly ? "Required" : "Optional"}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-4">
-                  <p className="text-xs uppercase tracking-[0.2em] text-slate-400">
-                    Max redemptions per visit
-                  </p>
-                  <p className="mt-1 font-semibold text-slate-900">
-                    {servicePackage?.maxRedemptionsPerVisit || 1}
-                  </p>
-                </div>
-                {servicePackage?.termsAndConditions ? (
-                  <div className="mt-4 border-t border-slate-100 pt-4">
-                    <p className="text-xs uppercase tracking-[0.2em] text-slate-400">
-                      Terms & Conditions
-                    </p>
-                    <p className="mt-2 leading-6 text-slate-600">
-                      {servicePackage.termsAndConditions}
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </div>
-
-          <div className="glass-panel p-6">
-            <p className="text-xs font-semibold uppercase tracking-[0.24em] text-brand-700">
-              Included Services
-            </p>
-            <div className="mt-5 space-y-3">
-              {servicePackage?.serviceItems?.map((serviceItem) => (
-                <div
-                  key={serviceItem.serviceId}
-                  className="rounded-3xl border border-slate-100 bg-white/85 p-4"
-                >
-                  <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                    <div>
-                      <p className="font-semibold text-slate-900">{serviceItem.serviceName}</p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {serviceItem.sessions} session(s) • {serviceItem.totalDuration} min
-                      </p>
-                    </div>
-                    <p className="font-semibold text-brand-700">
-                      {formatCurrency(serviceItem.totalPrice)}
-                    </p>
-                  </div>
-                </div>
-              ))}
             </div>
           </div>
         </div>

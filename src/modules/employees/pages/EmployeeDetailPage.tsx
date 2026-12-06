@@ -48,13 +48,13 @@ const countryName = (value?: string) => {
 };
 
 const DetailSection: React.FC<{ title: string; fields: [string, string | number | null | undefined][] }> = ({ title, fields }) => (
-  <section className="glass-card">
-    <h2 className="text-base font-bold text-navy-900 mb-5">{title}</h2>
-    <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+  <section className="glass-card space-y-3">
+    <h2 className="text-xs font-semibold text-[var(--ui-text)] pb-2 border-b border-[var(--ui-border)]">{title}</h2>
+    <dl className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
       {fields.map(([label, value]) => (
         <div key={label} className="min-w-0">
-          <dt className="text-xs font-medium text-navy-400 mb-1.5">{label}</dt>
-          <dd className="text-sm font-semibold text-navy-900 break-words whitespace-pre-line">{display(value)}</dd>
+          <dt className="text-[11px] text-[var(--ui-muted)] mb-0.5">{label}</dt>
+          <dd className="text-xs font-semibold text-[var(--ui-text)] break-words whitespace-pre-line">{display(value)}</dd>
         </div>
       ))}
     </dl>
@@ -111,30 +111,48 @@ const EmployeeDetailPage: React.FC = () => {
   const accountStatus = !employee.userId ? 'Not linked' : employee.accountEnabled === undefined ? 'Unavailable' : employee.accountEnabled ? 'Enabled' : 'Disabled';
 
   return (
-    <div className="employee-module">
-      <header className="module-header flex-wrap gap-4">
-        <div className="module-title">
-          <button type="button" onClick={() => navigate('/staff')} className="flex items-center gap-1.5 text-navy-600 hover:text-navy-900 font-bold mb-2" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
-            <ArrowLeft size={16} /> Back to List
+    <div className="space-y-3.5">
+      {/* Compact Header Card */}
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate('/staff')}
+            className="btn-premium-outline !px-2.5 !py-1.5 text-xs shrink-0"
+          >
+            <ArrowLeft size={14} /> Back
           </button>
-          <h1>Employee Details</h1>
-          <p>View the employee's saved information.</p>
+          <div className="min-w-0">
+            <h1 className="text-base font-semibold text-[var(--ui-text)] truncate">{name}</h1>
+            <p className="text-xs text-[var(--ui-muted)] truncate">
+              {display(role)} · {display(employee.employeeCode)}
+            </p>
+          </div>
         </div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-navy-100 bg-navy-50 px-4 py-2 text-xs font-semibold text-navy-600"><Eye size={15} /> Read only</span>
-      </header>
-      <div className="grid items-start gap-6 lg:grid-cols-[280px_1fr]">
-        <aside className="glass-card text-center">
-          <div className="w-20 h-20 rounded-full bg-gradient-to-br from-navy-100 to-navy-200 mx-auto mb-5 flex items-center justify-center text-2xl font-bold text-navy-600">{initials}</div>
-          <h2 className="text-xl font-semibold break-words">{name}</h2>
-          <p className="text-sm text-navy-500 font-medium mt-2">{display(role)}</p>
-          <p className="text-xs text-navy-400 mt-2">{display(employee.employeeCode)}</p>
-          <div className="mt-6 text-left border-t border-navy-100 pt-5 space-y-4">
-            <p className="flex items-start gap-3 text-navy-600 text-sm"><Phone size={17} className="shrink-0 mt-0.5" /><span className="break-all">{display(employee.phone)}</span></p>
-            <p className="flex items-start gap-3 text-navy-600 text-sm"><Mail size={17} className="shrink-0 mt-0.5" /><span className="break-all">{display(employee.personalEmail)}</span></p>
-            <p className="flex items-start gap-3 text-navy-600 text-sm"><MapPin size={17} className="shrink-0 mt-0.5" /><span className="break-words">{display(employee.assignedOutletName)}</span></p>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--ui-border)] bg-[var(--ui-surface-2)] px-3 py-1 text-xs font-semibold text-[var(--ui-muted)]">
+          <Eye size={13} /> Read only
+        </span>
+      </div>
+
+      {/* 12-Column Split */}
+      <div className="grid items-start gap-3.5 lg:grid-cols-12">
+        <aside className="lg:col-span-4 glass-card text-center space-y-3 lg:sticky lg:top-16">
+          <div className="w-16 h-16 rounded-full bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] mx-auto flex items-center justify-center text-lg font-bold">
+            {initials}
+          </div>
+          <div>
+            <h2 className="text-sm font-semibold text-[var(--ui-text)] break-words">{name}</h2>
+            <p className="text-xs text-[var(--ui-muted)] mt-0.5">{display(role)}</p>
+            <p className="text-[11px] text-[var(--ui-muted)] font-mono mt-0.5">{display(employee.employeeCode)}</p>
+          </div>
+          <div className="text-left border-t border-[var(--ui-border)] pt-3 space-y-2 text-xs">
+            <p className="flex items-start gap-2.5 text-[var(--ui-text)]"><Phone size={14} className="shrink-0 mt-0.5 text-[var(--ui-muted)]" /><span className="break-all tabular-nums">{display(employee.phone)}</span></p>
+            <p className="flex items-start gap-2.5 text-[var(--ui-text)]"><Mail size={14} className="shrink-0 mt-0.5 text-[var(--ui-muted)]" /><span className="break-all">{display(employee.personalEmail)}</span></p>
+            <p className="flex items-start gap-2.5 text-[var(--ui-text)]"><MapPin size={14} className="shrink-0 mt-0.5 text-[var(--ui-muted)]" /><span className="break-words">{display(employee.assignedOutletName)}</span></p>
           </div>
         </aside>
-        <div className="flex min-w-0 flex-col gap-6">
+
+        <div className="lg:col-span-8 flex min-w-0 flex-col gap-3.5">
           <DetailSection title="Personal Information" fields={[
             ['First Name', employee.firstName], ['Middle Name', employee.middleName], ['Last Name', employee.lastName],
             ['Personal Email', employee.personalEmail], ['Phone Number', employee.phone], ['Date of Birth', date(employee.dob)],
@@ -151,7 +169,12 @@ const EmployeeDetailPage: React.FC = () => {
             ['Street', address.street], ['City', address.city], ['State / Province', address.state],
             ['Country', countryName(address.country)], ['Pincode / ZIP', address.pincode],
           ]} />
-          <section className="glass-card"><h2 className="text-base font-bold text-navy-900 mb-2">Linked Contract</h2><p className="text-sm text-slate-500">{employee.contractDetails ? 'Saved settings from the active contract, or the latest contract when none is active.' : 'No contract linked to this employee.'}</p></section>
+          <section className="glass-card space-y-1">
+            <h2 className="text-xs font-semibold text-[var(--ui-text)]">Linked Contract</h2>
+            <p className="text-xs text-[var(--ui-muted)]">
+              {employee.contractDetails ? 'Saved settings from the active contract, or the latest contract when none is active.' : 'No contract linked to this employee.'}
+            </p>
+          </section>
           {employee.contractDetails && <ContractDetailsContent contract={employee.contractDetails} />}
           <DetailSection title="Bank Details" fields={[
             ['Account Holder Name', bank.accountHolderName], ['Bank Name', bank.bankName], ['Account Number', bank.accountNumber],

@@ -1,7 +1,9 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { 
-  Tags, Search, Plus, Edit, Trash2, Check, X
+  Tags, Plus, Edit2, Trash2, X
 } from 'lucide-react';
+import { PageHeader } from '../../../components/ui/PageHeader';
+import { ListStatsBar, ListFilterBar } from '../../../components/ui/ListLayout';
 import {
   fetchServiceCategoriesFromAPI,
   createServiceCategoryAPI,
@@ -15,6 +17,7 @@ const ServiceCategoryMasterPage: React.FC = () => {
   const [categories, setCategories] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<any>(null);
@@ -75,130 +78,120 @@ const ServiceCategoryMasterPage: React.FC = () => {
     loadCategories();
   };
 
-  const filteredCategories = categories.filter(cat => 
-    cat.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    cat.code.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredCategories = categories.filter((cat) => {
+    const matchesSearch =
+      cat.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      cat.code.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = statusFilter === 'all' || (cat.status || 'active') === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
 
   // Calculate stats
   const stats = useMemo(() => {
     const total = categories.length;
-    const active = categories.filter(c => c.status === 'active').length;
-    const inactive = categories.filter(c => c.status === 'inactive').length;
+    const active = categories.filter((c) => (c.status || 'active') === 'active').length;
+    const inactive = categories.filter((c) => c.status === 'inactive').length;
     return { total, active, inactive };
   }, [categories]);
 
   return (
-    <div className="service-module">
-      {/* Header Area */}
-      <header className="module-header">
-        <div className="module-title">
-          <h1>Service Category Master</h1>
-          <p>Manage global classification for all your salon services.</p>
-        </div>
-        <button 
-          onClick={handleAdd}
-          className="btn-premium"
-        >
-          <Plus className="w-4 h-4" />
-          Add Category
-        </button>
-      </header>
+    <div className="space-y-3">
+      <PageHeader
+        title="Service Category Master"
+        description="Manage global classification for all your salon services."
+        action={
+          <button
+            onClick={handleAdd}
+            className="btn-premium-primary"
+          >
+            <Plus className="w-4 h-4" />
+            Add Category
+          </button>
+        }
+      />
 
-      {/* Stats Summary Panel */}
-      <div className="grid gap-3 sm:grid-cols-3 mb-4">
-        <div className="glass-card p-3.5">
-          <div className="text-xs text-navy-500 font-medium">Total Categories</div>
-          <div className="text-xl font-bold mt-1">{stats.total}</div>
-        </div>
-        <div className="glass-card p-3.5">
-          <div className="text-xs text-navy-500 font-medium">Active</div>
-          <div className="text-xl font-bold mt-1 text-emerald-600">{stats.active}</div>
-        </div>
-        <div className="glass-card p-3.5">
-          <div className="text-xs text-navy-500 font-medium">Inactive</div>
-          <div className="text-xl font-bold mt-1 text-slate-500">{stats.inactive}</div>
-        </div>
-      </div>
+      <ListStatsBar
+        items={[
+          { label: "Total Categories", value: stats.total },
+          { label: "Active", value: stats.active, tone: "success" },
+          { label: "Inactive", value: stats.inactive, tone: "warning" },
+        ]}
+      />
 
-      {/* Search Bar */}
-      <div className="filter-bar">
-        <div className="search-input-wrapper">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-navy-400" />
-          <input 
-            type="text" 
-            placeholder="Search by name or code..." 
-            className="search-input"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-          />
-        </div>
-      </div>
+      <ListFilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search by name or code..."
+        statusOptions={[
+          { value: "all", label: "All", count: stats.total },
+          { value: "active", label: "Active", count: stats.active },
+          { value: "inactive", label: "Inactive", count: stats.inactive },
+        ]}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+      />
 
       {/* Categories Table */}
-      <div className="glass-card" style={{ padding: 0 }}>
-        <div className="service-table-container">
-          <table className="service-table">
+      <div className="table-container">
+        <div className="overflow-x-auto">
+          <table className="premium-table">
             <thead>
               <tr>
                 <th>Category Name</th>
                 <th>Internal Code</th>
                 <th>Status</th>
-                <th>Actions</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={4} className="text-center py-20 text-navy-400">
+                  <td colSpan={4} className="text-center py-10 text-xs text-[var(--ui-muted)]">
                     Loading categories...
                   </td>
                 </tr>
               ) : filteredCategories.length === 0 ? (
                 <tr>
-                  <td colSpan={4} className="text-center py-20">
-                    <div className="flex flex-col items-center gap-3 opacity-20">
-                      <Tags size={64} />
-                      <p className="text-lg font-bold">No categories found</p>
-                    </div>
+                  <td colSpan={4} className="text-center py-10 text-xs text-[var(--ui-muted)]">
+                    No categories found.
                   </td>
                 </tr>
               ) : (
                 filteredCategories.map((cat) => (
                   <tr key={cat.id}>
                     <td>
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-gold-100 to-gold-200 flex items-center justify-center font-bold text-gold-700 text-sm">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-full bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] flex items-center justify-center font-bold text-xs shrink-0">
                           {cat.name.substring(0, 2).toUpperCase()}
                         </div>
-                        <span className="font-semibold text-navy-900">{cat.name}</span>
+                        <span className="font-semibold text-[var(--ui-text)]">{cat.name}</span>
                       </div>
                     </td>
                     <td>
-                      <span className="text-xs font-mono font-bold bg-slate-100 text-slate-500 px-3 py-1 rounded-lg">
+                      <span className="text-xs font-mono font-semibold bg-[var(--ui-surface-2)] border border-[var(--ui-border)] px-2.5 py-0.5 rounded-md">
                         {cat.code}
                       </span>
                     </td>
                     <td>
-                      <span className={`status-badge ${cat.status === 'active' ? 'status-active' : 'status-inactive'}`}>
+                      <span className={`status-badge ${(cat.status || 'active') === 'active' ? 'status-active' : 'status-danger'}`}>
                         {cat.status || 'active'}
                       </span>
                     </td>
-                    <td>
-                      <div className="flex gap-2">
-                        <button 
+                    <td className="text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
                           onClick={() => handleEdit(cat)}
-                          className="h-9 w-9 flex items-center justify-center rounded-xl border border-navy-100 bg-white/50 text-navy-600 hover:bg-navy-50 hover:text-navy-900 transition-all"
-                          title="Edit"
+                          className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                          title="Edit Category"
                         >
-                          <Edit size={16} />
+                          <Edit2 className="w-4 h-4" />
                         </button>
-                        <button 
+                        <button
                           onClick={() => handleDeleteClick(cat)}
-                          className="h-9 w-9 flex items-center justify-center rounded-xl border border-rose-100 bg-rose-50/30 text-rose-500 hover:bg-rose-50 hover:text-rose-600 transition-all"
-                          title="Delete"
+                          className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          title="Delete Category"
                         >
-                          <Trash2 size={16} />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </td>
@@ -207,17 +200,6 @@ const ServiceCategoryMasterPage: React.FC = () => {
               )}
             </tbody>
           </table>
-        </div>
-        
-        {/* Pagination Footer */}
-        <div className="px-4 py-3 flex justify-between items-center border-t border-navy-100">
-          <div className="text-sm text-navy-500">
-            Showing {filteredCategories.length} categor{filteredCategories.length !== 1 ? 'ies' : 'y'}
-          </div>
-          <div className="flex gap-2">
-            <button className="btn-premium-outline !py-2 !px-4" disabled>Previous</button>
-            <button className="btn-premium-outline !py-2 !px-4">Next</button>
-          </div>
         </div>
       </div>
 

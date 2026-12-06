@@ -83,7 +83,7 @@ export function AppLayout() {
       />
       <div className="flex min-h-screen flex-1 flex-col min-w-0">
         <Navbar onOpenSidebar={() => setSidebarOpen(true)} />
-        <main className="flex-1 px-4 py-4 md:px-6 md:py-5">
+        <main className="flex-1 px-3 py-2.5 md:px-5 md:py-3.5">
           <Outlet />
         </main>
       </div>

@@ -83,12 +83,16 @@ export function ReportsPage() {
   const [downloadingFormat, setDownloadingFormat] = useState(null);
 
   useEffect(() => {
-    fetchOutletsFromAPI().then((res) => {
-      setOutlets(res || []);
-      if (res?.length > 0 && !selectedOutlet) {
-        setSelectedOutlet(res[0].id);
-      }
-    });
+    fetchOutletsFromAPI()
+      .then((res) => {
+        setOutlets(res || []);
+        if (res?.length > 0 && !selectedOutlet) {
+          setSelectedOutlet(res[0].id);
+        }
+      })
+      .catch(() => {
+        setOutlets([]);
+      });
   }, []);
 
   const loadActiveReport = async () => {
@@ -234,26 +238,26 @@ export function ReportsPage() {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Top Main Navigation Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+    <div className="space-y-3">
+      {/* Compact Top Header */}
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3">
         <div>
           {selectedReportId ? (
             <button
               onClick={() => setSelectedReportId(null)}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-700 mb-1"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ui-accent)] hover:underline mb-0.5"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back to All Report Directories
             </button>
           ) : null}
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <BarChart3 className="w-7 h-7 text-indigo-600" />
+          <h1 className="text-base font-semibold flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-[var(--ui-accent)]" />
             {selectedReportId ? getActiveReportMeta().name : "Business Reports & Analytics Hub"}
           </h1>
-          <p className="text-slate-500 text-sm mt-1">
+          <p className="text-xs text-[var(--ui-muted)]">
             {selectedReportId
               ? getActiveReportMeta().desc
-              : "Comprehensive audit reports for Sales, Inventory, GST Tax, Employees, Customers, and Financial P&L."}
+              : "Audit reports for Sales, Inventory, GST Tax, Employees, Customers, and Financial P&L."}
           </p>
         </div>
 
@@ -320,8 +324,8 @@ export function ReportsPage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className={`text-xs font-semibold px-2.5 py-1 rounded-full border ${cat.badgeColor}`}>
-                        {cat.reports.length} Reports
+                      <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${cat.badgeColor}`}>
+                        {cat.reports.length} {cat.reports.length === 1 ? "Report" : "Reports"}
                       </span>
                       {isExpanded ? <ChevronDown className="w-5 h-5 text-slate-400" /> : <ChevronRight className="w-5 h-5 text-slate-400" />}
                     </div>

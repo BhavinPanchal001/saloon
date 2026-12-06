@@ -9,15 +9,15 @@ interface PageHeaderProps {
 
 export function PageHeader({ eyebrow, title, description, action }: PageHeaderProps) {
   return (
-    <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+    <div className="mb-3 flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
       <div>
         {eyebrow ? (
-          <p className="text-[9px] font-semibold uppercase tracking-[0.28em] text-gold-600">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ui-accent)]">
             {eyebrow}
           </p>
         ) : null}
-        {title && <h1 className="mt-1 text-xl md:text-2xl text-ink">{title}</h1>}
-        {description && <p className="mt-1 max-w-2xl text-xs leading-5 text-navy-700/85">{description}</p>}
+        {title && <h1 className="text-base md:text-lg font-semibold text-[var(--ui-text)]">{title}</h1>}
+        {description && <p className="mt-0.5 max-w-2xl text-xs text-[var(--ui-muted)]">{description}</p>}
       </div>
       {action ? <div className="flex-shrink-0">{action}</div> : null}
     </div>

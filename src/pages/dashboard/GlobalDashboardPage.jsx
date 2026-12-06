@@ -230,7 +230,9 @@ export function GlobalDashboardPage() {
             <div>
               <p className="premium-label text-xs">Total Services</p>
               <p className="mt-1 text-xl font-black text-navy-900">
-                {reports?.summary.totalServices?.toLocaleString() ?? "--"}
+                {reports?.summary.totalServices != null
+                  ? Number(reports.summary.totalServices).toLocaleString()
+                  : "--"}
               </p>
               <div className="mt-1 flex items-center gap-1 text-xs text-emerald-600">
                 <TrendingUp className="h-3 w-3" />

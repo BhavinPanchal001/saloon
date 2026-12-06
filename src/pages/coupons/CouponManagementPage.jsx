@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { ListStatsBar, ListFilterBar } from "../../components/ui/ListLayout";
 import {
   fetchCouponsFromAPI,
   createCouponAPI,
@@ -23,6 +24,7 @@ export function CouponManagementPage() {
   const [coupons, setCoupons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCoupon, setEditingCoupon] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
@@ -150,18 +152,26 @@ export function CouponManagementPage() {
     }
   };
 
-  const filteredCoupons = coupons.filter(
-    (c) =>
+  const filteredCoupons = coupons.filter((c) => {
+    const matchesSearch =
       c.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (c.title && c.title.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+      (c.title && c.title.toLowerCase().includes(searchQuery.toLowerCase()));
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "active" && c.is_active) ||
+      (statusFilter === "inactive" && !c.is_active);
+    return matchesSearch && matchesStatus;
+  });
+
+  const activeCount = coupons.filter((c) => c.is_active).length;
+  const totalUses = coupons.reduce((sum, c) => sum + Number(c.used_count || 0), 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header */}
       <PageHeader
         title="Coupon Management"
-        subtitle="Create and manage promotional discount codes for your customers."
+        description="Create and manage promotional discount codes for your customers."
         action={
           <button
             onClick={handleOpenCreateModal}
@@ -175,35 +185,39 @@ export function CouponManagementPage() {
 
       {/* Notifications */}
       {successMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-2xl flex items-center gap-2 text-sm font-medium">
-          <CheckCircle2 size={18} />
+        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl flex items-center gap-2 text-xs font-medium">
+          <CheckCircle2 size={16} />
           <span>{successMsg}</span>
         </div>
       )}
       {errorMsg && !isModalOpen && (
-        <div className="p-4 bg-rose-50 border border-rose-200 text-rose-700 rounded-2xl flex items-center gap-2 text-sm font-medium">
-          <AlertCircle size={18} />
+        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-center gap-2 text-xs font-medium">
+          <AlertCircle size={16} />
           <span>{errorMsg}</span>
         </div>
       )}
 
-      {/* Search & Stats Bar */}
-      <div className="glass-card flex flex-col md:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full md:w-80">
-          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-navy-400" />
-          <input
-            type="text"
-            placeholder="Search coupon code or title..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="premium-input !pl-10"
-          />
-        </div>
-        <div className="flex gap-6 text-xs font-bold uppercase tracking-wider text-navy-600">
-          <span>Total Coupons: <strong className="text-navy-900 text-sm ml-1">{coupons.length}</strong></span>
-          <span>Active: <strong className="text-emerald-600 text-sm ml-1">{coupons.filter(c => c.is_active).length}</strong></span>
-        </div>
-      </div>
+      <ListStatsBar
+        items={[
+          { label: "Total Coupons", value: coupons.length },
+          { label: "Active", value: activeCount, tone: "success" },
+          { label: "Inactive", value: coupons.length - activeCount, tone: "warning" },
+          { label: "Total Redemptions", value: totalUses, tone: "accent" },
+        ]}
+      />
+
+      <ListFilterBar
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search coupon code or title..."
+        statusOptions={[
+          { value: "all", label: "All", count: coupons.length },
+          { value: "active", label: "Active", count: activeCount },
+          { value: "inactive", label: "Inactive", count: coupons.length - activeCount },
+        ]}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+      />
 
       {/* Coupon List Table */}
       {loading ? (

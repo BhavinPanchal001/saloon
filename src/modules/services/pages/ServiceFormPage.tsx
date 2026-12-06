@@ -175,203 +175,228 @@ const ServiceFormPage: React.FC = () => {
   };
 
   return (
-    <div className="services-module">
-      <header className="module-header">
-        <div className="module-title">
-          <button
-            onClick={() => navigate('/services')}
-            style={{
-              background: 'none',
-              border: 'none',
-              color: 'var(--svc-primary)',
-              cursor: 'pointer',
-              marginBottom: '0.5rem',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '0.5rem',
-              padding: 0
-            }}
-          >
-            ← Back to Services
-          </button>
-          <h1>{id ? 'Edit Service' : duplicateId ? 'Duplicate Service' : 'Add New Service'}</h1>
-          <p>Define the service details and consumption requirements.</p>
-        </div>
-      </header>
+    <div className="space-y-3">
+      <form onSubmit={handleSubmit} className="space-y-3">
+        {/* Compact Header Action Bar */}
+        <div className="glass-card flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => navigate('/services')}
+              className="btn-premium-outline !px-2.5 !py-1.5 text-xs shrink-0"
+            >
+              ← Back
+            </button>
+            <div className="min-w-0">
+              <h1 className="text-base font-semibold leading-tight truncate">
+                {id ? 'Edit Service' : duplicateId ? 'Duplicate Service' : 'Add New Service'}
+              </h1>
+              <p className="text-xs text-[var(--ui-muted)] truncate">
+                Define service details and product consumption in one view.
+              </p>
+            </div>
+          </div>
 
-      <form onSubmit={handleSubmit}>
-        <div className="grid gap-8 lg:grid-cols-[1fr_400px]">
-          <div className="space-y-6">
-            <div className="glass-card">
-              <h2 className="form-section-title">General Information</h2>
-              <div className="form-grid">
-                <div className="form-field">
-                  <label>Service Name</label>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              className="btn-premium-outline"
+              onClick={() => navigate('/services')}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-premium-primary"
+              disabled={loading}
+            >
+              {loading ? 'Saving...' : id ? 'Update Service' : duplicateId ? 'Create Duplicate' : 'Create Service'}
+            </button>
+          </div>
+        </div>
+
+        {/* Side-by-Side Split: General Information (Left) + Product Consumption (Right) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+          {/* Left: General Information */}
+          <div className="lg:col-span-7 glass-card space-y-3.5">
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--ui-border)]">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)]">
+                General Information
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <label className="premium-label">Service Name</label>
+                <input
+                  className="premium-input"
+                  value={form.serviceName}
+                  onChange={(e) => setForm({ ...form, serviceName: e.target.value })}
+                  placeholder="e.g. Hair Cut, Facial, etc."
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="premium-label">Category</label>
+                <select
+                  className="premium-input"
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                >
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>{cat.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="premium-label">Price (RM)</label>
                   <input
-                    className="premium-input"
-                    value={form.serviceName}
-                    onChange={(e) => setForm({ ...form, serviceName: e.target.value })}
-                    placeholder="e.g. Hair Cut, Facial, etc."
+                    type="number"
+                    className="premium-input tabular-nums"
+                    value={form.price}
+                    onChange={(e) => setForm({ ...form, price: e.target.value })}
                     required
                   />
                 </div>
-                <div className="form-field">
-                  <label>Category</label>
-                  <select
-                    className="premium-input"
-                    value={form.category}
-                    onChange={(e) => setForm({ ...form, category: e.target.value })}
-                  >
-                    {categories.map((cat) => (
-                      <option key={cat.id} value={cat.id}>{cat.name}</option>
-                    ))}
-                  </select>
+                <div>
+                  <label className="premium-label">Duration (min)</label>
+                  <input
+                    type="number"
+                    className="premium-input tabular-nums"
+                    value={form.duration}
+                    onChange={(e) => setForm({ ...form, duration: e.target.value })}
+                    required
+                  />
                 </div>
-                <div className="form-grid" style={{ gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
-                  <div className="form-field">
-                    <label>Price (RM)</label>
-                    <input
-                      type="number"
-                      className="premium-input"
-                      value={form.price}
-                      onChange={(e) => setForm({ ...form, price: e.target.value })}
-                      required
-                    />
-                  </div>
-                  <div className="form-field">
-                    <label>Duration (min)</label>
-                    <input
-                      type="number"
-                      className="premium-input"
-                      value={form.duration}
-                      onChange={(e) => setForm({ ...form, duration: e.target.value })}
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Image Upload & Outlet Selection Row */}
-              <div className="grid gap-6 md:grid-cols-2" style={{ marginTop: '2rem', paddingTop: '1.5rem', borderTop: '1px dashed var(--svc-border)' }}>
-                <ImageUpload
-                  label="Service Images"
-                  value={form.images}
-                  onChange={(images: string[]) => setForm({ ...form, images })}
-                  accept="image/*"
-                  maxSize={5 * 1024 * 1024}
-                  multiple={true}
-                  maxImages={5}
-                />
-
-                {isAdmin && (
-                  <div className="form-field">
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                      <Store size={18} className="text-navy-600" />
-                      <label style={{ fontWeight: 600, color: 'var(--svc-text-main)', fontSize: '0.875rem' }}>Select Outlets</label>
-                    </div>
-                    <p style={{ fontSize: '0.75rem', color: '#64748b', marginBottom: '0.75rem' }}>
-                      Select outlets where this service will be available. If none are selected, it will be available at all outlets.
-                    </p>
-                    <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))' }}>
-                      {outlets.map((outlet) => {
-                        const isSelected = form.assignedOutletIds.includes(outlet.id);
-                        return (
-                          <label
-                            key={outlet.id}
-                            className={`flex items-center gap-2 p-2 rounded-lg border transition-all cursor-pointer ${
-                              isSelected
-                                ? 'border-navy-600 bg-navy-50'
-                                : 'border-slate-200 bg-white hover:border-slate-300'
-                            }`}
-                            style={{ minHeight: '44px' }}
-                          >
-                            <input
-                              type="checkbox"
-                              className="h-4 w-4 rounded border-slate-300 text-navy-600 focus:ring-navy-600"
-                              checked={isSelected}
-                              onChange={() => toggleOutlet(outlet.id)}
-                            />
-                            <div className="flex flex-col" style={{ lineHeight: '1.2' }}>
-                              <span style={{ fontSize: '0.8rem', fontWeight: 600, color: isSelected ? 'var(--svc-text-main)' : '#475569' }}>
-                                {outlet.name}
-                              </span>
-                              <span style={{ fontSize: '0.65rem', color: '#94a3b8', textTransform: 'uppercase' }}>
-                                {outlet.city}
-                              </span>
-                            </div>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
 
-            <div className="glass-card">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-                <h2 className="form-section-title" style={{ margin: 0 }}>Product Consumption</h2>
-                <button
-                  type="button"
-                  className="btn-premium-outline !py-2 !px-4 text-xs"
-                  onClick={() =>
-                    setForm((current) => ({
-                      ...current,
-                      productLinkages: [...current.productLinkages, createInitialLinkage()],
-                    }))
-                  }
-                >
-                  + Add Linkage
-                </button>
+            {/* Image Upload & Outlet Selection Row */}
+            <div className="grid gap-3.5 md:grid-cols-2 pt-3 border-t border-[var(--ui-border)]">
+              <ImageUpload
+                label="Service Images"
+                value={form.images}
+                onChange={(images: string[]) => setForm({ ...form, images })}
+                accept="image/*"
+                maxSize={5 * 1024 * 1024}
+                multiple={true}
+                maxImages={5}
+              />
+
+              {isAdmin && (
+                <div>
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <Store size={14} className="text-[var(--ui-accent)]" />
+                    <label className="text-xs font-semibold text-[var(--ui-text)]">Select Outlets</label>
+                  </div>
+                  <p className="text-[11px] text-[var(--ui-muted)] mb-2">
+                    Leave empty to make available at all outlets.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto custom-scrollbar pr-0.5">
+                    {outlets.map((outlet) => {
+                      const isSelected = form.assignedOutletIds.includes(outlet.id);
+                      return (
+                        <label
+                          key={outlet.id}
+                          className={`flex items-center gap-2 p-2 rounded-lg border transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'border-[var(--ui-accent)] bg-[var(--ui-accent-soft)]'
+                              : 'border-[var(--ui-border)] bg-[var(--ui-surface)] hover:bg-[var(--ui-surface-2)]'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 rounded accent-blue-600"
+                            checked={isSelected}
+                            onChange={() => toggleOutlet(outlet.id)}
+                          />
+                          <div className="flex flex-col leading-tight min-w-0">
+                            <span className="text-xs font-semibold truncate">{outlet.name}</span>
+                            <span className="text-[10px] text-[var(--ui-muted)] uppercase truncate">{outlet.city}</span>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Product Consumption */}
+          <div className="lg:col-span-5 glass-card space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-[var(--ui-border)]">
+              <div>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)]">
+                  Product Consumption
+                </h2>
+                <p className="text-[11px] text-[var(--ui-muted)] mt-0.5">
+                  Inventory items deducted per service
+                </p>
               </div>
-              <p style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '1rem' }}>
-                Specify the inventory items and quantities used during this service.
-              </p>
+              <button
+                type="button"
+                className="btn-premium-outline !py-1 !px-2.5 text-xs"
+                onClick={() =>
+                  setForm((current) => ({
+                    ...current,
+                    productLinkages: [...current.productLinkages, createInitialLinkage()],
+                  }))
+                }
+              >
+                + Add Linkage
+              </button>
+            </div>
 
-              <div className="form-field" style={{ marginBottom: '1.5rem' }}>
-                <label>Filter by Outlet <span style={{ fontWeight: 400, color: '#94a3b8' }}>(shows only products assigned to that outlet)</span></label>
-                <select
-                  className="premium-input"
-                  value={selectedOutlet}
-                  onChange={(e) => handleOutletChange(e.target.value)}
-                >
-                  <option value="">All Products (no outlet filter)</option>
-                  {outlets.map((o: any) => (
-                    <option key={o.id} value={o.id}>{o.name}</option>
-                  ))}
-                </select>
-                {outletProductsLoading && (
-                  <p style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '0.25rem' }}>Loading outlet products...</p>
-                )}
-                {selectedOutlet && !outletProductsLoading && inventory.length === 0 && (
-                  <p style={{ fontSize: '0.75rem', color: '#ef4444', marginTop: '0.25rem' }}>No products assigned to this outlet yet.</p>
-                )}
-              </div>
+            <div>
+              <label className="premium-label">
+                Filter by Outlet <span className="font-normal">(optional)</span>
+              </label>
+              <select
+                className="premium-input"
+                value={selectedOutlet}
+                onChange={(e) => handleOutletChange(e.target.value)}
+              >
+                <option value="">All Products (no outlet filter)</option>
+                {outlets.map((o: any) => (
+                  <option key={o.id} value={o.id}>{o.name}</option>
+                ))}
+              </select>
+              {outletProductsLoading && (
+                <p className="text-[11px] text-[var(--ui-muted)] mt-1">Loading outlet products...</p>
+              )}
+              {selectedOutlet && !outletProductsLoading && inventory.length === 0 && (
+                <p className="text-[11px] text-rose-500 mt-1">No products assigned to this outlet yet.</p>
+              )}
+            </div>
 
-              <div className="space-y-4">
-                {form.productLinkages.map((linkage, index) => {
-                  const selectedProduct = allProducts.find((p: any) => String(p.id) === String(linkage.inventoryId));
-                  const unitMaster = selectedProduct?.unitMaster || null;
-                  const unitOptions = unitMaster ? getAvailableUnits(unitMaster) : [];
-                  const currentAbbr = unitMaster
-                    ? getUnitAbbr(unitMaster, (linkage.consumptionUnit || 'primary') as 'primary' | 'secondary')
-                    : '';
-                  const baseAbbr = unitMaster ? unitMaster.primaryAbbr : '';
-                  const showConversion = unitMaster && linkage.consumptionUnit === 'secondary' && linkage.quantityUsed;
-                  const baseEquiv = showConversion
-                    ? convertToBase(linkage.quantityUsed, unitMaster.conversionRatio, 'secondary')
-                    : null;
+            <div className="space-y-2 max-h-[420px] overflow-y-auto custom-scrollbar pr-0.5">
+              {form.productLinkages.map((linkage, index) => {
+                const selectedProduct = allProducts.find((p: any) => String(p.id) === String(linkage.inventoryId));
+                const unitMaster = selectedProduct?.unitMaster || null;
+                const unitOptions = unitMaster ? getAvailableUnits(unitMaster) : [];
+                const baseAbbr = unitMaster ? unitMaster.primaryAbbr : '';
+                const showConversion = unitMaster && linkage.consumptionUnit === 'secondary' && linkage.quantityUsed;
+                const baseEquiv = showConversion
+                  ? convertToBase(linkage.quantityUsed, unitMaster.conversionRatio, 'secondary')
+                  : null;
 
-                  return (
-                    <div key={index} className="linkage-row" style={{ gridTemplateColumns: '1fr 100px 120px 45px' }}>
-                      <div className="form-field">
-                        <label>Product</label>
+                return (
+                  <div
+                    key={index}
+                    className="p-2.5 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] space-y-1.5"
+                  >
+                    <div className="grid grid-cols-[1fr_72px_92px_30px] gap-1.5 items-end">
+                      <div className="min-w-0">
+                        <label className="premium-label">Product</label>
                         <select
                           className="premium-input"
                           value={linkage.inventoryId}
                           onChange={(e) => {
                             updateLinkage(index, "inventoryId", e.target.value);
-                            // Reset unit to product's default consumption unit
                             const prod = allProducts.find((p: any) => String(p.id) === String(e.target.value));
                             if (prod) {
                               updateLinkage(index, "consumptionUnit", prod.consumptionUnit || "primary");
@@ -386,19 +411,21 @@ const ServiceFormPage: React.FC = () => {
                           ))}
                         </select>
                       </div>
-                      <div className="form-field">
-                        <label>Quantity</label>
+
+                      <div>
+                        <label className="premium-label">Qty</label>
                         <input
                           type="number"
                           min="0.001"
                           step="any"
-                          className="premium-input"
+                          className="premium-input tabular-nums"
                           value={linkage.quantityUsed}
                           onChange={(e) => updateLinkage(index, "quantityUsed", e.target.value)}
                         />
                       </div>
-                      <div className="form-field">
-                        <label>Unit</label>
+
+                      <div>
+                        <label className="premium-label">Unit</label>
                         <select
                           className="premium-input"
                           value={linkage.consumptionUnit || 'primary'}
@@ -412,20 +439,11 @@ const ServiceFormPage: React.FC = () => {
                           }
                         </select>
                       </div>
+
                       <button
                         type="button"
-                        style={{
-                          height: '42px',
-                          width: '42px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          background: '#fee2e2',
-                          color: '#ef4444',
-                          border: 'none',
-                          borderRadius: '8px',
-                          cursor: 'pointer'
-                        }}
+                        title="Remove"
+                        className="h-[30px] w-[30px] flex items-center justify-center rounded-lg bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 text-sm font-bold"
                         onClick={() =>
                           setForm((current) => ({
                             ...current,
@@ -438,38 +456,16 @@ const ServiceFormPage: React.FC = () => {
                       >
                         ×
                       </button>
-                      {showConversion && baseEquiv !== null ? (
-                        <div style={{ gridColumn: '1 / -1', fontSize: '0.75rem', color: '#64748b', padding: '0.25rem 0 0' }}>
-                          = {baseEquiv.toFixed(4).replace(/\.?0+$/, '')} {baseAbbr} (base unit)
-                        </div>
-                      ) : null}
                     </div>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
 
-          <div className="space-y-6">
-            <div className="glass-card">
-              <h2 className="form-section-title">Publishing</h2>
-              <p style={{ fontSize: '0.875rem', color: '#64748b', marginBottom: '1.5rem' }}>
-                Ready to make this service available in your catalog?
-              </p>
-              <button
-                type="submit"
-                className="btn-premium-primary w-full"
-                disabled={loading}
-              >
-                {loading ? 'Saving...' : id ? 'Update Service' : duplicateId ? 'Create Duplicate' : 'Create Service'}
-              </button>
-              <button
-                type="button"
-                className="btn-premium-outline w-full mt-3"
-                onClick={() => navigate('/services')}
-              >
-                Cancel
-              </button>
+                    {showConversion && baseEquiv !== null && (
+                      <div className="text-[11px] text-[var(--ui-muted)]">
+                        = {baseEquiv.toFixed(4).replace(/\.?0+$/, '')} {baseAbbr} (base unit)
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

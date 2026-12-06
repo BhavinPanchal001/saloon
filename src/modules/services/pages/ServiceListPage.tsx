@@ -1,11 +1,12 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, Search, Trash2, Eye, Pencil, Copy } from 'lucide-react';
+import { Loader2, Search, Trash2, Eye, Edit2, Copy } from 'lucide-react';
 import { fetchServicesFromAPI, fetchServiceCategoriesFromAPI, fetchProductsFromAPI, deleteServiceAPI, fetchOutletsFromAPI } from '../../../services/api';
 import { formatCurrency } from '../../../utils/format';
 import { useToastStore } from '../../../stores/toastStore';
 import { EmptyTable, NoSearchResults } from '../../../components/ui/EmptyState';
 import { PageHeader } from '../../../components/ui/PageHeader';
+import { ListStatsBar, ListFilterBar } from '../../../components/ui/ListLayout';
 import '../styles/services.css';
 
 const ServiceListPage: React.FC = () => {
@@ -164,110 +165,94 @@ const ServiceListPage: React.FC = () => {
         }
       />
 
-      {/* Stats Summary Panel */}
-      <div className="grid gap-2 grid-cols-2 lg:grid-cols-4 mb-3">
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Total Services</span>
-          <span className="text-base font-bold text-navy-900">{stats.total}</span>
-        </div>
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Active Menu</span>
-          <span className="text-base font-bold text-emerald-600">{stats.total}</span>
-        </div>
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Avg. Price</span>
-          <span className="text-base font-bold text-gold-600">
-            {formatCurrency(stats.avgPrice)}
-          </span>
-        </div>
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Linked Products</span>
-          <span className="text-base font-bold text-navy-800">{stats.withProductLinkages}</span>
-        </div>
-      </div>
+      <ListStatsBar
+        items={[
+          { label: "Total Services", value: stats.total },
+          { label: "Active Menu", value: stats.total, tone: "success" },
+          { label: "Avg. Price", value: formatCurrency(stats.avgPrice), tone: "warning" },
+          { label: "Linked Products", value: stats.withProductLinkages, tone: "accent" },
+        ]}
+      />
 
-      {/* Filter Bar */}
-      <div className="glass-card p-3 mb-4 space-y-3">
-        {/* Row 1: Search + Category + Product */}
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-navy-400" />
-            <input
-              type="text"
-              placeholder="Search services..."
-              className="premium-input pl-12 w-full"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-          <select
-            className="premium-input sm:w-44"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-          >
-            <option value="">All Categories</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={String(cat.id)}>{cat.name}</option>
-            ))}
-          </select>
-          <select
-            className="premium-input sm:w-48"
-            value={productFilter}
-            onChange={(e) => setProductFilter(e.target.value)}
-          >
-            <option value="">All Products</option>
-            {products.map((p) => (
-              <option key={p.id} value={String(p.id)}>{p.itemName}</option>
-            ))}
-          </select>
-        </div>
-        {/* Row 2: Duration + Price ranges */}
-        <div className="flex flex-col sm:flex-row gap-3 items-center">
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap">Duration (min)</span>
-          <input
-            type="number"
-            min="0"
-            placeholder="Min"
-            className="premium-input sm:w-24"
-            value={minDuration}
-            onChange={(e) => setMinDuration(e.target.value)}
-          />
-          <span className="text-slate-400">–</span>
-          <input
-            type="number"
-            min="0"
-            placeholder="Max"
-            className="premium-input sm:w-24"
-            value={maxDuration}
-            onChange={(e) => setMaxDuration(e.target.value)}
-          />
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap sm:ml-4">Price (RM)</span>
-          <input
-            type="number"
-            min="0"
-            placeholder="Min"
-            className="premium-input sm:w-24"
-            value={minPrice}
-            onChange={(e) => setMinPrice(e.target.value)}
-          />
-          <span className="text-slate-400">–</span>
-          <input
-            type="number"
-            min="0"
-            placeholder="Max"
-            className="premium-input sm:w-24"
-            value={maxPrice}
-            onChange={(e) => setMaxPrice(e.target.value)}
-          />
-          {hasActiveFilters && (
-            <button
-              onClick={handleClearSearch}
-              className="ml-auto text-xs font-medium text-rose-500 hover:text-rose-700 whitespace-nowrap"
-            >
-              Clear all filters
-            </button>
-          )}
-        </div>
+      <div className="my-3">
+        <ListFilterBar
+          searchValue={searchQuery}
+          onSearchChange={setSearchQuery}
+          searchPlaceholder="Search services..."
+          rightSlot={
+            <>
+              <select
+                className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+              >
+                <option value="">All Categories</option>
+                {categories.map((cat) => (
+                  <option key={cat.id} value={String(cat.id)}>{cat.name}</option>
+                ))}
+              </select>
+              <select
+                className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+                value={productFilter}
+                onChange={(e) => setProductFilter(e.target.value)}
+              >
+                <option value="">All Products</option>
+                {products.map((p) => (
+                  <option key={p.id} value={String(p.id)}>{p.itemName}</option>
+                ))}
+              </select>
+            </>
+          }
+          extraRow={
+            <div className="flex flex-wrap gap-2 items-center text-xs">
+              <span className="font-semibold text-[var(--ui-muted)] whitespace-nowrap">Duration (min)</span>
+              <input
+                type="number"
+                min="0"
+                placeholder="Min"
+                className="w-20 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
+                value={minDuration}
+                onChange={(e) => setMinDuration(e.target.value)}
+              />
+              <span className="text-[var(--ui-muted)]">–</span>
+              <input
+                type="number"
+                min="0"
+                placeholder="Max"
+                className="w-20 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
+                value={maxDuration}
+                onChange={(e) => setMaxDuration(e.target.value)}
+              />
+              <span className="font-semibold text-[var(--ui-muted)] whitespace-nowrap sm:ml-3">Price (RM)</span>
+              <input
+                type="number"
+                min="0"
+                placeholder="Min"
+                className="w-20 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
+                value={minPrice}
+                onChange={(e) => setMinPrice(e.target.value)}
+              />
+              <span className="text-[var(--ui-muted)]">–</span>
+              <input
+                type="number"
+                min="0"
+                placeholder="Max"
+                className="w-20 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-xs"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+              />
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleClearSearch}
+                  className="ml-auto text-xs font-medium text-rose-500 hover:text-rose-700 whitespace-nowrap"
+                >
+                  Clear all filters
+                </button>
+              )}
+            </div>
+          }
+        />
       </div>
 
       {/* Services Table */}
@@ -328,34 +313,34 @@ const ServiceListPage: React.FC = () => {
                     )}
                   </td>
                   <td className="text-right">
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex items-center justify-end gap-1">
                       <button
-                        title="View"
-                        className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 transition-colors hover:bg-slate-50"
+                        title="View Service"
+                        className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
                         onClick={() => navigate(`/services/${service.id}`)}
                       >
-                        <Eye className="h-4 w-4" />
+                        <Eye className="w-4 h-4" />
                       </button>
                       <button
-                        title="Edit"
-                        className="rounded-lg border border-navy-200 bg-navy-50 p-1.5 text-navy-700 transition-colors hover:bg-navy-100"
+                        title="Edit Service"
+                        className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                         onClick={() => navigate(`/services/edit/${service.id}`)}
                       >
-                        <Pencil className="h-4 w-4" />
+                        <Edit2 className="w-4 h-4" />
                       </button>
                       <button
-                        title="Duplicate"
-                        className="rounded-lg border border-indigo-200 bg-indigo-50 p-1.5 text-indigo-700 transition-colors hover:bg-indigo-100"
+                        title="Duplicate Service"
+                        className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
                         onClick={() => navigate(`/services/add?duplicate=${service.id}`)}
                       >
-                        <Copy className="h-4 w-4" />
+                        <Copy className="w-4 h-4" />
                       </button>
                       <button
-                        title="Delete"
-                        className="rounded-lg border border-rose-200 bg-rose-50 p-1.5 text-rose-700 transition-colors hover:bg-rose-100"
+                        title="Delete Service"
+                        className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                         onClick={() => setDeleteId(service.id)}
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </td>

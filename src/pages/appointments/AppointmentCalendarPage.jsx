@@ -116,13 +116,17 @@ export function AppointmentCalendarPage() {
         setStaffList(staffRes || []);
       } catch (err) {
         console.error("Failed to load initial data:", err);
+        setLoading(false);
       }
     };
     initData();
   }, []);
 
   const loadAppointments = async () => {
-    if (!selectedOutlet) return;
+    if (!selectedOutlet) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setOtherDatesMatch(null);
     try {
@@ -355,36 +359,36 @@ export function AppointmentCalendarPage() {
   );
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+    <div className="space-y-3">
+      {/* Compact Header */}
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <CalendarIcon className="w-7 h-7 text-indigo-600" /> Appointment Calendar
+          <h1 className="text-base font-semibold flex items-center gap-2">
+            <CalendarIcon className="w-4 h-4 text-[var(--ui-accent)]" /> Appointment Calendar
           </h1>
-          <p className="text-slate-500 text-sm mt-1">
+          <p className="text-xs text-[var(--ui-muted)]">
             Book, track, and manage client salon appointments and stylist availability.
           </p>
         </div>
         <button
           onClick={openBookingModal}
-          className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl transition-all shadow-md hover:shadow-indigo-200"
+          className="btn-premium-primary"
         >
-          <Plus className="w-5 h-5" /> Book Appointment
+          <Plus className="w-4 h-4" /> Book Appointment
         </button>
       </div>
 
       {/* Control & Filter Bar */}
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-4 flex-1">
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 flex-1">
           <div>
-            <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">
+            <label className="premium-label">
               Select Outlet
             </label>
             <select
               value={selectedOutlet}
               onChange={(e) => setSelectedOutlet(e.target.value)}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:border-indigo-500"
+              className="premium-input min-w-[170px]"
             >
               {outlets.map((o) => (
                 <option key={o.id} value={o.id}>
@@ -483,165 +487,163 @@ export function AppointmentCalendarPage() {
         </div>
       )}
 
-      {/* Appointment Grid */}
+      {/* Appointment Table */}
       {loading ? (
-        <div className="text-center py-12 text-slate-400 font-medium">Loading appointments...</div>
+        <div className="glass-card text-center py-8 text-xs text-[var(--ui-muted)]">Loading appointments...</div>
       ) : filteredAppointments.length === 0 ? (
-        <div className="bg-white p-12 rounded-2xl text-center border border-slate-100">
-          <CalendarIcon className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-slate-700">No Appointments Found</h3>
-          <p className="text-slate-400 text-sm mt-1">
+        <div className="glass-card p-8 text-center">
+          <CalendarIcon className="w-8 h-8 text-[var(--ui-muted)] mx-auto mb-2 opacity-60" />
+          <h3 className="text-sm font-semibold">No Appointments Found</h3>
+          <p className="text-xs text-[var(--ui-muted)] mt-1">
             There are no bookings matching the selected date, outlet, and filters.
           </p>
           {searchTerm && (
             <button
               type="button"
               onClick={() => setSearchTerm("")}
-              className="mt-3 text-xs text-indigo-600 font-semibold hover:underline"
+              className="mt-2.5 text-xs text-[var(--ui-accent)] font-semibold hover:underline"
             >
               Clear Search Filter
             </button>
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredAppointments.map((apt) => {
-            const isHighlighted = highlightedAppointmentId === apt.id;
-            return (
-            <div
-              key={apt.id}
-              id={`appointment-${apt.id}`}
-              className={`bg-white rounded-2xl p-5 shadow-sm border flex flex-col justify-between space-y-4 transition-all ${
-                isHighlighted
-                  ? "ring-2 ring-indigo-600 border-indigo-300 shadow-md bg-indigo-50/20"
-                  : "border-slate-100 hover:shadow-md"
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-xs font-bold border uppercase tracking-wider ${getStatusColor(
-                        apt.status
-                      )}`}
+        <div className="table-container">
+          <div className="overflow-x-auto">
+            <table className="premium-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Client</th>
+                  <th>Service</th>
+                  <th>Employee</th>
+                  <th>Status</th>
+                  <th className="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredAppointments.map((apt) => {
+                  const isHighlighted = highlightedAppointmentId === apt.id;
+                  return (
+                    <tr
+                      key={apt.id}
+                      id={`appointment-${apt.id}`}
+                      className={isHighlighted ? "bg-[var(--ui-accent-soft)]" : ""}
                     >
-                      {apt.status.replace("_", " ")}
-                    </span>
-                    {isHighlighted && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-indigo-600 text-white uppercase tracking-wider animate-pulse">
-                        Selected
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1 text-slate-700 font-semibold text-sm">
-                    <Clock className="w-4 h-4 text-indigo-500" />
-                    <span>{apt.start_time}</span>
-                    {apt.end_time && (
-                      <span className="text-slate-400 font-normal text-xs">- {apt.end_time}</span>
-                    )}
-                  </div>
-                </div>
+                      <td className="whitespace-nowrap tabular-nums">
+                        <div className="flex items-center gap-1.5 font-semibold">
+                          <Clock className="w-3.5 h-3.5 text-[var(--ui-accent)] shrink-0" />
+                          <span>{apt.start_time}</span>
+                          {apt.end_time && (
+                            <span className="text-[var(--ui-muted)] font-normal">- {apt.end_time}</span>
+                          )}
+                        </div>
+                        {isHighlighted && (
+                          <span className="mt-1 inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--ui-accent)] text-white">
+                            Selected
+                          </span>
+                        )}
+                      </td>
 
-                <div className="mt-3 space-y-2">
-                  <div className="flex items-center gap-2 text-slate-800 font-bold text-base">
-                    <User className="w-4 h-4 text-slate-400" /> {apt.customer_name}
-                  </div>
-                  <div className="text-xs text-slate-500 pl-6">{apt.customer_phone}</div>
+                      <td>
+                        <div className="font-semibold text-[var(--ui-text)]">{apt.customer_name}</div>
+                        <div className="text-[11px] text-[var(--ui-muted)] tabular-nums">{apt.customer_phone}</div>
+                        {apt.notes && (
+                          <div className="text-[11px] text-[var(--ui-muted)] italic mt-0.5 max-w-[220px] truncate" title={apt.notes}>
+                            "{apt.notes}"
+                          </div>
+                        )}
+                      </td>
 
-                  {apt.service && (
-                    <div className="flex items-center gap-2 text-slate-700 text-sm pl-1 pt-1">
-                      <Scissors className="w-4 h-4 text-indigo-500" />
-                      <span className="font-medium">{apt.service.service_name}</span>
-                      <span className="text-xs text-slate-400">
-                        (₹{apt.service.price} • {apt.service.duration || 30}m)
-                      </span>
-                    </div>
-                  )}
+                      <td>
+                        {apt.service ? (
+                          <div>
+                            <div className="font-medium text-[var(--ui-text)] flex items-center gap-1.5">
+                              <Scissors className="w-3.5 h-3.5 text-[var(--ui-accent)] shrink-0" />
+                              <span>{apt.service.service_name}</span>
+                            </div>
+                            <div className="text-[11px] text-[var(--ui-muted)] tabular-nums">
+                              RM {apt.service.price} • {apt.service.duration || 30}m
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[var(--ui-muted)]">—</span>
+                        )}
+                      </td>
 
-                  {/* Assign Staff Inline Selector */}
-                  <div className="pt-2 mt-2 border-t border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70 p-2 rounded-xl">
-                    <div className="flex items-center gap-1.5 text-xs text-slate-600 font-semibold">
-                      <User className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Employee:</span>
-                    </div>
-                    <select
-                      value={apt.staff_id || ""}
-                      onChange={(e) => handleAssignStaff(apt.id, e.target.value)}
-                      className="text-xs font-medium py-1 px-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:border-indigo-400 focus:outline-none focus:border-indigo-600 max-w-[170px] truncate"
-                    >
-                      <option value="">-- Assign Employee --</option>
-                      {filteredStaff.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.name} {st.role ? `(${st.role})` : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                      <td>
+                        <select
+                          value={apt.staff_id || ""}
+                          onChange={(e) => handleAssignStaff(apt.id, e.target.value)}
+                          className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text)] text-xs font-medium py-1 px-2 max-w-[165px] focus:outline-none focus:border-[var(--ui-accent)]"
+                        >
+                          <option value="">-- Assign Employee --</option>
+                          {filteredStaff.map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.name} {st.role ? `(${st.role})` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
 
-                  {apt.notes && (
-                    <div className="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-100 italic">
-                      "{apt.notes}"
-                    </div>
-                  )}
-                </div>
-              </div>
+                      <td>
+                        <div className="flex items-center gap-1.5">
+                          <select
+                            value={apt.status}
+                            onChange={(e) => handleStatusChange(apt.id, e.target.value)}
+                            className={`rounded-lg border px-2 py-1 text-xs font-semibold ${getStatusColor(apt.status)}`}
+                          >
+                            <option value="requested">Requested</option>
+                            <option value="confirmed">Confirmed</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="completed">Completed</option>
+                            <option value="cancelled">Cancelled</option>
+                            <option value="no_show">No Show</option>
+                          </select>
 
-              {/* Status & Action Buttons */}
-              <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <select
-                    value={apt.status}
-                    onChange={(e) => handleStatusChange(apt.id, e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold bg-white text-slate-700 shadow-sm"
-                  >
-                    <option value="requested">Requested</option>
-                    <option value="confirmed">Confirmed</option>
-                    <option value="in_progress">In Progress</option>
-                    <option value="completed">Completed</option>
-                    <option value="cancelled">Cancelled</option>
-                    <option value="no_show">No Show</option>
-                  </select>
+                          {apt.status === "requested" && (
+                            <button
+                              onClick={() => handleStatusChange(apt.id, "confirmed")}
+                              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+                              title="Accept Online Booking"
+                            >
+                              <Check className="w-3 h-3" /> Accept
+                            </button>
+                          )}
+                        </div>
+                      </td>
 
-                  {apt.status === "requested" && (
-                    <button
-                      onClick={() => handleStatusChange(apt.id, "confirmed")}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-sm transition-colors"
-                      title="Accept Online Booking"
-                    >
-                      <Check className="w-3.5 h-3.5" /> Accept
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => handleBillInPOS(apt)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg border border-emerald-200 shadow-sm transition-colors"
-                    title="Bill at POS"
-                  >
-                    <CreditCard className="w-3.5 h-3.5" /> POS
-                  </button>
-
-                  <button
-                    onClick={() => openEditModal(apt)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 shadow-sm transition-colors"
-                    title="Edit / Reschedule Appointment"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" /> Edit
-                  </button>
-
-                  <button
-                    onClick={() => handleDelete(apt.id)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 shadow-sm transition-colors"
-                    title="Delete appointment"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Delete
-                  </button>
-                </div>
-              </div>
-            </div>
-            );
-          })}
+                      <td className="text-right whitespace-nowrap">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => handleBillInPOS(apt)}
+                            className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                            title="Bill at POS"
+                          >
+                            <CreditCard className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => openEditModal(apt)}
+                            className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                            title="Edit / Reschedule Appointment"
+                          >
+                            <Edit2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDelete(apt.id)}
+                            className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                            title="Delete appointment"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

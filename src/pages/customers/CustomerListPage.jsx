@@ -6,6 +6,8 @@ import { CustomerLedgerModal } from "../../components/customers/CustomerLedgerMo
 import { CustomerLoyaltyModal } from "../../components/customers/CustomerLoyaltyModal";
 import { CustomerVouchersModal } from "../../components/customers/CustomerVouchersModal";
 import { WhatsAppReminderModal } from "../../components/customers/WhatsAppReminderModal";
+import { ListStatsBar, ListFilterBar } from "../../components/ui/ListLayout";
+import { formatCurrency } from "../../utils/format";
 
 export function CustomerListPage() {
   const navigate = useNavigate();
@@ -135,82 +137,63 @@ export function CustomerListPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+    <div className="space-y-3">
+      {/* Compact Header */}
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-            <Users className="w-7 h-7 text-indigo-600" /> Customer CRM
+          <h1 className="text-base font-semibold flex items-center gap-2">
+            <Users className="w-4 h-4 text-[var(--ui-accent)]" /> Customer CRM
           </h1>
-          <p className="text-slate-500 text-sm mt-1">Manage customer profiles, loyalty points, and purchase history.</p>
+          <p className="text-xs text-[var(--ui-muted)]">Manage customer profiles, loyalty points, and purchase history.</p>
         </div>
         <button
           onClick={handleOpenAddModal}
-          className="inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl transition-all shadow-md hover:shadow-indigo-200"
+          className="btn-premium-primary"
         >
-          <Plus className="w-5 h-5" /> Add Customer
+          <Plus className="w-4 h-4" /> Add Customer
         </button>
       </div>
 
-      {/* Filter Bar */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="bg-white p-3 px-4 rounded-xl shadow-sm border border-slate-100 flex items-center gap-3 flex-1">
-          <Search className="w-5 h-5 text-slate-400 shrink-0" />
-          <input
-            type="text"
-            placeholder="Search by name, phone, or email..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full bg-transparent outline-none text-slate-700 placeholder-slate-400 text-sm"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchTerm("");
-                navigate("/customers", { replace: true });
-              }}
-              className="p-1 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors"
-              title="Clear search"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+      <ListStatsBar
+        items={[
+          { label: "Total Customers", value: customers.length },
+          {
+            label: "Pending Dues",
+            value: customers.filter((c) => Number(c.credit_balance || 0) < 0).length,
+            tone: "danger",
+          },
+          {
+            label: "Store Credits",
+            value: customers.filter((c) => Number(c.credit_balance || 0) > 0).length,
+            tone: "success",
+          },
+          {
+            label: "Total Loyalty Pts",
+            value: customers.reduce((s, c) => s + Number(c.loyalty_points || 0), 0).toLocaleString(),
+            tone: "warning",
+          },
+        ]}
+      />
 
-        {/* Filter Tabs: All vs Pending Dues */}
-        <div className="flex items-center gap-1.5 bg-white p-1.5 rounded-xl shadow-sm border border-slate-100 self-start md:self-auto text-xs font-bold">
-          <button
-            onClick={() => setDueFilter("all")}
-            className={`px-3.5 py-2 rounded-lg transition-all ${
-              dueFilter === "all"
-                ? "bg-indigo-600 text-white shadow-xs"
-                : "text-slate-600 hover:text-slate-900 hover:bg-slate-50"
-            }`}
-          >
-            All Customers ({customers.length})
-          </button>
-          <button
-            onClick={() => setDueFilter("dues")}
-            className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg transition-all ${
-              dueFilter === "dues"
-                ? "bg-rose-600 text-white shadow-xs"
-                : "text-rose-600 hover:bg-rose-50"
-            }`}
-          >
-            <span>Pending Dues</span>
-            <span
-              className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                dueFilter === "dues"
-                  ? "bg-white text-rose-600"
-                  : "bg-rose-100 text-rose-700"
-              }`}
-            >
-              {customers.filter((c) => Number(c.credit_balance || 0) < 0).length}
-            </span>
-          </button>
-        </div>
-      </div>
+      <ListFilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        onClearSearch={() => {
+          setSearchTerm("");
+          navigate("/customers", { replace: true });
+        }}
+        searchPlaceholder="Search by name, phone, or email..."
+        statusOptions={[
+          { value: "all", label: "All Customers", count: customers.length },
+          {
+            value: "dues",
+            label: "Pending Dues",
+            count: customers.filter((c) => Number(c.credit_balance || 0) < 0).length,
+          },
+        ]}
+        statusValue={dueFilter}
+        onStatusChange={setDueFilter}
+      />
 
       {/* Customer Grid / Table */}
       {loading ? (
@@ -222,28 +205,28 @@ export function CustomerListPage() {
           <p className="text-slate-400 text-sm mt-1">Get started by creating your first client profile.</p>
         </div>
       ) : customers.filter((c) => dueFilter !== "dues" || Number(c.credit_balance || 0) < 0).length === 0 ? (
-        <div className="bg-white p-12 rounded-2xl text-center border border-slate-100">
-          <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-slate-700">No Pending Dues</h3>
-          <p className="text-slate-400 text-sm mt-1">All customers currently have zero outstanding bills!</p>
+        <div className="glass-card p-10 text-center">
+          <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
+          <h3 className="text-sm font-semibold">No Pending Dues</h3>
+          <p className="text-xs text-[var(--ui-muted)] mt-1">All customers currently have zero outstanding bills!</p>
         </div>
       ) : (
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+        <div className="table-container">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm text-slate-600">
-              <thead className="bg-slate-50 border-b border-slate-100 text-xs uppercase font-semibold text-slate-500">
+            <table className="premium-table">
+              <thead>
                 <tr>
-                  <th className="px-6 py-4">Customer Name</th>
-                  <th className="px-6 py-4">Contact</th>
-                  <th className="px-6 py-4">Gender & DOB</th>
-                  <th className="px-6 py-4">Total Visits</th>
-                  <th className="px-6 py-4">Total Spend</th>
-                  <th className="px-6 py-4">Loyalty Points</th>
-                  <th className="px-6 py-4">Credit / Due</th>
-                  <th className="px-6 py-4 text-right">Actions</th>
+                  <th>Customer Name</th>
+                  <th>Contact</th>
+                  <th>Gender & DOB</th>
+                  <th>Total Visits</th>
+                  <th>Total Spend</th>
+                  <th>Loyalty Points</th>
+                  <th>Credit / Due</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody>
                 {customers
                   .filter((c) => dueFilter !== "dues" || Number(c.credit_balance || 0) < 0)
                   .map((c) => {
@@ -298,8 +281,8 @@ export function CustomerListPage() {
                       )}
                     </td>
                     <td className="px-6 py-4 font-semibold text-slate-700">{c.total_visits || 0}</td>
-                    <td className="px-6 py-4 font-semibold text-emerald-600">
-                      ₹{Number(c.total_spend || 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                    <td className="font-semibold text-emerald-600 tabular-nums">
+                      {formatCurrency(c.total_spend || 0)}
                     </td>
                     <td className="px-6 py-4">
                       <button
@@ -310,23 +293,23 @@ export function CustomerListPage() {
                         <Award className="w-3.5 h-3.5 text-amber-500" /> {c.loyalty_points || 0} pts
                       </button>
                     </td>
-                    <td className="px-6 py-4">
+                    <td>
                       {Number(c.credit_balance || 0) > 0 ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 font-bold text-xs border border-emerald-200">
-                          +₹{Number(c.credit_balance).toLocaleString("en-IN", { minimumFractionDigits: 2 })} Credit
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-xs border border-emerald-200 tabular-nums">
+                          +{formatCurrency(c.credit_balance)} Credit
                         </span>
                       ) : Number(c.credit_balance || 0) < 0 ? (
                         <button
                           type="button"
                           onClick={() => setSelectedReminderCustomer(c)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs border border-rose-200 transition-all shadow-2xs group"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs border border-rose-200 transition-all group tabular-nums"
                           title="Click to send WhatsApp payment reminder"
                         >
-                          <span>-₹{Math.abs(Number(c.credit_balance)).toLocaleString("en-IN", { minimumFractionDigits: 2 })} Due</span>
+                          <span>-{formatCurrency(Math.abs(Number(c.credit_balance)))} Due</span>
                           <MessageCircle className="w-3.5 h-3.5 text-rose-500 group-hover:text-emerald-600 transition-colors" />
                         </button>
                       ) : (
-                        <span className="text-xs font-semibold text-slate-400">₹0.00</span>
+                        <span className="text-xs font-semibold text-[var(--ui-muted)] tabular-nums">{formatCurrency(0)}</span>
                       )}
                     </td>
                     <td className="px-6 py-4 text-right">

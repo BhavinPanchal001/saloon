@@ -1,250 +1,20 @@
-import React from "react";
-import { NavLink } from "react-router-dom";
-import {
-  Boxes,
-  Briefcase,
-  CalendarCheck,
-  ChevronRight,
-  ChevronLeft,
-  CreditCard,
-  DollarSign,
-  FileText,
-  LayoutDashboard,
-  Lock,
-  Package,
-  Receipt,
-  Ruler,
-  Scissors,
-  Settings,
-  Shield,
-  Store,
-  Tag,
-  Tags,
-  Ticket,
-  Users,
-  Wallet,
-  X,
-  Bell,
-  ClipboardList,
-  ShoppingCart,
-  BarChart2,
-  UserCheck,
-  BookOpen,
-  Building2,
-  TrendingUp,
-  Monitor,
-  History,
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { NavLink, useLocation } from "react-router-dom";
+import { ChevronRight, ChevronLeft, ChevronDown, X, Sparkles } from "lucide-react";
 import { useAuthStore } from "../../stores/authStore";
+import { getFilteredNavigation } from "./navConfig";
 
-// ─── Navigation structure ───────────────────────────────────────────────────
+function isLinkActive(pathname, item) {
+  if (item.exact) return pathname === item.to;
+  return pathname === item.to || pathname.startsWith(item.to + "/");
+}
 
-const posNav = [
-  { section: "My leave", icon: CalendarCheck, links: [{ label: "Leave management", to: "/leave", icon: CalendarCheck }] },
-  {
-    section: "POS & Billing",
-    icon: CreditCard,
-    links: [
-      { label: "Point of Sale", to: "/pos", icon: CreditCard, exact: true },
-      { label: "Billing History", to: "/pos/bills", icon: Receipt },
-      { label: "Coupons", to: "/coupons", icon: Tag },
-      { label: "Vouchers", to: "/vouchers", icon: Ticket },
-      { label: "Terminals", to: "/pos-management/terminals", icon: Monitor },
-      { label: "Shift History", to: "/pos-management/shift-history", icon: History },
-    ],
-  },
-];
+function NavSection({ section, icon: SectionIcon, links, onClose, collapsed, isOpen, onToggle }) {
+  const { pathname } = useLocation();
 
-const adminNav = [
-  {
-    section: "Dashboard",
-    icon: LayoutDashboard,
-    links: [
-      { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
-    ],
-  },
-  {
-    section: "Inventory",
-    icon: Package,
-    links: [
-      { label: "Inventory", to: "/inventory", icon: Package, exact: true },
-      { label: "Purchase Orders", to: "/inventory/purchase-orders", icon: ClipboardList },
-      { label: "Unit Master", to: "/inventory/units", icon: Ruler },
-    ],
-  },
-  {
-    section: "Services & Packages",
-    icon: Scissors,
-    links: [
-      { label: "Services", to: "/services", icon: Scissors, exact: true },
-      { label: "Service Categories", to: "/services/categories", icon: Tags },
-      { label: "Packages", to: "/packages", icon: Boxes, exact: true },
-    ],
-  },
-  {
-    section: "Salon Operations",
-    icon: CalendarCheck,
-    links: [
-      { label: "Appointments", to: "/appointments", icon: CalendarCheck },
-      { label: "Customer CRM", to: "/customers", icon: Users },
-      { label: "Reports & Analytics", to: "/reports", icon: BarChart2 },
-    ],
-  },
-  {
-    section: "POS & Billing",
-    icon: CreditCard,
-    links: [
-      { label: "Point of Sale", to: "/pos", icon: CreditCard, exact: true },
-      { label: "Billing History", to: "/pos/bills", icon: Receipt },
-      { label: "Coupons", to: "/coupons", icon: Tag },
-      { label: "Vouchers", to: "/vouchers", icon: Ticket },
-      { label: "Terminals", to: "/pos-management/terminals", icon: Monitor },
-      { label: "Shift History", to: "/pos-management/shift-history", icon: History },
-    ],
-  },
-  {
-    section: "Employee",
-    icon: Users,
-    links: [
-      { label: "Employees", to: "/staff", icon: Users, exact: true },
-      { label: "Attendance", to: "/attendance", icon: CalendarCheck, exact: true },
-      { label: "Attendance Summary", to: "/attendance/summary", icon: UserCheck },
-      { label: "Leave management", to: "/leave", icon: CalendarCheck },
-      { label: "Contracts", to: "/contracts", icon: FileText, exact: true },
-      { label: "Contract Masters", to: "/contracts/masters", icon: BookOpen },
-    ],
-  },
-  {
-    section: "HR",
-    icon: DollarSign,
-    links: [
-      { label: "Commission Rules", to: "/payroll/commission-masters", icon: Briefcase },
-      { label: "Salary & Payroll", to: "/payroll", icon: Wallet, exact: true },
-    ],
-  },
-  {
-    section: "Finance",
-    icon: Wallet,
-    links: [
-      { label: "Expenses", to: "/expenses", icon: Receipt, exact: true },
-      { label: "Budgets", to: "/budgets", icon: Wallet },
-      { label: "Outlets", to: "/outlets", icon: Store },
-      { label: "Bank Accounts", to: "/bank", icon: Building2, exact: true },
-    ],
-  },
-  {
-    section: "User Access",
-    icon: Shield,
-    links: [
-      { label: "App Users", to: "/users", icon: Users, exact: true },
-    ],
-  },
-  {
-    section: "Settings",
-    icon: Settings,
-    links: [
-      { label: "Settings", to: "/settings", icon: Settings },
-      { label: "Notifications", to: "/notifications", icon: Bell },
-    ],
-  },
-];
-
-const staffNav = [
-  {
-    section: "Dashboard",
-    icon: LayoutDashboard,
-    links: [
-      { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
-    ],
-  },
-  {
-    section: "Inventory",
-    icon: Package,
-    links: [
-      { label: "Inventory", to: "/inventory", icon: Package, exact: true, permission: "inventory:view" },
-      { label: "Purchase Orders", to: "/inventory/purchase-orders", icon: ClipboardList, permission: "inventory:view" },
-      { label: "Unit Master", to: "/inventory/units", icon: Ruler, permission: "inventory:view" },
-    ],
-  },
-  {
-    section: "Services & Packages",
-    icon: Scissors,
-    links: [
-      { label: "Services", to: "/services", icon: Scissors, exact: true, permission: "services:view" },
-      { label: "Service Categories", to: "/services/categories", icon: Tags, permission: "services:view" },
-      { label: "Packages", to: "/packages", icon: Boxes, exact: true, permission: "services:view" },
-    ],
-  },
-  {
-    section: "POS & Billing",
-    icon: CreditCard,
-    links: [
-      { label: "Point of Sale", to: "/pos", icon: CreditCard, exact: true, permission: "pos:view" },
-      { label: "Billing History", to: "/pos/bills", icon: Receipt, permission: "pos:view" },
-      { label: "Coupons", to: "/coupons", icon: Tag, permission: "pos:view" },
-      { label: "Terminals", to: "/pos-management/terminals", icon: Monitor, permission: "pos:view" },
-      { label: "Shift History", to: "/pos-management/shift-history", icon: History, permission: "pos:view" },
-    ],
-  },
-  {
-    section: "Employee",
-    icon: Users,
-    links: [
-      { label: "Employees", to: "/staff", icon: Users, exact: true, permission: "staff:view" },
-      { label: "Attendance", to: "/attendance", icon: CalendarCheck, exact: true, permission: "attendance:view" },
-      { label: "Attendance Summary", to: "/attendance/summary", icon: UserCheck, permission: "attendance:view" },
-      { label: "Leave management", to: "/leave", icon: CalendarCheck },
-      { label: "Contracts", to: "/contracts", icon: FileText, exact: true, permission: "contracts:view" },
-      { label: "Contract Masters", to: "/contracts/masters", icon: BookOpen, permission: "contracts:view" },
-    ],
-  },
-  {
-    section: "HR",
-    icon: DollarSign,
-    links: [
-      { label: "Commission Rules", to: "/payroll/commission-masters", icon: Briefcase, permission: "payroll:view" },
-    ],
-  },
-  {
-    section: "Finance",
-    icon: Wallet,
-    links: [
-      { label: "Expenses", to: "/expenses", icon: Receipt, exact: true, permission: "expenses:view" },
-      { label: "Budgets", to: "/budgets", icon: Wallet, permission: "expenses:view" },
-      { label: "Bank Accounts", to: "/bank", icon: Building2, exact: true, permission: "finance:view" },
-    ],
-  },
-  {
-    section: "User Access",
-    icon: Shield,
-    links: [
-      { label: "App Users", to: "/users", icon: Users, exact: true, permission: "users:view" },
-    ],
-  },
-  {
-    section: "Settings",
-    icon: Settings,
-    links: [
-      { label: "Settings", to: "/settings", icon: Settings },
-      { label: "Notifications", to: "/notifications", icon: Bell },
-    ],
-  },
-];
-
-// ─── Sub-link styles ─────────────────────────────────────────────────────────
-
-const baseLinkClasses =
-  "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition";
-
-const collapsedLinkClasses =
-  "flex items-center justify-center rounded-xl px-3 py-2.5 text-sm font-medium transition";
-
-// ─── Section component ────────────────────────────────────────────────────────
-
-function NavSection({ section, icon: SectionIcon, links, onClose, collapsed }) {
   if (collapsed) {
     return (
-      <div className="space-y-1">
+      <div className="space-y-1 py-1.5 border-b border-[var(--ui-border)] last:border-b-0">
         {links.map((item) => {
           const Icon = item.icon;
           return (
@@ -255,14 +25,21 @@ function NavSection({ section, icon: SectionIcon, links, onClose, collapsed }) {
               onClick={onClose}
               title={item.label}
               className={({ isActive }) =>
-                `${collapsedLinkClasses} ${
+                `relative mx-auto flex h-9 w-10 items-center justify-center rounded-xl transition-all duration-150 ${
                   isActive
-                    ? "bg-gold-500 text-navy-950 shadow-md shadow-gold-500/20 font-semibold"
-                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                    ? "bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] shadow-xs ring-1 ring-blue-500/20"
+                    : "text-[var(--ui-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
                 }`
               }
             >
-              <Icon size={20} />
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <span className="absolute -left-2 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--ui-accent)]" />
+                  )}
+                  <Icon size={17} strokeWidth={isActive ? 2.2 : 1.85} />
+                </>
+              )}
             </NavLink>
           );
         })}
@@ -270,169 +47,262 @@ function NavSection({ section, icon: SectionIcon, links, onClose, collapsed }) {
     );
   }
 
-  return (
-    <div>
-      {/* Section header */}
-      <div className="flex items-center gap-2 px-2 py-1.5 mt-1">
-        <SectionIcon size={13} className="text-gold-400 shrink-0" />
-        <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-gold-400">
-          {section}
-        </span>
-        <ChevronRight size={11} className="ml-auto text-slate-500" />
+  if (links.length === 1 && section === links[0].label) {
+    const item = links[0];
+    const Icon = item.icon;
+    return (
+      <div className="pb-1">
+        <NavLink
+          to={item.to}
+          end={item.exact}
+          onClick={onClose}
+          className={({ isActive }) =>
+            `group relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold transition-all duration-150 ${
+              isActive
+                ? "bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] ring-1 ring-blue-500/20"
+                : "text-[var(--ui-text)]/85 hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"
+            }`
+          }
+        >
+          {({ isActive }) => (
+            <>
+              {isActive && (
+                <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--ui-accent)]" />
+              )}
+              <Icon
+                size={15}
+                strokeWidth={isActive ? 2.2 : 1.85}
+                className={isActive ? "text-[var(--ui-accent)]" : "text-[var(--ui-muted)] group-hover:text-[var(--ui-text)]"}
+              />
+              <span className="truncate">{item.label}</span>
+            </>
+          )}
+        </NavLink>
       </div>
+    );
+  }
 
-      {/* Links */}
-      <div className="space-y-0.5 pl-2">
-        {links.map((item) => {
-          const Icon = item.icon;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.exact}
-              onClick={onClose}
-              className={({ isActive }) =>
-                `${baseLinkClasses} ${
-                  isActive
-                    ? "bg-gold-500 text-navy-950 shadow-md shadow-gold-500/20 font-semibold"
-                    : "text-slate-300 hover:bg-white/10 hover:text-white"
-                }`
-              }
-            >
-              <Icon size={15} className="shrink-0" />
-              <span>{item.label}</span>
-            </NavLink>
-          );
-        })}
-      </div>
+  return (
+    <div className="pt-2 mt-2 border-t border-[var(--ui-border)]/70 first:border-t-0 first:pt-0 first:mt-0">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="w-full flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition-colors select-none"
+      >
+        <span className="truncate">{section}</span>
+        <ChevronDown
+          size={12}
+          className={`shrink-0 opacity-60 transition-transform duration-200 ${isOpen ? "rotate-0" : "-rotate-90"}`}
+        />
+      </button>
+
+      {isOpen && (
+        <div className="space-y-0.5 mt-1 pl-1">
+          {links.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.exact}
+                onClick={onClose}
+                className={({ isActive }) =>
+                  `group relative flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs transition-all duration-150 ${
+                    isActive
+                      ? "bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] font-semibold ring-1 ring-blue-500/20"
+                      : "text-[var(--ui-text)] font-medium hover:bg-[var(--ui-surface-2)] hover:translate-x-0.5"
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive && (
+                      <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-[var(--ui-accent)]" />
+                    )}
+                    <Icon
+                      size={15}
+                      strokeWidth={isActive ? 2.2 : 1.85}
+                      className={`shrink-0 transition-colors ${
+                        isActive
+                          ? "text-[var(--ui-accent)]"
+                          : "text-[var(--ui-muted)] group-hover:text-[var(--ui-text)]"
+                      }`}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
 
-// ─── Sidebar ──────────────────────────────────────────────────────────────────
-
 export function Sidebar({ isOpen, onClose, collapsed = false, onToggleCollapse }) {
   const user = useAuthStore((state) => state.user);
-  const isAdmin = user?.role === "admin" || user?.role === "super_admin";
-  const isPosUser = user?.role === "cashier" || user?.role === "pos";
-  const navigation = isPosUser ? posNav : (isAdmin ? adminNav : staffNav);
+  const hasPermission = useAuthStore((state) => state.hasPermission);
+  const navigation = getFilteredNavigation(user, hasPermission);
+  const { pathname } = useLocation();
 
-  const [isMobile, setIsMobile] = React.useState(() => typeof window !== 'undefined' ? window.innerWidth < 1024 : false);
-  React.useEffect(() => {
-    if (typeof window === 'undefined') return;
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 1024 : false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
     const handleResize = () => setIsMobile(window.innerWidth < 1024);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  const [isHovered, setIsHovered] = React.useState(false);
+  const [openSections, setOpenSections] = useState(() => {
+    const initial = {};
+    navigation.forEach((g) => {
+      initial[g.section] = true;
+    });
+    return initial;
+  });
+
+  useEffect(() => {
+    navigation.forEach((group) => {
+      if (group.links.some((item) => isLinkActive(pathname, item))) {
+        setOpenSections((prev) => (prev[group.section] ? prev : { ...prev, [group.section]: true }));
+      }
+    });
+  }, [pathname]);
+
+  const [isHovered, setIsHovered] = useState(false);
   const isSidebarCollapsed = collapsed && !isMobile && !isHovered;
+
+  const displayName = user?.name || user?.email?.split("@")[0] || "Glowy User";
+  const initials = displayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <>
-      {/* Desktop layout space reserving wrapper */}
-      <div className={`hidden lg:block shrink-0 transition-all duration-300 ${collapsed ? "w-[80px]" : "w-[280px]"}`} />
-
-      {/* Mobile overlay */}
       <div
-        className={`fixed inset-0 z-30 bg-slate-950/30 transition lg:hidden ${
+        className={`hidden lg:block shrink-0 transition-all duration-200 ${
+          collapsed ? "w-[68px]" : "w-[236px]"
+        }`}
+      />
+
+      <div
+        className={`fixed inset-0 z-30 bg-slate-950/45 backdrop-blur-[1px] transition lg:hidden ${
           isOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0"
         }`}
         onClick={onClose}
       />
 
       <aside
-        onMouseEnter={() => { if (collapsed) setIsHovered(true); }}
-        onMouseLeave={() => setIsHovered(false)}
-        className={`fixed inset-y-0 left-0 z-40 bg-navy-900 text-white shadow-2xl transition-all duration-300 lg:rounded-r-[2rem] flex flex-col shrink-0 ${
-          (isOpen || !isMobile) ? "translate-x-0" : "-translate-x-full"
-        } ${isSidebarCollapsed ? "w-[80px] px-3 py-6" : "w-[280px] px-5 py-6"}`}
+        onMouseEnter={() => {
+          if (collapsed && !isMobile) setIsHovered(true);
+        }}
+        onMouseLeave={() => {
+          if (collapsed && !isMobile) setIsHovered(false);
+        }}
+        className={`fixed inset-y-0 left-0 z-40 border-r border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-[1px_0_12px_rgba(15,23,42,0.04)] transition-all duration-200 flex flex-col shrink-0 ${
+          isOpen || !isMobile ? "translate-x-0" : "-translate-x-full"
+        } ${isSidebarCollapsed ? "w-[68px] px-2 py-3" : "w-[236px] px-3 py-3"}`}
       >
-        <div className="flex-1 overflow-y-auto no-scrollbar pb-4 pr-1">
-          {/* ── Brand ── */}
+        <div
+          className={`flex items-center ${
+            isSidebarCollapsed ? "justify-center flex-col gap-2" : "justify-between"
+          } pb-3 mb-2.5 border-b border-[var(--ui-border)]`}
+        >
           {!isSidebarCollapsed ? (
-            <div className="flex items-start justify-between shrink-0 gap-2 mb-6">
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold uppercase tracking-[0.35em] text-gold-400">
-                  Glowy
-                </p>
-                <h1 className="mt-3 text-3xl text-white">Glow to go</h1>
-                <p className="mt-2 max-w-[14rem] text-sm text-slate-300">
-                  Retail, services, and branch operations in one salon cockpit.
-                </p>
+            <>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center font-bold text-sm shadow-sm shadow-blue-500/25 shrink-0">
+                  <Sparkles size={15} />
+                </div>
+                <div className="min-w-0 leading-tight">
+                  <div className="font-bold text-sm tracking-tight truncate">Glowy</div>
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--ui-muted)] truncate">
+                    {user?.role ? user.role.replace("_", " ") : "Salon OS"}
+                  </div>
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0 pr-1">
-                {/* Collapse toggle - desktop only */}
-                <button
-                  type="button"
-                  onClick={onToggleCollapse}
-                  className="hidden lg:flex items-center justify-center rounded-xl border border-white/10 p-2 text-slate-400 hover:text-white hover:bg-white/10 transition shrink-0"
-                  title="Collapse sidebar"
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                {/* Close button - mobile only */}
-                <button
-                  type="button"
-                  className="rounded-full border border-white/10 p-2 text-slate-300 lg:hidden shrink-0"
-                  onClick={onClose}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center gap-3 mb-6">
-              <div className="w-10 h-10 rounded-xl bg-gold-500 flex items-center justify-center">
-                <span className="text-navy-900 font-bold text-lg">G</span>
-              </div>
-              {/* Collapse toggle - desktop only */}
               <button
                 type="button"
                 onClick={onToggleCollapse}
-                className="hidden lg:flex items-center justify-center rounded-xl border border-white/10 p-2 text-slate-400 hover:text-white hover:bg-white/10 transition"
-                title="Expand sidebar"
+                className="hidden lg:flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)]/60 text-[var(--ui-muted)] hover:text-[var(--ui-text)] hover:bg-[var(--ui-surface-2)] transition-colors"
+                title="Collapse sidebar (Ctrl+B)"
               >
-                <ChevronRight size={18} />
+                <ChevronLeft size={14} />
               </button>
-            </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[var(--ui-border)] text-[var(--ui-muted)] lg:hidden"
+                aria-label="Close sidebar"
+              >
+                <X size={14} />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-sm shadow-blue-500/25 hover:opacity-95 transition"
+              title="Expand sidebar (Ctrl+B)"
+            >
+              <ChevronRight size={16} />
+            </button>
           )}
-
-          {/* ── User card ── */}
-          {!isSidebarCollapsed && (
-            <div className="rounded-3xl border border-white/10 bg-white/5 p-4 shrink-0 mb-6">
-              <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Signed In As</p>
-              <p className="mt-3 text-lg font-semibold text-white">{user?.name}</p>
-              <div className="mt-4 flex items-center gap-2 text-sm text-slate-300">
-                <Briefcase size={16} />
-                <span>{user?.role ? user.role.toUpperCase() : (isAdmin ? "Super Admin" : "Staff")}</span>
-              </div>
-            </div>
-          )}
-
-          {/* ── Navigation ── */}
-          <nav className={`${isSidebarCollapsed ? "space-y-4" : "space-y-3"}`}>
-            {navigation
-              .map((group) => ({
-                ...group,
-                links: group.links.filter(
-                  (item) => !item.permission || useAuthStore.getState().hasPermission(item.permission)
-                ),
-              }))
-              .filter((group) => group.links.length > 0)
-              .map((group) => (
-                <NavSection
-                  key={group.section}
-                  section={group.section}
-                  icon={group.icon}
-                  links={group.links}
-                  onClose={onClose}
-                  collapsed={isSidebarCollapsed}
-                />
-              ))}
-          </nav>
         </div>
 
+        <nav className="flex-1 overflow-y-auto custom-scrollbar space-y-2 pr-0.5">
+          {navigation.map((group) => (
+            <NavSection
+              key={group.section}
+              section={group.section}
+              icon={group.icon}
+              links={group.links}
+              onClose={onClose}
+              collapsed={isSidebarCollapsed}
+              isOpen={openSections[group.section] !== false}
+              onToggle={() =>
+                setOpenSections((prev) => ({
+                  ...prev,
+                  [group.section]: prev[group.section] === false,
+                }))
+              }
+            />
+          ))}
+        </nav>
+
+        <div className="pt-2.5 mt-2 border-t border-[var(--ui-border)]">
+          {!isSidebarCollapsed ? (
+            <div className="flex items-center gap-2.5 rounded-xl bg-[var(--ui-surface-2)]/80 border border-[var(--ui-border)] px-2.5 py-2">
+              <div className="w-7 h-7 rounded-lg bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] flex items-center justify-center font-bold text-xs shrink-0">
+                {initials}
+              </div>
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="text-xs font-semibold truncate">{displayName}</div>
+                <div className="text-[10px] text-[var(--ui-muted)] truncate">
+                  {user?.email || "Active Session"}
+                </div>
+              </div>
+              <kbd className="hidden xl:inline-block rounded border border-[var(--ui-border)] bg-[var(--ui-surface)] px-1 py-0.5 text-[9px] font-mono text-[var(--ui-muted)]">
+                ^B
+              </kbd>
+            </div>
+          ) : (
+            <div
+              className="mx-auto w-8 h-8 rounded-lg bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] flex items-center justify-center font-bold text-xs"
+              title={`${displayName} (${user?.role || "Staff"})`}
+            >
+              {initials}
+            </div>
+          )}
+        </div>
       </aside>
     </>
   );

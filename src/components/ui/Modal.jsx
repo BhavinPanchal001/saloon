@@ -39,16 +39,16 @@ export function Modal({
 
       {/* Modal Content */}
       <div
-        className={`relative w-full ${sizeClasses[size]} max-h-[90vh] overflow-y-auto rounded-3xl border border-slate-200 bg-white shadow-2xl`}
+        className={`relative w-full ${sizeClasses[size]} max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-2xl`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         {(title || showCloseButton) && (
-          <div className="flex items-center justify-between border-b border-navy-100/50 px-6 py-4">
+          <div className="flex items-center justify-between border-b border-[var(--ui-border)] px-5 py-3.5">
             {title && (
               <h2
                 id="modal-title"
-                className="text-lg font-bold text-navy-900 font-fraunces"
+                className="text-base font-semibold text-[var(--ui-text)]"
               >
                 {title}
               </h2>
@@ -56,17 +56,17 @@ export function Modal({
             {showCloseButton && (
               <button
                 onClick={onClose}
-                className="rounded-xl p-2 text-navy-400 hover:bg-navy-50 hover:text-navy-600 transition-colors"
+                className="rounded-lg p-1.5 text-[var(--ui-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)] transition-colors"
                 aria-label="Close modal"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             )}
           </div>
         )}
 
         {/* Body */}
-        <div className="p-6">{children}</div>
+        <div className="p-5">{children}</div>
       </div>
     </div>
   );

@@ -8,7 +8,8 @@ import { formatCurrency } from "../../utils/format";
 import { InvoiceModal } from "./InvoiceModal";
 import { EditInvoiceModal } from "./EditInvoiceModal";
 import { AddPaymentModal } from "../../components/pos/AddPaymentModal";
-import { Search, Download, Filter, FileText, Eye, Calendar, CreditCard, Printer, Edit, MessageCircle, Bluetooth } from "lucide-react";
+import { Search, Download, Filter, FileText, Eye, Calendar, CreditCard, Printer, Edit2, MessageCircle, Bluetooth } from "lucide-react";
+import { ListStatsBar, ListFilterBar } from "../../components/ui/ListLayout";
 import { getBluetoothPrinterStatus, printBluetoothReceipt } from "../../utils/bluetoothPrinter";
 
 const paymentFilters = ["All", "Cash", "Card", "UPI", "Split", "Store Credit", "Unpaid"];
@@ -135,95 +136,58 @@ export default function BillingListPage() {
     .reduce((s, b) => s + b.total, 0);
 
   return (
-    <div>
+    <div className="space-y-3">
       <PageHeader
         eyebrow="POS"
         title="Billing History"
-        description="View all past transactions, search invoices, and download beautifully crafted receipts for your clients."
+        description="View all past transactions, search invoices, and download receipts."
       />
 
-      {/* Stats row */}
-      <div className="mb-8 grid gap-4 sm:grid-cols-3">
-        <div className="glass-card !p-5 flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-navy-500/10 text-navy-600">
-            <FileText size={22} />
-          </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-navy-400">Total Bills</p>
-            <p className="mt-1 text-2xl font-black text-navy-900">{bills.length}</p>
-          </div>
-        </div>
-        <div className="glass-card !p-5 flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600">
-            <span className="text-lg font-black">RM</span>
-          </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-navy-400">Revenue</p>
-            <p className="mt-1 text-2xl font-black text-navy-900">{formatCurrency(totalRevenue)}</p>
-          </div>
-        </div>
-        <div className="glass-card !p-5 flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gold-500/10 text-gold-600">
-            <Filter size={22} />
-          </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-navy-400">Showing</p>
-            <p className="mt-1 text-2xl font-black text-navy-900">{filtered.length}</p>
-          </div>
-        </div>
-      </div>
+      <ListStatsBar
+        items={[
+          { label: "Total Bills", value: bills.length },
+          { label: "Revenue", value: formatCurrency(totalRevenue), tone: "success" },
+          { label: "Showing", value: filtered.length, tone: "accent" },
+        ]}
+      />
 
-      {/* Search + Filters */}
-      <div className="glass-card !p-6 mb-8">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="relative flex-1 max-w-md">
-            <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-navy-300" />
+      <ListFilterBar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search by bill #, customer name, or phone..."
+        statusOptions={paymentFilters.map((f) => ({ value: f, label: f }))}
+        statusValue={paymentFilter}
+        onStatusChange={setPaymentFilter}
+        rightSlot={
+          <>
             <input
-              className="premium-input !pl-11 !py-3"
-              placeholder="Search by bill #, customer name, or phone..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+              title="From date"
             />
-          </div>
-          <div className="flex items-center gap-3">
-            {/* Date From */}
-            <div className="relative">
-              <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400" />
-              <input
-                type="date"
-                value={dateFrom}
-                onChange={(e) => setDateFrom(e.target.value)}
-                className="premium-input !pl-9 !py-2 !text-xs"
-                placeholder="From"
-              />
-            </div>
-            {/* Date To */}
-            <div className="relative">
-              <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-navy-400" />
-              <input
-                type="date"
-                value={dateTo}
-                onChange={(e) => setDateTo(e.target.value)}
-                className="premium-input !pl-9 !py-2 !text-xs"
-                placeholder="To"
-              />
-            </div>
-            {/* Clear Dates */}
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+              title="To date"
+            />
             {(dateFrom || dateTo) && (
               <button
+                type="button"
                 onClick={() => { setDateFrom(""); setDateTo(""); }}
-                className="text-xs font-medium text-navy-500 hover:text-navy-700 underline"
+                className="text-xs font-medium text-[var(--ui-accent)] hover:underline"
               >
-                Clear dates
+                Clear
               </button>
             )}
-          </div>
-          <div className="flex items-center gap-2">
             {isAdmin && (
               <select
                 value={selectedOutlet}
                 onChange={(e) => setSelectedOutlet(e.target.value)}
-                className="premium-input !py-2.5 !text-xs !w-40 mr-2"
+                className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
               >
                 <option value="">All Outlets</option>
                 {outlets.map((o) => (
@@ -233,23 +197,9 @@ export default function BillingListPage() {
                 ))}
               </select>
             )}
-            {paymentFilters.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setPaymentFilter(f)}
-                className={
-                  paymentFilter === f
-                    ? "rounded-2xl bg-navy-900 px-5 py-2.5 text-[10px] font-black uppercase tracking-widest text-white ring-2 ring-navy-200"
-                    : "rounded-2xl border border-navy-100 bg-white px-5 py-2.5 text-[10px] font-black uppercase tracking-widest text-navy-600 transition hover:bg-navy-50"
-                }
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Error Banner */}
       {error && (
@@ -282,7 +232,7 @@ export default function BillingListPage() {
                 <th>Payment</th>
                 <th>Status</th>
                 <th className="text-right">Total</th>
-                <th className="text-center">Actions</th>
+                <th className="text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -336,72 +286,69 @@ export default function BillingListPage() {
                   <td className="text-right">
                     <span className="text-sm font-black text-navy-900">{formatCurrency(bill.total)}</span>
                   </td>
-                  <td className="text-center">
-                    <div className="flex items-center justify-center gap-1.5 whitespace-nowrap">
+                  <td className="text-right">
+                    <div className="flex items-center justify-end gap-1 whitespace-nowrap">
                       {!bill.originalBillId && !bill.hasReturns && !["paid", "completed"].includes(bill.status) && (
                         <button
                           onClick={() => setPaymentModalBill(bill)}
-                          className="group inline-flex items-center gap-1.5 rounded-xl border border-emerald-300/70 bg-emerald-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 whitespace-nowrap transition-all hover:bg-emerald-600 hover:text-white hover:border-emerald-600 hover:shadow-md"
+                          className="p-2 text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors"
                           title="Collect / Add Payment"
                         >
-                          <CreditCard size={13} />
-                          + Payment
+                          <CreditCard className="w-4 h-4" />
                         </button>
                       )}
                       <button
                         onClick={() => navigate(`/pos/bills/${bill.id}`)}
-                        className="group inline-flex items-center gap-1.5 rounded-xl border border-navy-200 bg-white px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-navy-600 whitespace-nowrap transition-all hover:bg-navy-900 hover:text-white hover:border-navy-900"
+                        className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
                         title="View Details"
                       >
-                        <Eye size={13} />
-                        View
+                        <Eye className="w-4 h-4" />
                       </button>
-                      {!bill.originalBillId && !bill.hasReturns && <button
-                        onClick={() => navigate(`/pos?editBillId=${bill.id}`, { state: { editBill: bill } })}
-                        className="group inline-flex items-center gap-1.5 rounded-xl border border-blue-300/60 bg-blue-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-blue-700 whitespace-nowrap transition-all hover:bg-blue-600 hover:text-white hover:border-blue-600 hover:shadow-md"
-                        title="Edit Invoice in POS"
-                      >
-                        <Edit size={13} />
-                        Edit
-                      </button>}
-                      {!bill.originalBillId && <>
-                      <button
-                        onClick={() => handleDownload(bill)}
-                        className="group inline-flex items-center gap-1.5 rounded-xl border border-gold-300/50 bg-gold-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-gold-700 whitespace-nowrap transition-all hover:bg-gold-400 hover:text-navy-900 hover:shadow-gold"
-                        title="Print Invoice"
-                      >
-                        <Download size={13} />
-                        Invoice
-                      </button>
-                      <button
-                        onClick={() => handleThermalPrint(bill)}
-                        disabled={printingBillId === bill.id}
-                        className="group inline-flex items-center gap-1.5 rounded-xl border border-purple-300/50 bg-purple-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-purple-700 whitespace-nowrap transition-all hover:bg-purple-500 hover:text-white hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="Print to Thermal Printer"
-                      >
-                        {printingBillId === bill.id ? (
-                          <div className="h-3 w-3 animate-spin rounded-full border-2 border-purple-300 border-t-purple-700" />
-                        ) : (
-                          <Printer size={13} />
-                        )}
-                        Reprint
-                      </button>
-                      <button
-                        onClick={() => handleWhatsAppSend(bill.id)}
-                        disabled={sendingWaId === bill.id}
-                        className="group inline-flex items-center gap-1.5 rounded-xl border border-emerald-300/50 bg-emerald-50 px-3 py-1.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-700 whitespace-nowrap transition-all hover:bg-emerald-600 hover:text-white hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-                        title="Send WhatsApp Receipt"
-                      >
-                        {sendingWaId === bill.id ? (
-                          <div className="h-3 w-3 animate-spin rounded-full border-2 border-emerald-300 border-t-emerald-700" />
-                        ) : (
-                          <MessageCircle size={13} />
-                        )}
-                        WhatsApp
-                      </button>
-                      </>}
+                      {!bill.originalBillId && !bill.hasReturns && (
+                        <button
+                          onClick={() => navigate(`/pos?editBillId=${bill.id}`, { state: { editBill: bill } })}
+                          className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                          title="Edit Invoice in POS"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                      )}
+                      {!bill.originalBillId && (
+                        <>
+                          <button
+                            onClick={() => handleDownload(bill)}
+                            className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                            title="Print / Download Invoice"
+                          >
+                            <Download className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleThermalPrint(bill)}
+                            disabled={printingBillId === bill.id}
+                            className="p-2 text-slate-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title="Print to Thermal Printer"
+                          >
+                            {printingBillId === bill.id ? (
+                              <div className="h-4 w-4 animate-spin rounded-full border-2 border-purple-300 border-t-purple-700" />
+                            ) : (
+                              <Printer className="w-4 h-4" />
+                            )}
+                          </button>
+                          <button
+                            onClick={() => handleWhatsAppSend(bill.id)}
+                            disabled={sendingWaId === bill.id}
+                            className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title="Send WhatsApp Receipt"
+                          >
+                            {sendingWaId === bill.id ? (
+                              <div className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-300 border-t-emerald-700" />
+                            ) : (
+                              <MessageCircle className="w-4 h-4" />
+                            )}
+                          </button>
+                        </>
+                      )}
                     </div>
-
                   </td>
                 </tr>
               ))}

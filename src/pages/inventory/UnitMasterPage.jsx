@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
-import { X, Search, Ruler, ArrowLeftRight, ToggleLeft, ToggleRight, Trash2, Edit3, Plus } from "lucide-react";
+import { X, Ruler, ArrowLeftRight, ToggleLeft, ToggleRight, Trash2, Edit2, Plus } from "lucide-react";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { ListStatsBar, ListFilterBar } from "../../components/ui/ListLayout";
 import {
   fetchUnitMastersFromAPI,
   createUnitMaster,
@@ -49,18 +50,22 @@ export function UnitMasterPage() {
     loadUnits();
   }, []);
 
+  const [statusFilter, setStatusFilter] = useState("all");
+
   const filteredUnits = useMemo(() => {
-    if (!searchQuery.trim()) return units;
-    const q = searchQuery.toLowerCase();
-    return units.filter(
-      (u) =>
+    const q = searchQuery.trim().toLowerCase();
+    return units.filter((u) => {
+      const matchesSearch =
+        !q ||
         u.groupName.toLowerCase().includes(q) ||
         u.primaryUnit.toLowerCase().includes(q) ||
         u.secondaryUnit.toLowerCase().includes(q) ||
         u.primaryAbbr.toLowerCase().includes(q) ||
-        u.secondaryAbbr.toLowerCase().includes(q),
-    );
-  }, [units, searchQuery]);
+        u.secondaryAbbr.toLowerCase().includes(q);
+      const matchesStatus = statusFilter === "all" || u.status === statusFilter;
+      return matchesSearch && matchesStatus;
+    });
+  }, [units, searchQuery, statusFilter]);
 
   const resetMessages = () => {
     setFeedback("");
@@ -156,59 +161,69 @@ export function UnitMasterPage() {
     setForm((current) => ({ ...current, [key]: value }));
   };
 
+  const activeCount = units.filter((u) => u.status === "active").length;
+
   return (
-    <div>
+    <div className="space-y-3">
       <PageHeader
         eyebrow="Inventory"
         title="Unit Master"
-        description="Define measurement unit groups with primary and secondary units. These groups are used across Products, Purchase Orders, and Services."
+        description="Define measurement unit groups with primary and secondary units."
         action={
           <button type="button" className="btn-premium-primary" onClick={openCreateModal}>
-            <Plus size={16} className="mr-2 inline" />
+            <Plus size={16} />
             Add Unit Group
           </button>
         }
       />
 
+      <ListStatsBar
+        items={[
+          { label: "Total Unit Groups", value: units.length },
+          { label: "Active", value: activeCount, tone: "success" },
+          { label: "Inactive", value: units.length - activeCount, tone: "warning" },
+        ]}
+      />
+
+      <ListFilterBar
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search unit groups..."
+        statusOptions={[
+          { value: "all", label: "All", count: units.length },
+          { value: "active", label: "Active", count: activeCount },
+          { value: "inactive", label: "Inactive", count: units.length - activeCount },
+        ]}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+      />
+
       {feedback ? (
-        <div className="mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-700">
           {feedback}
         </div>
       ) : null}
 
       {errorMessage ? (
-        <div className="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-700">
           {errorMessage}
         </div>
       ) : null}
 
-      {/* Search */}
-      <div className="mb-6">
-        <div className="relative max-w-md">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search unit groups..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="premium-input !pl-10"
-          />
-        </div>
-      </div>
-
       {/* Table */}
       <section className="table-container">
-        <table className="premium-table">
-          <thead>
-            <tr>
-              <th>Group Name</th>
-              <th>Primary Unit</th>
-              <th>Secondary Unit</th>
-              <th>Conversion</th>
-              <th>Status</th>
-              <th style={{ width: "140px" }}>Actions</th>
-            </tr>
-          </thead>
+        <div className="overflow-x-auto">
+          <table className="premium-table">
+            <thead>
+              <tr>
+                <th>Group Name</th>
+                <th>Primary Unit</th>
+                <th>Secondary Unit</th>
+                <th>Conversion</th>
+                <th>Status</th>
+                <th className="text-right">Actions</th>
+              </tr>
+            </thead>
           <tbody>
             {filteredUnits.length === 0 ? (
               <tr>
@@ -263,15 +278,15 @@ export function UnitMasterPage() {
                       {unit.status === "active" ? "Active" : "Inactive"}
                     </button>
                   </td>
-                  <td>
-                    <div className="flex items-center gap-2">
+                  <td className="text-right">
+                    <div className="flex items-center justify-end gap-1">
                       <button
                         type="button"
                         onClick={() => openEditModal(unit)}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-navy-50 hover:text-navy-700"
+                        className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                         title="Edit"
                       >
-                        <Edit3 size={14} />
+                        <Edit2 className="w-4 h-4" />
                       </button>
                       {deleteConfirmId === unit.id ? (
                         <div className="flex items-center gap-1">
@@ -306,7 +321,8 @@ export function UnitMasterPage() {
               ))
             )}
           </tbody>
-        </table>
+          </table>
+        </div>
       </section>
 
       {/* Info Card */}

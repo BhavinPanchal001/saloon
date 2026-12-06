@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { ListStatsBar, ListFilterBar } from "../../components/ui/ListLayout";
 import { ConfirmModal } from "../../components/ui/Modal";
 import {
   fetchUsersFromAPI,
@@ -194,92 +195,49 @@ export default function UserManagementPage() {
         }
       />
 
-      {/* Stats Cards */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="glass-card !p-5 flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-navy-500/10 text-navy-600">
-            <User size={22} />
-          </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-navy-400">Total Users</p>
-            <p className="mt-1 text-2xl font-black text-navy-900">{users.length}</p>
-          </div>
-        </div>
-        <div className="glass-card !p-5 flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-600">
-            <CheckCircle size={22} />
-          </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-navy-400">Active Accounts</p>
-            <p className="mt-1 text-2xl font-black text-navy-900">
-              {users.filter((u) => u.is_active).length}
-            </p>
-          </div>
-        </div>
-        <div className="glass-card !p-5 flex items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gold-500/10 text-gold-600">
-            <Shield size={22} />
-          </div>
-          <div>
-            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-navy-400">Managers & Staff</p>
-            <p className="mt-1 text-2xl font-black text-navy-900">
-              {users.filter((u) => u.role !== "super_admin").length}
-            </p>
-          </div>
-        </div>
-      </div>
+      <ListStatsBar
+        items={[
+          { label: "Total Users", value: users.length },
+          { label: "Active Accounts", value: users.filter((u) => u.is_active).length, tone: "success" },
+          { label: "Managers & Staff", value: users.filter((u) => u.role !== "super_admin").length, tone: "accent" },
+        ]}
+      />
 
-      {/* Search & Filters */}
-      <div className="glass-card !p-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="relative flex-1 max-w-md">
-            <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-navy-300" />
-            <input
-              className="premium-input !pl-11 !py-3"
-              placeholder="Search by user name or email..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
+      <ListFilterBar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search by user name or email..."
+        rightSlot={
+          <>
+            <select
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+            >
+              <option value="all">All Roles</option>
+              {availableRoles.map((r) => (
+                <option key={r.value} value={r.value}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Role Filter */}
-            <div className="flex items-center gap-2">
-              <Shield size={14} className="text-navy-400" />
-              <select
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value)}
-                className="premium-input !py-2.5 !text-xs !w-40"
-              >
-                <option value="all">All Roles</option>
-                {availableRoles.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Outlet Filter */}
-            <div className="flex items-center gap-2">
-              <Store size={14} className="text-navy-400" />
-              <select
-                value={outletFilter}
-                onChange={(e) => setOutletFilter(e.target.value)}
-                className="premium-input !py-2.5 !text-xs !w-44"
-              >
-                <option value="all">All Outlets</option>
-                <option value="unassigned">All Outlets (Global)</option>
-                {outlets.map((o) => (
-                  <option key={o.id} value={String(o.id)}>
-                    {o.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        </div>
-      </div>
+            <select
+              value={outletFilter}
+              onChange={(e) => setOutletFilter(e.target.value)}
+              className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+            >
+              <option value="all">All Outlets</option>
+              <option value="unassigned">All Outlets (Global)</option>
+              {outlets.map((o) => (
+                <option key={o.id} value={String(o.id)}>
+                  {o.name}
+                </option>
+              ))}
+            </select>
+          </>
+        }
+      />
 
       {/* Table */}
       {loading ? (

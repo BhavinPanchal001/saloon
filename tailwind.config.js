@@ -42,8 +42,8 @@ export default {
           800: "#153049",
           900: "#061018",
         },
-        ink: "#0e2031",
-        cream: "#faf9f6",
+        ink: "#0F172A",
+        cream: "#F8FAFC",
       },
       boxShadow: {
         float: "0 24px 60px rgba(14, 32, 49, 0.08)",

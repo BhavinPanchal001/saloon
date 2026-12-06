@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Eye, Edit2, Power } from 'lucide-react';
 import {
   fetchPackagesFromAPI,
   deletePackageAPI,
@@ -9,6 +10,7 @@ import {
 import { formatCurrency } from '../../../utils/format';
 import { formatPackageValue } from '../utils/packageFormUtils';
 import { PageHeader } from '../../../components/ui/PageHeader';
+import { ListStatsBar, ListFilterBar } from '../../../components/ui/ListLayout';
 import '../styles/packages.css';
 
 const PackageListPage: React.FC = () => {
@@ -80,12 +82,12 @@ const PackageListPage: React.FC = () => {
   };
 
   return (
-    <div className="packages-module">
+    <div className="space-y-3">
       <PageHeader
         title="Package Management"
         description="Design, price, and deploy service bundles across your network."
         action={
-          <button 
+          <button
             className="btn-premium-primary"
             onClick={() => navigate('/packages/new')}
           >
@@ -94,68 +96,41 @@ const PackageListPage: React.FC = () => {
         }
       />
 
-      {/* Stats Summary Panel */}
-      <div className="grid gap-2 grid-cols-2 lg:grid-cols-4 mb-3">
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Active Bundles</span>
-          <span className="text-base font-bold text-navy-900">{stats.active}</span>
-        </div>
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Online Enabled</span>
-          <span className="text-base font-bold text-emerald-600">{stats.online}</span>
-        </div>
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Featured</span>
-          <span className="text-base font-bold text-amber-600">{stats.featured}</span>
-        </div>
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Total Directory</span>
-          <span className="text-base font-bold text-navy-800">{stats.total}</span>
-        </div>
-      </div>
+      <ListStatsBar
+        items={[
+          { label: "Active Bundles", value: stats.active },
+          { label: "Online Enabled", value: stats.online, tone: "success" },
+          { label: "Featured", value: stats.featured, tone: "warning" },
+          { label: "Total Directory", value: stats.total, tone: "accent" },
+        ]}
+      />
 
-      <div className="glass-card mb-8" style={{ padding: '1.5rem' }}>
-        <div className="grid gap-6 md:grid-cols-[1.2fr_200px_220px]">
-          <div>
-            <label className="premium-label">Search Packages</label>
-            <input
-              className="premium-input"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Name, code, or category..."
-            />
-          </div>
-
-          <div>
-            <label className="premium-label">Status</label>
-            <select
-              className="premium-input"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-            >
-              <option value="all">All statuses</option>
-              <option value="active">Active Only</option>
-              <option value="inactive">Inactive Only</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="premium-label">Outlet Availability</label>
-            <select
-              className="premium-input"
-              value={outletFilter}
-              onChange={(e) => setOutletFilter(e.target.value)}
-            >
-              <option value="all">All outlets</option>
-              {outlets.map((outlet) => (
-                <option key={outlet.id} value={outlet.id}>
-                  {outlet.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      </div>
+      <ListFilterBar
+        searchValue={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search packages by name, code, or category..."
+        statusOptions={[
+          { value: "all", label: "All" },
+          { value: "active", label: "Active" },
+          { value: "inactive", label: "Inactive" },
+        ]}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+        rightSlot={
+          <select
+            className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
+            value={outletFilter}
+            onChange={(e) => setOutletFilter(e.target.value)}
+          >
+            <option value="all">All Outlets</option>
+            {outlets.map((outlet) => (
+              <option key={outlet.id} value={outlet.id}>
+                {outlet.name}
+              </option>
+            ))}
+          </select>
+        }
+      />
 
       <div className="glass-card" style={{ padding: '0', overflow: 'hidden' }}>
         <table className="premium-table">
@@ -169,7 +144,13 @@ const PackageListPage: React.FC = () => {
             </tr>
           </thead>
           <tbody>
-            {filteredPackages.map((p) => (
+            {filteredPackages.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="text-center py-8 text-xs text-[var(--ui-muted)]">
+                  No packages found. Create a new package to get started.
+                </td>
+              </tr>
+            ) : filteredPackages.map((p) => (
               <tr key={p.id}>
                 <td style={{ verticalAlign: 'top' }}>
                   <div className="flex flex-wrap items-center gap-2">
@@ -210,25 +191,35 @@ const PackageListPage: React.FC = () => {
                   <p className="text-xl font-bold text-navy-900">{formatCurrency(p.price)}</p>
                   <p className="text-[10px] text-slate-400 line-through">Reg. {formatCurrency(p.totalOriginalPrice)}</p>
                 </td>
-                <td style={{ textAlign: 'right', verticalAlign: 'top' }}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem', alignItems: 'flex-end' }}>
-                    <button 
-                      className="btn-premium-outline !py-1 !px-3 text-[10px]"
+                <td className="text-right align-top">
+                  <div className="flex items-center justify-end gap-1">
+                    <button
+                      type="button"
+                      className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
                       onClick={() => navigate(`/packages/${p.id}`)}
+                      title="View Package"
                     >
-                      View
+                      <Eye className="w-4 h-4" />
                     </button>
-                    <button 
-                      className="btn-premium-outline !py-1 !px-3 text-[10px]"
+                    <button
+                      type="button"
+                      className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
                       onClick={() => navigate(`/packages/${p.id}/edit`)}
+                      title="Edit Package"
                     >
-                      Edit
+                      <Edit2 className="w-4 h-4" />
                     </button>
-                    <button 
-                      className="text-[10px] font-bold text-slate-500 hover:text-navy-900 transition mt-1"
+                    <button
+                      type="button"
+                      className={`p-2 rounded-lg transition-colors ${
+                        p.status === 'active'
+                          ? 'text-slate-400 hover:text-rose-600 hover:bg-rose-50'
+                          : 'text-slate-400 hover:text-emerald-600 hover:bg-emerald-50'
+                      }`}
                       onClick={() => handleStatusToggle(p.id)}
+                      title={p.status === 'active' ? 'Disable Package' : 'Enable Package'}
                     >
-                      {p.status === 'active' ? 'Disable' : 'Enable'}
+                      <Power className="w-4 h-4" />
                     </button>
                   </div>
                 </td>

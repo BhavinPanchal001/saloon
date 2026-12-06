@@ -78,20 +78,20 @@ export function POSShiftHistoryPage() {
   };
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-3">
       <PageHeader
         title="POS Shift History & Z-Reports"
-        subtitle="Audit past cashier shifts, register floats, and cash variances"
+        description="Audit past cashier shifts, register floats, and cash variances."
       />
 
       {/* Filter Bar */}
-      <div className="p-4 rounded-2xl bg-white border border-navy-100 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+      <div className="glass-card !p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 items-end">
         <div>
-          <label className="block text-xs font-bold text-navy-700 mb-1">Outlet</label>
+          <label className="premium-label">Outlet</label>
           <select
             value={selectedOutletId}
             onChange={(e) => setSelectedOutletId(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-navy-200 bg-white text-navy-900 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
           >
             <option value="">All Outlets</option>
             {outlets.map((o) => (
@@ -103,11 +103,11 @@ export function POSShiftHistoryPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-navy-700 mb-1">Shift Status</label>
+          <label className="premium-label">Shift Status</label>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-navy-200 bg-white text-navy-900 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
           >
             <option value="">All Statuses</option>
             <option value="OPEN">Active / OPEN</option>
@@ -116,29 +116,29 @@ export function POSShiftHistoryPage() {
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-navy-700 mb-1">From Date</label>
+          <label className="premium-label">From Date</label>
           <input
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-navy-200 bg-white text-navy-900 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
           />
         </div>
 
         <div>
-          <label className="block text-xs font-bold text-navy-700 mb-1">To Date</label>
+          <label className="premium-label">To Date</label>
           <input
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-navy-200 bg-white text-navy-900 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs text-[var(--ui-text)]"
           />
         </div>
 
         <div>
           <button
             onClick={loadShifts}
-            className="w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold inline-flex items-center justify-center gap-1.5 transition shadow-sm"
+            className="btn-premium-primary w-full"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Refresh
           </button>
@@ -146,7 +146,7 @@ export function POSShiftHistoryPage() {
       </div>
 
       {/* Shifts Table */}
-      <div className="bg-white rounded-2xl border border-navy-100 shadow-sm overflow-hidden">
+      <div className="table-container">
         {loading ? (
           <div className="p-12 text-center">
             <RefreshCw className="w-8 h-8 text-indigo-600 animate-spin mx-auto mb-3" />

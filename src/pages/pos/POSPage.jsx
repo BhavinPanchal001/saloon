@@ -539,13 +539,17 @@ export function POSPage() {
 
   const addToCart = (item) => {
     setCart((current) => {
-      if (item.type === "product") {
-        const existing = current.find((line) => line.id === item.id && line.type === "product" && line.unit === "pack" && line.barcode === item.barcode);
-        if (existing) {
-          return current.map((line) =>
-            line.lineId === existing.lineId ? { ...line, quantity: line.quantity + 1 } : line,
-          );
+      const existing = current.find((line) => {
+        if (line.type !== item.type || String(line.id) !== String(item.id)) return false;
+        if (item.type === "product") {
+          return line.unit === "pack" && (line.barcode || null) === (item.barcode || null);
         }
+        return true;
+      });
+      if (existing) {
+        return current.map((line) =>
+          line.lineId === existing.lineId ? { ...line, quantity: (Number(line.quantity) || 0) + 1 } : line,
+        );
       }
 
       return [

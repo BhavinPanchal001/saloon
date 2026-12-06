@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, Users } from 'lucide-react';
-import { EmployeeFilters } from '../components/EmployeeFilters';
+import { Loader2, Users, Plus } from 'lucide-react';
 import { EmployeeTable } from '../components/EmployeeTable/EmployeeTable';
 import { EmployeeBulkImport } from '../components/EmployeeBulkImport';
 import { fetchStaff, deleteEmployee } from '../../../services/api';
@@ -9,6 +8,7 @@ import { useToastStore } from '../../../stores/toastStore';
 import { ConfirmModal } from '../../../components/ui/Modal';
 import { EmptyTable } from '../../../components/ui/EmptyState';
 import { PageHeader } from '../../../components/ui/PageHeader';
+import { ListStatsBar, ListFilterBar } from '../../../components/ui/ListLayout';
 import '../styles/employees.css';
 
 interface StaffMember {
@@ -148,52 +148,43 @@ const EmployeeListPage: React.FC = () => {
   }
 
   return (
-    <div className="employee-module">
+    <div className="space-y-3">
       <PageHeader
         title="Employee Management"
         description="Organize, view, and manage your workforce with ease."
+        action={
+          <button
+            type="button"
+            className="btn-premium-primary"
+            onClick={() => navigate('/staff/add')}
+          >
+            <Plus size={16} />
+            Add Employee
+          </button>
+        }
       />
 
-      {/* Stats Summary Panel - Now derived from actual data */}
-      <div className="grid gap-3 grid-cols-2 md:grid-cols-4 mb-6">
-        <div className="glass-card !p-3.5 sm:!p-4 flex items-center justify-between px-4">
-          <div className="flex flex-col">
-            <span className="text-[10px] sm:text-xs text-navy-500 font-bold uppercase tracking-wider">Total Employees</span>
-            <span className="text-lg sm:text-2xl font-extrabold text-navy-900 mt-1">{stats.total}</span>
-          </div>
-          <div className="p-2 rounded-xl bg-navy-50 text-navy-500 hidden sm:block">
-            <Users size={18} />
-          </div>
-        </div>
-        <div className="glass-card !p-3.5 sm:!p-4 flex items-center justify-between px-4">
-          <div className="flex flex-col">
-            <span className="text-[10px] sm:text-xs text-navy-500 font-bold uppercase tracking-wider">Active (Contract)</span>
-            <span className="text-lg sm:text-2xl font-extrabold text-emerald-600 mt-1">{stats.active}</span>
-          </div>
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse hidden sm:block" />
-        </div>
-        <div className="glass-card !p-3.5 sm:!p-4 flex items-center justify-between px-4">
-          <div className="flex flex-col">
-            <span className="text-[10px] sm:text-xs text-navy-500 font-bold uppercase tracking-wider">Inactive (No Contract)</span>
-            <span className="text-lg sm:text-2xl font-extrabold text-slate-500 mt-1">{stats.inactive}</span>
-          </div>
-          <div className="w-2.5 h-2.5 rounded-full bg-slate-400 hidden sm:block" />
-        </div>
-        <div className="glass-card !p-3.5 sm:!p-4 flex items-center justify-between px-4">
-          <div className="flex flex-col">
-            <span className="text-[10px] sm:text-xs text-navy-500 font-bold uppercase tracking-wider">Unique Roles</span>
-            <span className="text-lg sm:text-2xl font-extrabold text-navy-800 mt-1">{stats.uniqueRoles}</span>
-          </div>
-          <div className="p-2 rounded-xl bg-navy-50 text-navy-500 hidden sm:block">
-            <Users size={14} />
-          </div>
-        </div>
-      </div>
+      <ListStatsBar
+        items={[
+          { label: "Total Employees", value: stats.total },
+          { label: "Active (Contract)", value: stats.active, tone: "success" },
+          { label: "Inactive (No Contract)", value: stats.inactive, tone: "warning" },
+          { label: "Unique Roles", value: stats.uniqueRoles, tone: "accent" },
+        ]}
+      />
 
-      <EmployeeFilters
-        onSearch={handleSearch}
-        onFilterChange={handleFilterChange}
-        onAddClick={() => navigate('/staff/add')}
+      <ListFilterBar
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search by name, email or employee ID..."
+        statusOptions={[
+          { value: "", label: "All", count: stats.total },
+          { value: "Active", label: "Active", count: stats.active },
+          { value: "Inactive", label: "Inactive", count: stats.inactive },
+          { value: "On Leave", label: "On Leave" },
+        ]}
+        statusValue={filters.status}
+        onStatusChange={(status) => handleFilterChange({ status })}
       />
 
       {filteredEmployees.length === 0 ? (
