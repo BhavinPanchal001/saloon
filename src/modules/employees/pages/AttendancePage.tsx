@@ -23,6 +23,7 @@ import {
   breakOutStaff,
 } from "../../../services/api";
 import { PageHeader } from "../../../components/ui/PageHeader";
+import { ListStatsBar, ListFilterBar } from "../../../components/ui/ListLayout";
 import { CheckInOutModal } from "../components/CheckInOutModal";
 import { useToastStore } from "../../../stores/toastStore";
 
@@ -77,6 +78,8 @@ export default function AttendancePage() {
   const [selectedStaff, setSelectedStaff] = useState<AttendanceMember | null>(null);
   const [isToday, setIsToday] = useState(true);
   const [filterActiveContract, setFilterActiveContract] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
 
   useEffect(() => {
     const handleClickOutside = () => setOpenMenuId(null);
@@ -255,11 +258,26 @@ export default function AttendancePage() {
     return lastBreak && !lastBreak.out;
   };
 
-  const displayedAttendance = filterActiveContract
+  const contractFilteredAttendance = filterActiveContract
     ? attendance.filter((m) => m.hasActiveContract !== false)
     : attendance;
 
-  const stats = attendance.reduce(
+  const displayedAttendance = contractFilteredAttendance.filter((member) => {
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      member.name.toLowerCase().includes(q) ||
+      (member.role || "").toLowerCase().includes(q) ||
+      (member.assignedOutletName || "").toLowerCase().includes(q);
+    if (!matchesSearch) return false;
+    if (!statusFilter) return true;
+    if (statusFilter === "off_leave") {
+      return member.attendanceStatus === "paid_leave" || member.attendanceStatus === "weekly_off" || Boolean(member.isWeeklyOff);
+    }
+    return member.attendanceStatus === statusFilter;
+  });
+
+  const stats = contractFilteredAttendance.reduce(
     (acc, member) => {
       if (member.hasActiveContract === false) {
         acc.noContract++;
@@ -276,25 +294,13 @@ export default function AttendancePage() {
   );
 
   return (
-    <div>
+    <div className="space-y-3">
       <PageHeader
-        eyebrow="Employees"
+        eyebrow="Team & HR"
         title="Attendance Tracking"
         description="Mark and monitor daily attendance strictly according to each employee's active contract."
         action={
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setFilterActiveContract(!filterActiveContract)}
-              className={`px-3.5 py-2 text-xs font-bold rounded-xl border transition-all ${
-                filterActiveContract
-                  ? "bg-navy-900 text-white border-navy-900 shadow-sm"
-                  : "bg-white text-navy-700 border-slate-200 hover:bg-slate-50"
-              }`}
-            >
-              {filterActiveContract ? "Active Contract Staff Only" : "Showing All Staff"}
-            </button>
-
+          <div className="flex items-center gap-2">
             {/* Date picker with prev/next navigation */}
             <div className="flex items-center gap-1">
               <button
@@ -304,7 +310,7 @@ export default function AttendancePage() {
                   prev.setDate(prev.getDate() - 1);
                   setDate(prev);
                 }}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-navy-900 transition-colors"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition-colors"
                 title="Previous day"
               >
                 ‹
@@ -323,7 +329,7 @@ export default function AttendancePage() {
                   className="absolute inset-0 cursor-pointer opacity-0"
                 />
                 <span className="btn-premium-outline flex items-center gap-2 whitespace-nowrap">
-                  <Calendar className="h-4 w-4" />
+                  <Calendar className="h-3.5 w-3.5" />
                   {formatDateLabel(date)}
                 </span>
               </label>
@@ -337,7 +343,7 @@ export default function AttendancePage() {
                   if (next <= today) setDate(next);
                 }}
                 disabled={formatDateKey(date) === formatDateKey(new Date())}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-navy-900 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                 title="Next day"
               >
                 ›
@@ -347,28 +353,45 @@ export default function AttendancePage() {
         }
       />
 
-      {/* Compact stat row */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {([
-          { label: "Present", value: stats.present, Icon: UserCheck, color: "text-emerald-600", iconBg: "bg-emerald-50 text-emerald-600" },
-          { label: "Absent", value: stats.absent, Icon: UserX, color: "text-rose-600", iconBg: "bg-rose-50 text-rose-600" },
-          { label: "Half Day", value: stats.halfDay, Icon: Clock, color: "text-amber-600", iconBg: "bg-amber-50 text-amber-600" },
-          { label: "Weekly Off / Leave", value: stats.weeklyOff + stats.paidLeave, Icon: Users, color: "text-indigo-600", iconBg: "bg-indigo-50 text-indigo-600" },
-        ] as StatCard[]).map(({ label, value, Icon, color, iconBg }) => (
-          <div key={label} className="glass-card !p-4 flex items-center gap-3">
-            <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${iconBg}`}>
-              <Icon size={16} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{label}</p>
-              <p className={`text-lg font-black leading-tight ${color}`}>{value}</p>
-            </div>
-          </div>
-        ))}
-      </div>
+      <ListStatsBar
+        items={[
+          { label: "Present", value: stats.present, tone: "success" },
+          { label: "Absent", value: stats.absent, tone: "danger" },
+          { label: "Half Day", value: stats.halfDay, tone: "warning" },
+          { label: "Weekly Off / Leave", value: stats.weeklyOff + stats.paidLeave, tone: "accent" },
+        ]}
+      />
+
+      <ListFilterBar
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search employee name, role or outlet..."
+        statusOptions={[
+          { value: "", label: "All", count: contractFilteredAttendance.length },
+          { value: "present", label: "Present", count: stats.present },
+          { value: "absent", label: "Absent", count: stats.absent },
+          { value: "half_day", label: "Half Day", count: stats.halfDay },
+          { value: "off_leave", label: "Off / Leave", count: stats.weeklyOff + stats.paidLeave },
+        ]}
+        statusValue={statusFilter}
+        onStatusChange={setStatusFilter}
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => setFilterActiveContract(!filterActiveContract)}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+              filterActiveContract
+                ? "bg-[var(--ui-accent)] text-white border-[var(--ui-accent)]"
+                : "bg-[var(--ui-surface)] text-[var(--ui-text)] border-[var(--ui-border)] hover:border-[var(--ui-accent)]"
+            }`}
+          >
+            {filterActiveContract ? "Active Contract Only" : "All Staff"}
+          </button>
+        }
+      />
 
       {/* Staff list */}
-      <div className="mt-6 glass-card !p-0 overflow-hidden">
+      <div className="glass-card !p-0 overflow-hidden">
         {/* Table header */}
         <div className="flex items-center justify-between px-6 py-3 border-b border-navy-50/50 bg-navy-900/[0.03]">
           <span className="text-[10px] font-black uppercase tracking-[0.2em] text-navy-400">Staff & Contract Shift Details</span>

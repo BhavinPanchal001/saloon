@@ -44,13 +44,26 @@ function EmployeeCalculation({ entry, busy, onRecalculate, onSave }) {
     </div></article>;
 }
 
+import { PageHeader } from '../../../components/ui/PageHeader';
+import { ListStatsBar, ListFilterBar } from '../../../components/ui/ListLayout';
+
 export default function SalaryPage() {
-  const [month, setMonth] = useState(previousMonth), [employees, setEmployees] = useState([]), [outlets, setOutlets] = useState([]), [outlet, setOutlet] = useState(''), [search, setSearch] = useState(''), [selection, setSelection] = useState([]), [entries, setEntries] = useState([]), [details, setDetails] = useState(false), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState(''), [message, setMessage] = useState('');
+  const [month, setMonth] = useState(previousMonth), [employees, setEmployees] = useState([]), [outlets, setOutlets] = useState([]), [outlet, setOutlet] = useState(''), [search, setSearch] = useState(''), [statusFilter, setStatusFilter] = useState(''), [selection, setSelection] = useState([]), [entries, setEntries] = useState([]), [details, setDetails] = useState(false), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState(''), [message, setMessage] = useState('');
   const load = useCallback(async () => { const rows = await fetchPayroll(month); setEmployees(rows); return rows; }, [month]);
   useEffect(() => { let active = true; setLoading(true); setDetails(false); setEntries([]); setSelection([]); setError(''); fetchPayroll(month).then(rows => { if (active) setEmployees(rows); }).catch(e => { if (active) { setEmployees([]); setError(e.message); } }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [month]);
   useEffect(() => { fetchOutletsFromAPI().then(rows => setOutlets(Array.isArray(rows) ? rows : rows?.data || [])).catch(() => {}); }, []);
-  const visible = employees.filter(e => (!outlet || String(e.outletId) === outlet) && `${e.name} ${e.code}`.toLowerCase().includes(search.toLowerCase()));
-  const totals = visible.reduce((t, e) => ({ gross: t.gross + Number(e.totals?.earnings || 0), deductions: t.deductions + Number(e.totals?.deductions || 0), net: t.net + Number(e.totals?.net || 0), finalized: t.finalized + (e.status === 'finalized' ? 1 : 0), draft: t.draft + (e.status === 'draft' ? 1 : 0) }), { gross: 0, deductions: 0, net: 0, finalized: 0, draft: 0 });
+
+  const baseVisible = employees.filter(e => (!outlet || String(e.outletId) === outlet) && `${e.name} ${e.code}`.toLowerCase().includes(search.toLowerCase()));
+  const visible = baseVisible.filter(e => !statusFilter || e.status === statusFilter);
+  const totals = baseVisible.reduce((t, e) => ({
+    gross: t.gross + Number(e.totals?.earnings || 0),
+    deductions: t.deductions + Number(e.totals?.deductions || 0),
+    net: t.net + Number(e.totals?.net || 0),
+    finalized: t.finalized + (e.status === 'finalized' ? 1 : 0),
+    draft: t.draft + (e.status === 'draft' ? 1 : 0),
+    notCalculated: t.notCalculated + (e.status === 'not_calculated' ? 1 : 0),
+  }), { gross: 0, deductions: 0, net: 0, finalized: 0, draft: 0, notCalculated: 0 });
+
   const run = async targetIds => {
     setBusy(true); setError(''); setMessage('');
     const ids = targetIds || selection;
@@ -76,12 +89,190 @@ export default function SalaryPage() {
     try { const saved = await saveSalaryCalculation(entry.calculation.employee.id, { month, adjustments: entry.calculation.adjustments, revision: entry.revision, sourceHash: entry.sourceHash, finalize }); setEntries(rows => rows.map((r, i) => i === index ? { ...saved, sourceHash: entry.sourceHash } : r)); setMessage(finalize ? 'Salary finalized. Payment has not been recorded.' : 'Calculation saved as a draft.'); await load(); } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
   const exportCsv = () => { const safe = v => `"${String(v ?? '').replace(/^[=+@-]/, "'$&").replaceAll('"', '""')}"`; const rows = [['Employee','Code','Month','Status','Earnings','Deductions','Net'], ...visible.map(e => [e.name,e.code,month,e.status,e.totals?.earnings || '',e.totals?.deductions || '',e.totals?.net || ''])]; const url = URL.createObjectURL(new Blob([rows.map(r => r.map(safe).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8;' })); const a = document.createElement('a'); a.href = url; a.download = `payroll-${month}.csv`; a.click(); URL.revokeObjectURL(url); };
-  return <div className="space-y-6 pb-8"><div className="flex flex-wrap items-start justify-between gap-4"><div><div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-navy-500"><Wallet className="h-4 w-4" /> Employee payroll</div><h1 className="font-serif text-3xl font-bold text-navy-900">{details ? 'Payroll Calculation' : 'Salary & Payroll'}</h1><p className="mt-1 text-sm text-slate-500">{details ? `Contract, attendance and leave breakdown · ${monthLabel(month)}` : 'Review monthly earnings, deductions and salary calculations.'}</p></div>{details ? <button className={secondary} disabled={busy} onClick={() => { setDetails(false); setMessage(''); }}><ChevronLeft className="h-4 w-4" /> Payroll overview</button> : <button className={secondary} disabled={!visible.length} onClick={exportCsv}><Download className="h-4 w-4" /> Export summary</button>}</div>
-    {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800">{error}</div>}{message && <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{message}</div>}
-    {!details && <><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6"><Stat icon={Users} label="Employees" value={visible.length} /><Stat icon={Wallet} label="Gross earnings" value={formatCurrency(totals.gross)} color="text-emerald-700" accent="bg-emerald-50" /><Stat icon={Calculator} label="Deductions" value={formatCurrency(totals.deductions)} color="text-rose-600" accent="bg-rose-50" /><Stat icon={Wallet} label="Net salary" value={formatCurrency(totals.net)} color="text-navy-800" /><Stat icon={ClipboardList} label="Drafts" value={totals.draft} color="text-amber-700" accent="bg-amber-50" /><Stat icon={FileCheck2} label="Finalized" value={totals.finalized} color="text-emerald-700" accent="bg-emerald-50" /></div>
-    <section className="overflow-hidden rounded-2xl border border-slate-100 bg-white shadow-sm"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4"><div className="flex flex-wrap gap-2"><label className="relative"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input aria-label="Search employees" className={`${control} pl-9`} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search employees..." /></label><select aria-label="Outlet" className={control} value={outlet} onChange={e => setOutlet(e.target.value)}><option value="">All outlets</option>{outlets.map(o => <option key={o.id} value={String(o.id).replace('outlet_', '')}>{o.name}</option>)}</select></div><div className="flex flex-wrap gap-2"><input aria-label="Payroll month" type="month" className={control} value={month} min="2000-01" max="2099-12" onChange={e => { if (e.target.value) setMonth(e.target.value); }} /><button disabled={busy || !visible.length} className={primary} onClick={() => run()}>{busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />} Run calculation{selection.length ? ` (${visible.filter(e => selection.includes(e.id)).length})` : ''}</button></div></div>
-    <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50/70 text-xs uppercase tracking-wide text-slate-500"><tr><th className="p-4"><input aria-label="Select all employees" type="checkbox" checked={visible.length > 0 && visible.every(e => selection.includes(e.id))} onChange={e => setSelection(e.target.checked ? visible.map(e => e.id) : [])} /></th>{['Employee','Earnings','Deductions','Net salary','Status',''].map((t, i) => <th className="p-4" key={i}>{t}</th>)}</tr></thead><tbody>{visible.map(e => <tr key={e.id} className="border-t border-slate-100 hover:bg-slate-50/50"><td className="p-4"><input type="checkbox" aria-label={`Select ${e.name}`} checked={selection.includes(e.id)} onChange={ev => setSelection(ids => ev.target.checked ? [...ids, e.id] : ids.filter(id => id !== e.id))} /></td><td className="p-4"><div className="flex items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-full bg-navy-50 font-bold text-navy-700">{e.name.split(' ').map(n => n[0]).slice(0,2).join('')}</div><div><p className="font-semibold text-navy-900">{e.name}</p><p className="text-xs text-slate-400">{e.code}</p></div></div></td><td className="p-4 tabular-nums text-emerald-700">{e.totals ? formatCurrency(e.totals.earnings) : '—'}</td><td className="p-4 tabular-nums text-rose-600">{e.totals ? formatCurrency(e.totals.deductions) : '—'}</td><td className="p-4 font-bold tabular-nums text-navy-900">{e.totals ? formatCurrency(e.totals.net) : '—'}</td><td className="p-4"><Badge status={e.status} />{e.issueCount > 0 && <p className="mt-1 text-xs text-amber-700">{e.issueCount} review items</p>}</td><td className="p-4"><button disabled={busy} className="font-semibold text-navy-700 hover:underline" onClick={() => view(e)}>{e.status === 'not_calculated' ? 'Calculate' : 'View details'}</button></td></tr>)}</tbody></table>{loading && <div className="flex justify-center gap-2 p-10 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading payroll...</div>}{!loading && !visible.length && <div className="p-12 text-center text-slate-500"><CalendarDays className="mx-auto mb-3 h-8 w-8 text-slate-300" /><p>No employees with an effective contract for this period.</p></div>}</div><div className="flex items-start gap-2 border-t border-slate-100 bg-slate-50/50 px-4 py-3 text-xs text-slate-500"><Info className="h-4 w-4 shrink-0" /> Overview totals reflect saved calculations. Preview results appear after running a calculation. Finalized salary does not record a payment.</div></section></>}
-    {details && <div className="space-y-5">{entries.length > 0 && <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-navy-50 px-4 py-3"><p className="text-sm text-navy-800">Showing {entries.length} employee calculation{entries.length === 1 ? '' : 's'}. Every amount uses shared Salary Settings and the saved contract terms.</p><Link className={secondary} to="/settings?tab=salary"><Settings2 className="h-4 w-4" /> Salary Settings</Link></div>}{entries.map((entry, i) => <div key={`${entry.calculation.employee.id}-${entry.calculation.month}`}>{entry.status !== 'finalized' && !entry.sourceHash && <button disabled={busy} className={`${secondary} mb-3`} onClick={() => recalc(i, entry.calculation.adjustments || [])}><Calculator className="h-4 w-4" /> Refresh saved calculation</button>}<EmployeeCalculation entry={entry} busy={busy} onRecalculate={a => recalc(i, a)} onSave={finalize => save(i, finalize)} /></div>)}{!entries.length && <p className="rounded-xl bg-white p-6 text-sm text-slate-500">No calculations available. Review the errors above and try again.</p>}</div>}
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-sm text-blue-900"><span>Salary calculations use the shared rules saved in Settings → Salary Settings.</span><Link className="inline-flex items-center gap-2 font-semibold hover:underline" to="/settings?tab=salary"><Settings2 className="h-4 w-4" /> Salary Settings</Link></div>
-  </div>;
+
+  return (
+    <div className="space-y-3 pb-6">
+      <PageHeader
+        eyebrow="Team & HR"
+        title={details ? 'Payroll Calculation' : 'Salary & Payroll'}
+        description={details ? `Contract, attendance and leave breakdown · ${monthLabel(month)}` : 'Review monthly earnings, deductions and salary calculations.'}
+        action={
+          details ? (
+            <button type="button" className="btn-premium-outline" disabled={busy} onClick={() => { setDetails(false); setMessage(''); }}>
+              <ChevronLeft className="h-4 w-4" /> Payroll overview
+            </button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className="btn-premium-outline" disabled={!visible.length} onClick={exportCsv}>
+                <Download className="h-4 w-4" /> Export summary
+              </button>
+              <button type="button" disabled={busy || !visible.length} className="btn-premium-primary" onClick={() => run()}>
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
+                Run calculation{selection.length ? ` (${visible.filter(e => selection.includes(e.id)).length})` : ''}
+              </button>
+            </div>
+          )
+        }
+      />
+
+      {error && <div role="alert" className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-semibold text-rose-600 dark:text-rose-400">{error}</div>}
+      {message && <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-600 dark:text-emerald-400">{message}</div>}
+
+      {!details && (
+        <>
+          <ListStatsBar
+            items={[
+              { label: 'Employees', value: baseVisible.length },
+              { label: 'Gross Earnings', value: formatCurrency(totals.gross), tone: 'success' },
+              { label: 'Deductions', value: formatCurrency(totals.deductions), tone: 'danger' },
+              { label: 'Net Salary', value: formatCurrency(totals.net), tone: 'accent' },
+            ]}
+          />
+
+          <ListFilterBar
+            searchValue={search}
+            onSearchChange={setSearch}
+            searchPlaceholder="Search employees by name or code..."
+            statusOptions={[
+              { value: '', label: 'All', count: baseVisible.length },
+              { value: 'finalized', label: 'Finalized', count: totals.finalized },
+              { value: 'draft', label: 'Draft', count: totals.draft },
+              { value: 'not_calculated', label: 'Not Calculated', count: totals.notCalculated },
+            ]}
+            statusValue={statusFilter}
+            onStatusChange={setStatusFilter}
+            rightSlot={
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label="Outlet"
+                  className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text)] focus:outline-none focus:border-[var(--ui-accent)]"
+                  value={outlet}
+                  onChange={e => setOutlet(e.target.value)}
+                >
+                  <option value="">All outlets</option>
+                  {outlets.map(o => <option key={o.id} value={String(o.id).replace('outlet_', '')}>{o.name}</option>)}
+                </select>
+                <input
+                  aria-label="Payroll month"
+                  type="month"
+                  className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text)] focus:outline-none focus:border-[var(--ui-accent)]"
+                  value={month}
+                  min="2000-01"
+                  max="2099-12"
+                  onChange={e => { if (e.target.value) setMonth(e.target.value); }}
+                />
+              </div>
+            }
+          />
+
+          <div className="glass-card !p-0 overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[11px] font-bold uppercase tracking-wider text-[var(--ui-muted)]">
+                  <tr>
+                    <th className="px-4 py-3">
+                      <input
+                        aria-label="Select all employees"
+                        type="checkbox"
+                        checked={visible.length > 0 && visible.every(e => selection.includes(e.id))}
+                        onChange={e => setSelection(e.target.checked ? visible.map(e => e.id) : [])}
+                        className="accent-[var(--ui-accent)]"
+                      />
+                    </th>
+                    <th className="px-4 py-3">Employee</th>
+                    <th className="px-4 py-3">Earnings</th>
+                    <th className="px-4 py-3">Deductions</th>
+                    <th className="px-4 py-3">Net salary</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--ui-border)]">
+                  {visible.map(e => (
+                    <tr key={e.id} className="hover:bg-[var(--ui-surface-2)]/60 transition-colors">
+                      <td className="px-4 py-3">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${e.name}`}
+                          checked={selection.includes(e.id)}
+                          onChange={ev => setSelection(ids => ev.target.checked ? [...ids, e.id] : ids.filter(id => id !== e.id))}
+                          className="accent-[var(--ui-accent)]"
+                        />
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--ui-accent-soft)] text-xs font-bold text-[var(--ui-accent)] shrink-0">
+                            {e.name.split(' ').map(n => n[0]).slice(0, 2).join('')}
+                          </div>
+                          <div>
+                            <p className="font-semibold text-[var(--ui-text)]">{e.name}</p>
+                            <p className="text-[11px] text-[var(--ui-muted)]">{e.code}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 tabular-nums font-medium text-emerald-600 dark:text-emerald-400">{e.totals ? formatCurrency(e.totals.earnings) : '—'}</td>
+                      <td className="px-4 py-3 tabular-nums font-medium text-rose-600 dark:text-rose-400">{e.totals ? formatCurrency(e.totals.deductions) : '—'}</td>
+                      <td className="px-4 py-3 font-bold tabular-nums text-[var(--ui-text)]">{e.totals ? formatCurrency(e.totals.net) : '—'}</td>
+                      <td className="px-4 py-3">
+                        <Badge status={e.status} />
+                        {e.issueCount > 0 && <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">{e.issueCount} review items</p>}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button disabled={busy} className="font-semibold text-[var(--ui-accent)] hover:underline" onClick={() => view(e)}>
+                          {e.status === 'not_calculated' ? 'Calculate' : 'View details'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {loading && (
+                <div className="flex justify-center gap-2 p-10 text-xs text-[var(--ui-muted)]">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading payroll...
+                </div>
+              )}
+              {!loading && !visible.length && (
+                <div className="p-10 text-center text-xs text-[var(--ui-muted)]">
+                  <CalendarDays className="mx-auto mb-2 h-7 w-7 opacity-40" />
+                  <p>No employees with an effective contract for this period.</p>
+                </div>
+              )}
+            </div>
+            <div className="flex items-start gap-2 border-t border-[var(--ui-border)] bg-[var(--ui-surface-2)] px-4 py-2.5 text-xs text-[var(--ui-muted)]">
+              <Info className="h-4 w-4 shrink-0" /> Overview totals reflect saved calculations. Preview results appear after running a calculation. Finalized salary does not record a payment.
+            </div>
+          </div>
+        </>
+      )}
+
+      {details && (
+        <div className="space-y-4">
+          {entries.length > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3">
+              <p className="text-xs text-[var(--ui-text)]">Showing {entries.length} employee calculation{entries.length === 1 ? '' : 's'}. Every amount uses shared Salary Settings and the saved contract terms.</p>
+              <Link className="btn-premium-outline" to="/settings?tab=salary"><Settings2 className="h-4 w-4" /> Salary Settings</Link>
+            </div>
+          )}
+          {entries.map((entry, i) => (
+            <div key={`${entry.calculation.employee.id}-${entry.calculation.month}`}>
+              {entry.status !== 'finalized' && !entry.sourceHash && (
+                <button disabled={busy} className="btn-premium-outline mb-3" onClick={() => recalc(i, entry.calculation.adjustments || [])}>
+                  <Calculator className="h-4 w-4" /> Refresh saved calculation
+                </button>
+              )}
+              <EmployeeCalculation entry={entry} busy={busy} onRecalculate={a => recalc(i, a)} onSave={finalize => save(i, finalize)} />
+            </div>
+          ))}
+          {!entries.length && <p className="glass-card p-5 text-xs text-[var(--ui-muted)]">No calculations available. Review the errors above and try again.</p>}
+        </div>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3 text-xs text-[var(--ui-text)]">
+        <span className="text-[var(--ui-muted)]">Salary calculations use the shared rules saved in Settings → Salary Settings.</span>
+        <Link className="inline-flex items-center gap-1.5 font-semibold text-[var(--ui-accent)] hover:underline" to="/settings?tab=salary">
+          <Settings2 className="h-3.5 w-3.5" /> Salary Settings
+        </Link>
+      </div>
+    </div>
+  );
 }

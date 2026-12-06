@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Search, Edit, Trash2, DollarSign, Clock, Calendar, Shield, Briefcase, FileText, Check, AlertCircle } from 'lucide-react';
 import ContractModuleLayout from '../../components/ContractModuleLayout';
 import MasterFormModal from '../../components/masters/MasterFormModal';
+import { ListFilterBar } from '../../../../components/ui/ListLayout';
 import { 
   fetchRoles, deleteRole, toggleRoleStatus,
   fetchShifts, deleteShift, toggleShiftStatus,
@@ -229,203 +230,200 @@ const ContractMastersPage: React.FC = () => {
 
   return (
     <ContractModuleLayout>
-      <div className="space-y-6">
+      <div className="space-y-3">
         {/* Master Category Tabs */}
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-1.5">
           {MASTER_TABS.map((tab) => {
             const Icon = tab.icon;
             return (
               <button
                 key={tab.id}
                 onClick={() => { setActiveTab(tab.id); setSearchTerm(''); }}
-                className={`flex items-center gap-2 px-4 py-2.5 text-sm font-bold rounded-xl transition-all ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
                   activeTab === tab.id
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-200'
-                    : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+                    ? 'bg-[var(--ui-accent)] text-white shadow-xs'
+                    : 'text-[var(--ui-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className="w-3.5 h-3.5" />
                 {tab.label}
               </button>
             );
           })}
         </div>
 
-        {/* Search & Add */}
-        <div className="flex flex-col md:flex-row gap-4 justify-between items-center bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-          <div className="relative w-full md:w-96">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              placeholder={`Search ${getTabLabel().toLowerCase()}...`}
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <button
-            onClick={() => { setEditingItem(null); setShowFormModal(true); }}
-            className="flex items-center gap-2 px-4 py-2 text-sm font-bold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-sm"
-          >
-            <Plus className="w-4 h-4" />
-            Add {
-              activeTab === 'types' ? 'Contract Type' : 
-              activeTab === 'leaves' ? 'Leave Type' : 
-              activeTab === 'workweeks' ? 'Work Week' :
-              activeTab.replace(/s$/, '')
-            }
-          </button>
-        </div>
+        <ListFilterBar
+          searchValue={searchTerm}
+          onSearchChange={setSearchTerm}
+          searchPlaceholder={`Search ${getTabLabel().toLowerCase()}...`}
+          rightSlot={
+            <button
+              type="button"
+              onClick={() => { setEditingItem(null); setShowFormModal(true); }}
+              className="btn-premium-primary whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              Add {
+                activeTab === 'types' ? 'Contract Type' :
+                activeTab === 'leaves' ? 'Leave Type' :
+                activeTab === 'workweeks' ? 'Work Week' :
+                activeTab.replace(/s$/, '')
+              }
+            </button>
+          }
+        />
 
         {/* Items List */}
-        <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-          <table className="w-full text-left">
-            <thead className="bg-slate-50 border-b border-slate-200">
-              <tr>
-                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Name</th>
-                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase">{activeTab === 'leaves' ? 'Code' : 'Info / Code'}</th>
-                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Details</th>
-                {activeTab !== 'leaves' && activeTab !== 'holidays' && <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Status</th>}
-                <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
+        <div className="glass-card !p-0 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[11px] font-bold uppercase tracking-wider text-[var(--ui-muted)]">
                 <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-slate-400">
-                    Loading {getTabLabel().toLowerCase()}...
-                  </td>
+                  <th className="px-4 py-3">Name</th>
+                  <th className="px-4 py-3">{activeTab === 'leaves' ? 'Code' : 'Info / Code'}</th>
+                  <th className="px-4 py-3">Details</th>
+                  {activeTab !== 'leaves' && activeTab !== 'holidays' && <th className="px-4 py-3">Status</th>}
+                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
-              ) : filteredItems.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-6 py-8 text-center text-slate-500">
-                    No {getTabLabel().toLowerCase()} records found
-                  </td>
-                </tr>
-              ) : (
-                filteredItems.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-6 py-4">
-                      <p className="text-sm font-bold text-slate-900">{item.name || item.occasionName}</p>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="inline-flex px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-slate-100 text-slate-600">
-                        {item.code || item.id}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      {renderItemDetails(item)}
-                    </td>
-                    {activeTab !== 'leaves' && activeTab !== 'holidays' && (
-                      <td className="px-6 py-4">
-                        <button
-                          onClick={() => handleToggleStatus(item)}
-                          className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
-                            item.isActive
-                              ? 'bg-emerald-100 text-emerald-700 border-emerald-200 hover:bg-emerald-200'
-                              : 'bg-slate-100 text-slate-500 border-slate-200 hover:bg-slate-200'
-                          }`}
-                        >
-                          {item.isActive ? 'Active' : 'Inactive'}
-                        </button>
-                      </td>
-                    )}
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex justify-end gap-1">
-                        <button
-                          onClick={() => { setEditingItem(item); setShowFormModal(true); }}
-                          className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                          title="Edit"
-                        >
-                          <Edit className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => handleDeleteItem(item.id)}
-                          className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                          title="Delete"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
+              </thead>
+              <tbody className="divide-y divide-[var(--ui-border)]">
+                {loading ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-[var(--ui-muted)]">
+                      Loading {getTabLabel().toLowerCase()}...
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : filteredItems.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-8 text-center text-[var(--ui-muted)]">
+                      No {getTabLabel().toLowerCase()} records found
+                    </td>
+                  </tr>
+                ) : (
+                  filteredItems.map((item) => (
+                    <tr key={item.id} className="hover:bg-[var(--ui-surface-2)]/60 transition-colors">
+                      <td className="px-4 py-3">
+                        <p className="text-xs font-bold text-[var(--ui-text)]">{item.name || item.occasionName}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex px-2 py-0.5 rounded-md text-xs font-mono font-medium bg-[var(--ui-surface-2)] text-[var(--ui-muted)]">
+                          {item.code || item.id}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        {renderItemDetails(item)}
+                      </td>
+                      {activeTab !== 'leaves' && activeTab !== 'holidays' && (
+                        <td className="px-4 py-3">
+                          <button
+                            onClick={() => handleToggleStatus(item)}
+                            className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border transition-all cursor-pointer ${
+                              item.isActive
+                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+                                : 'bg-[var(--ui-surface-2)] text-[var(--ui-muted)] border-[var(--ui-border)]'
+                            }`}
+                          >
+                            {item.isActive ? 'Active' : 'Inactive'}
+                          </button>
+                        </td>
+                      )}
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex justify-end gap-1">
+                          <button
+                            onClick={() => { setEditingItem(item); setShowFormModal(true); }}
+                            className="p-1.5 text-[var(--ui-muted)] hover:text-[var(--ui-accent)] hover:bg-[var(--ui-surface-2)] rounded-lg transition-colors"
+                            title="Edit"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteItem(item.id)}
+                            className="p-1.5 text-[var(--ui-muted)] hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         {/* Holidays Specific Subsection: Occasion List (Holiday Master) */}
         {activeTab === 'holidays' && !loading && (
-          <div className="space-y-4 animate-in fade-in duration-300">
-            <div className="flex justify-between items-center bg-white p-4 rounded-xl border border-slate-200 shadow-sm mt-8">
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Holiday Occasions Master (Occasion Calendar)</h3>
-                <p className="text-xs text-slate-500">Occasion dates mapped to specific holiday templates.</p>
-              </div>
+          <div className="space-y-3">
+            <div className="glass-card !p-3.5">
+              <h3 className="text-sm font-bold text-[var(--ui-text)]">Holiday Occasions Master (Occasion Calendar)</h3>
+              <p className="text-xs text-[var(--ui-muted)]">Occasion dates mapped to specific holiday templates.</p>
             </div>
 
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-              <table className="w-full text-left">
-                <thead className="bg-slate-50 border-b border-slate-200">
-                  <tr>
-                    <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Occasion Name</th>
-                    <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Start / End Date</th>
-                    <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Template ID</th>
-                    <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase">Occasion Type</th>
-                    <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredOccasions.length === 0 ? (
+            <div className="glass-card !p-0 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[var(--ui-border)] bg-[var(--ui-surface-2)] text-[11px] font-bold uppercase tracking-wider text-[var(--ui-muted)]">
                     <tr>
-                      <td colSpan={5} className="px-6 py-8 text-center text-slate-500">
-                        No occasion dates found. Use the add button above and select "Holiday Occasion" to link dates!
-                      </td>
+                      <th className="px-4 py-3">Occasion Name</th>
+                      <th className="px-4 py-3">Start / End Date</th>
+                      <th className="px-4 py-3">Template ID</th>
+                      <th className="px-4 py-3">Occasion Type</th>
+                      <th className="px-4 py-3 text-right">Actions</th>
                     </tr>
-                  ) : (
-                    filteredOccasions.map((occ) => (
-                      <tr key={occ.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="px-6 py-4">
-                          <p className="text-sm font-bold text-slate-900">{occ.occasionName}</p>
-                          <p className="text-xs text-slate-400">{occ.description}</p>
-                        </td>
-                        <td className="px-6 py-4 text-sm font-semibold text-slate-700">
-                          {occ.startDate} {occ.endDate && occ.endDate !== occ.startDate ? `to ${occ.endDate}` : ''}
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="text-xs px-2 py-0.5 bg-slate-100 rounded text-slate-600 font-mono font-medium">
-                            {mastersList.find(t => t.id === occ.templateId)?.name || occ.templateId}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700">
-                            {occ.occasionType}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex justify-end gap-1">
-                            <button
-                              onClick={() => { setEditingItem(occ); setShowFormModal(true); }}
-                              className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                              title="Edit"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteItem(occ.id, true)}
-                              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                              title="Delete"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--ui-border)]">
+                    {filteredOccasions.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="px-4 py-8 text-center text-[var(--ui-muted)]">
+                          No occasion dates found. Use the add button above and select "Holiday Occasion" to link dates!
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    ) : (
+                      filteredOccasions.map((occ) => (
+                        <tr key={occ.id} className="hover:bg-[var(--ui-surface-2)]/60 transition-colors">
+                          <td className="px-4 py-3">
+                            <p className="text-xs font-bold text-[var(--ui-text)]">{occ.occasionName}</p>
+                            <p className="text-[11px] text-[var(--ui-muted)]">{occ.description}</p>
+                          </td>
+                          <td className="px-4 py-3 font-semibold text-[var(--ui-text)] tabular-nums">
+                            {occ.startDate} {occ.endDate && occ.endDate !== occ.startDate ? `to ${occ.endDate}` : ''}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="text-xs px-2 py-0.5 bg-[var(--ui-surface-2)] rounded text-[var(--ui-muted)] font-mono font-medium">
+                              {mastersList.find(t => t.id === occ.templateId)?.name || occ.templateId}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--ui-accent-soft)] text-[var(--ui-accent)]">
+                              {occ.occasionType}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex justify-end gap-1">
+                              <button
+                                onClick={() => { setEditingItem(occ); setShowFormModal(true); }}
+                                className="p-1.5 text-[var(--ui-muted)] hover:text-[var(--ui-accent)] hover:bg-[var(--ui-surface-2)] rounded-lg transition-colors"
+                                title="Edit"
+                              >
+                                <Edit className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteItem(occ.id, true)}
+                                className="p-1.5 text-[var(--ui-muted)] hover:text-rose-500 hover:bg-rose-500/10 rounded-lg transition-colors"
+                                title="Delete"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
