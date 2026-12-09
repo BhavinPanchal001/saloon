@@ -9,6 +9,7 @@ import ContractModuleLayout from '../../components/ContractModuleLayout';
 import GroupFormModal from '../../components/groups/GroupFormModal';
 import ContractDocuments from '../../components/ContractDocuments';
 import { Modal } from '../../../../components/ui/Modal';
+import { ListStatsBar, ListFilterBar } from '../../../../components/ui/ListLayout';
 import { Contract, ContractStatus, ContractGroup } from '../../types';
 import { fetchContracts, fetchContractGroups, saveContractGroup, deleteContractGroup, fetchStaff } from '../../../../services/api';
 
@@ -101,79 +102,28 @@ const ContractListPage: React.FC = () => {
 
   return (
     <ContractModuleLayout>
-      <div className="space-y-6">
+      <div className="space-y-3">
         
-        {/* Quick Stats Header Bar */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {[
-            { label: 'Contract Groups', value: groups.length.toString(), color: 'text-indigo-600' },
-            { label: 'Total Contracts', value: contracts.length.toString(), color: 'text-blue-600' },
-            { label: 'Active Contracts', value: contracts.filter(c => c.status === ContractStatus.ACTIVE).length.toString(), color: 'text-emerald-600' },
-            { label: 'Terminated / Expired', value: contracts.filter(c => c.status === ContractStatus.TERMINATED || c.status === ContractStatus.EXPIRED).length.toString(), color: 'text-rose-600' },
-          ].map((stat) => (
-            <div key={stat.label} className="bg-white p-3 flex items-center justify-between rounded-xl border border-slate-200 shadow-xs">
-              <span className="text-xs font-medium text-slate-500">{stat.label}</span>
-              <span className={`text-base font-bold ${stat.color}`}>{isLoading ? '-' : stat.value}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Toolbar: Search, Mode Switch, Filters & Add Group */}
-        <div className="flex flex-col md:flex-row gap-4 justify-between items-center bg-white p-3.5 rounded-xl border border-slate-200 shadow-xs">
-          <div className="flex items-center gap-3 w-full md:w-auto">
-            <div className="relative w-full md:w-80">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                type="text"
-                placeholder="Search employee, code or group..."
-                className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-            
-            {/* View Mode Toggle */}
-            <div className="flex bg-slate-100 p-1 rounded-lg shrink-0">
-              <button
-                onClick={() => setGroupBy('employee')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
-                  groupBy === 'employee' 
-                    ? 'bg-white text-blue-700 shadow-xs font-bold' 
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Employee-wise
-              </button>
-              <button
-                onClick={() => setGroupBy('group')}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer ${
-                  groupBy === 'group' 
-                    ? 'bg-white text-blue-700 shadow-xs font-bold' 
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Group-wise
-              </button>
-            </div>
-          </div>
-
-          <div className="flex gap-2 w-full md:w-auto justify-end">
-            <button className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors">
-              <Filter className="w-3.5 h-3.5" />
-              Filters
-            </button>
-            <button 
-              onClick={() => { setEditingGroup(undefined); setShowGroupModal(true); }}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors shadow-xs cursor-pointer font-semibold"
-            >
-              <Plus className="w-4 h-4" />
-              Create Contract Group
-            </button>
-          </div>
-        </div>
-
+        <ListStatsBar items={[
+          { label: 'Contract Groups', value: isLoading ? '-' : groups.length, tone: 'accent' },
+          { label: 'Total Contracts', value: isLoading ? '-' : contracts.length },
+          { label: 'Active Contracts', value: isLoading ? '-' : contracts.filter(c => c.status === ContractStatus.ACTIVE).length, tone: 'success' },
+          { label: 'Terminated / Expired', value: isLoading ? '-' : contracts.filter(c => c.status === ContractStatus.TERMINATED || c.status === ContractStatus.EXPIRED).length, tone: 'danger' },
+        ]} />
+        <ListFilterBar
+          searchValue={searchTerm}
+          onSearchChange={setSearchTerm}
+          searchPlaceholder="Search employee, code or group..."
+          statusOptions={[{ value: 'employee', label: 'Employee-wise' }, { value: 'group', label: 'Group-wise' }]}
+          statusValue={groupBy}
+          onStatusChange={(value) => setGroupBy(value as 'employee' | 'group')}
+          rightSlot={<>
+            <button className="btn-premium-outline flex items-center gap-1.5"><Filter className="h-3.5 w-3.5" /> Filters</button>
+            <button onClick={() => { setEditingGroup(undefined); setShowGroupModal(true); }} className="btn-premium-primary"><Plus className="h-4 w-4" /> Create Contract Group</button>
+          </>}
+        />
         {/* ── Employee-wise Contract Group List ── */}
-        <div className="space-y-6">
+        <div className="space-y-3">
           {isLoading ? (
             <div className="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-400 text-sm">
               Loading Contract Groups...
@@ -193,10 +143,10 @@ const ContractListPage: React.FC = () => {
                 : group.startDate ? `${formatContractDate(group.startDate)} - Ongoing` : 'Dates not set';
 
               return (
-                <div key={group.id} className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden transition-all hover:border-slate-300">
+                <div key={group.id} className="table-container">
                   
                   {/* ── Employee Contract Group Header Banner ── */}
-                  <div className="bg-blue-50/50 border-b border-blue-100/60 px-5 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div className="flex flex-col justify-between gap-3 border-b border-[var(--ui-border)] bg-[var(--ui-surface-2)] px-4 py-3 md:flex-row md:items-center">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-bold text-sm shrink-0">
                         <User className="w-5 h-5" />
@@ -262,7 +212,7 @@ const ContractListPage: React.FC = () => {
                         groupContracts.map((contract) => (
                           <div 
                             key={contract.id} 
-                            className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 bg-white border border-slate-200 rounded-xl hover:border-blue-300 transition-all gap-3"
+                            className="flex flex-col justify-between gap-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] p-3 transition-colors hover:bg-[var(--ui-surface-2)] sm:flex-row sm:items-center"
                           >
                             <div className="flex items-center gap-3">
                               <span className="px-2 py-1 bg-slate-100 font-bold text-xs text-slate-700 rounded-md tracking-wider">

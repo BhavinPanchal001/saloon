@@ -7,7 +7,7 @@ import { fetchStaff, deleteEmployee } from '../../../services/api';
 import { useToastStore } from '../../../stores/toastStore';
 import { ConfirmModal } from '../../../components/ui/Modal';
 import { EmptyTable } from '../../../components/ui/EmptyState';
-import { PageHeader } from '../../../components/ui/PageHeader';
+
 import { ListStatsBar, ListFilterBar } from '../../../components/ui/ListLayout';
 import '../styles/employees.css';
 
@@ -63,8 +63,8 @@ const EmployeeListPage: React.FC = () => {
       result = result.filter(
         emp =>
           emp.name.toLowerCase().includes(query) ||
-          emp.id.toLowerCase().includes(query) ||
-          emp.role.toLowerCase().includes(query)
+          String(emp.id).toLowerCase().includes(query) ||
+          (emp.role || "").toLowerCase().includes(query)
       );
     }
 
@@ -149,21 +149,13 @@ const EmployeeListPage: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      <PageHeader
-        title="Employee Management"
-        description="Organize, view, and manage your workforce with ease."
-        action={
-          <button
-            type="button"
-            className="btn-premium-primary"
-            onClick={() => navigate('/staff/add')}
-          >
-            <Plus size={16} />
-            Add Employee
-          </button>
-        }
-      />
-
+      <div className="glass-card flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="flex items-center gap-2 text-base font-semibold"><Users className="h-4 w-4 text-[var(--ui-accent)]" /> Employee Management</h1>
+          <p className="text-xs text-[var(--ui-muted)]">Organize, view, and manage your workforce with ease.</p>
+        </div>
+        <button type="button" className="btn-premium-primary" onClick={() => navigate('/staff/add')}><Plus className="h-4 w-4" /> Add Employee</button>
+      </div>
       <ListStatsBar
         items={[
           { label: "Total Employees", value: stats.total },
@@ -176,7 +168,7 @@ const EmployeeListPage: React.FC = () => {
       <ListFilterBar
         searchValue={searchQuery}
         onSearchChange={setSearchQuery}
-        searchPlaceholder="Search by name, email or employee ID..."
+        searchPlaceholder="Search employee name, role or ID..."
         statusOptions={[
           { value: "", label: "All", count: stats.total },
           { value: "Active", label: "Active", count: stats.active },

@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { PageHeader } from "../../../components/ui/PageHeader";
+import { ListStatsBar } from "../../../components/ui/ListLayout";
 import { LoadingState } from "../../../components/ui/LoadingState";
 import { useToastStore } from "../../../stores/toastStore";
 import { useAuthStore } from "../../../stores/authStore";
@@ -277,7 +278,7 @@ const AttendanceSummaryPage = () => {
   const toast = useToastStore();
   const user = useAuthStore((state) => state.user);
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [viewMode, setViewMode] = useState<'calendar' | 'list' | 'employee' | 'leaves'>('calendar');
+  const [viewMode] = useState<'calendar' | 'list' | 'employee' | 'leaves'>('calendar');
   const [contractsList, setContractsList] = useState<any[]>([]);
 
   // Apply Leave Modal State
@@ -309,6 +310,8 @@ const AttendanceSummaryPage = () => {
     employees: { id: string; name: string; role: string }[];
   } | null>(null);
 
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
+
   // States for punches details modal with photos
   const [selectedPunchDetail, setSelectedPunchDetail] = useState<{ date: string; staffId: string; staffName: string; } | null>(null);
   const [punchRecord, setPunchRecord] = useState<any>(null);
@@ -329,7 +332,7 @@ const AttendanceSummaryPage = () => {
 
     try {
       const response = await fetchAttendanceData({ date: dateStr });
-      const rec = response.find((r: any) => r.id === selectedStaff.toString());
+      const rec = response.find((r: any) => String(r.id) === String(selectedStaff));
       setPunchRecord(rec || null);
     } catch (err) {
       console.error("Failed to load punch details:", err);
@@ -874,194 +877,63 @@ const AttendanceSummaryPage = () => {
   }
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <Link
-            to="/attendance"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </Link>
-          <div>
-            <h1 className="text-3xl font-bold text-navy-900">Monthly Summary</h1>
-            <p className="text-sm text-slate-500">Attendance overview and calendar view</p>
+    <div className="space-y-3">
+      <PageHeader
+        eyebrow="Team & HR"
+        title="Attendance Summary"
+        description="Review monthly attendance, employee summaries and contract leaves."
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link to="/attendance" className="btn-premium-outline flex items-center gap-2"><ArrowLeft className="h-3.5 w-3.5" /> Attendance</Link>
+            <button onClick={() => openApplyLeaveModal()} className="btn-premium flex items-center gap-2"><Plus className="h-4 w-4" /> Apply Leave</button>
+            <button onClick={handleExport} className="btn-premium-outline flex items-center gap-2"><Download className="h-4 w-4" /> Export Report</button>
           </div>
-        </div>
-        <div className="flex gap-3">
-          <button
-            onClick={() => openApplyLeaveModal()}
-            className="btn-premium flex items-center gap-2 shadow-sm"
-          >
-            <Plus className="h-4 w-4" />
-            Apply Leave
-          </button>
-          <button
-            onClick={handleExport}
-            className="btn-premium-outline flex items-center gap-2"
-          >
-            <Download className="h-4 w-4" />
-            Export Report
-          </button>
-        </div>
-      </div>
-
+        }
+      />
       {leaveRequestsError && <p role="alert" className="text-sm text-rose-700">Unable to load calendar leave statuses: {leaveRequestsError}</p>}
-
-      {/* Month Navigation */}
-      <div className="glass-card flex items-center justify-between px-6 py-4">
-        <button
-          onClick={goToPreviousMonth}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-        <div className="text-center">
-          <h2 className="text-xl font-bold text-navy-900">{monthName}</h2>
-          <p className="text-sm text-slate-500">Monthly Attendance Overview</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1">
+        <button type="button" onClick={goToPreviousMonth} aria-label="Previous month" className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)] transition-colors hover:text-[var(--ui-text)]"><ChevronLeft className="h-4 w-4" /></button>
+        <span className="btn-premium-outline flex items-center gap-2 whitespace-nowrap"><Calendar className="h-3.5 w-3.5" />{monthName}</span>
+        <button type="button" onClick={goToNextMonth} aria-label="Next month" className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)] transition-colors hover:text-[var(--ui-text)]"><ChevronRight className="h-4 w-4" /></button>
         </div>
-        <button
-          onClick={goToNextMonth}
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50"
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
+        <label className="flex items-center gap-2 text-xs font-semibold text-[var(--ui-muted)]">
+          <span className="sr-only">Employee</span>
+          <select
+            value={selectedStaff || ""}
+            onChange={(e) => setSelectedStaff(e.target.value || null)}
+            className="h-8 max-w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 text-sm font-semibold text-[var(--ui-text)] outline-none focus:border-[var(--ui-accent)]"
+          >
+            <option value="">All Employees (Daily Counts)</option>
+            {activeStaffList.map((staff) => (
+              <option key={staff.id} value={staff.id}>
+                {staff.name || `${staff.firstName} ${staff.lastName}`}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
-
-      {/* Stats Cards */}
-      <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
-        <div className="glass-card p-3.5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-black uppercase tracking-widest text-slate-400">Working Days</p>
-              <p className="mt-1.5 text-2xl font-black text-navy-900">{stats.workingDays}</p>
-              <p className="text-xs text-slate-500">of {stats.totalDays} days</p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
-              <Calendar className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
-
-        <div className="glass-card p-3.5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-black uppercase tracking-widest text-slate-400">Avg Attendance</p>
-              <p className="mt-1.5 text-2xl font-black text-emerald-600">{attendanceRate}%</p>
-              <p className="text-xs text-slate-500">Present rate</p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <TrendingUp className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
-
-        <div className="glass-card p-3.5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-black uppercase tracking-widest text-slate-400">Total Present</p>
-              <p className="mt-1.5 text-2xl font-black text-navy-900">{stats.totalPresent}</p>
-              <p className="text-xs text-slate-500">Check-ins</p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
-              <CheckCircle className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
-
-        <div className="glass-card p-3.5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="text-xs font-black uppercase tracking-widest text-slate-400">Absences</p>
-              <p className="mt-1.5 text-2xl font-black text-rose-600">{stats.totalAbsent + stats.totalHalfDay}</p>
-              <p className="text-xs text-slate-500">Absent + Half-day</p>
-            </div>
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
-              <XCircle className="h-5 w-5" />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* View Mode Toggle & Employee Filter */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between bg-white/50 border border-white/60 p-2 rounded-2xl">
-        <div className="flex rounded-xl border border-slate-200 bg-white p-1">
-          <button
-            onClick={() => setViewMode('calendar')}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all ${viewMode === 'calendar'
-                ? 'bg-navy-900 text-white'
-                : 'text-slate-600 hover:bg-slate-50'
-              }`}
-          >
-            <Calendar className="h-4 w-4" />
-            Calendar
-          </button>
-          <button
-            onClick={() => setViewMode('list')}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all ${viewMode === 'list'
-                ? 'bg-navy-900 text-white'
-                : 'text-slate-600 hover:bg-slate-50'
-              }`}
-          >
-            <BarChart3 className="h-4 w-4" />
-            Daily Breakdown
-          </button>
-          <button
-            onClick={() => setViewMode('employee')}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all ${viewMode === 'employee'
-                ? 'bg-navy-900 text-white'
-                : 'text-slate-600 hover:bg-slate-50'
-              }`}
-          >
-            <Users className="h-4 w-4" />
-            Employee Summary
-          </button>
-          <button
-            onClick={() => setViewMode('leaves')}
-            className={`flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all ${viewMode === 'leaves'
-                ? 'bg-navy-900 text-white'
-                : 'text-slate-600 hover:bg-slate-50'
-              }`}
-          >
-            <ShieldCheck className="h-4 w-4" />
-            Contract Leaves
-          </button>
-        </div>
-
-        {/* Employee Dropdown Filter */}
-        {viewMode === 'calendar' && (
-          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center">
-            <span className="text-xs font-black uppercase tracking-wider text-slate-400">Filter Employee:</span>
-            <select
-              value={selectedStaff || ""}
-              onChange={(e) => setSelectedStaff(e.target.value || null)}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-navy-900 shadow-sm transition-all focus:border-navy-900 focus:outline-none focus:ring-1 focus:ring-navy-900 min-w-[200px]"
-            >
-              <option value="">All Employees (Daily Counts)</option>
-              {activeStaffList.map((staff) => (
-                <option key={staff.id} value={staff.id}>
-                  {staff.name || `${staff.firstName} ${staff.lastName}`}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-
+      <ListStatsBar items={[
+        { label: "Working Days", value: `${stats.workingDays} / ${stats.totalDays}`, tone: "accent" },
+        { label: "Avg Attendance", value: `${attendanceRate}%`, tone: "success" },
+        { label: "Total Present", value: stats.totalPresent, tone: "success" },
+        { label: "Absent / Half Day", value: stats.totalAbsent + stats.totalHalfDay, tone: "danger" },
+      ]} />
       {/* Calendar View */}
       {viewMode === 'calendar' && (
-        <div className="glass-card p-6">
-          <div className="mb-4 grid grid-cols-7 gap-2 text-center">
+        <div className="glass-card !p-3 sm:!p-6 min-w-0">
+          
+          <div className="min-w-0">
+          <div className="mb-2 grid grid-cols-7 gap-1 text-center sm:mb-4 sm:gap-2">
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
               <div key={day} className="text-xs font-semibold text-slate-500">
                 {day}
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-2">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {calendarDays.map((day, index) => {
-              if (!day) return <div key={`empty-${index}`} className={selectedStaff ? 'min-h-[145px]' : 'h-24'} />;
+              if (!day) return <div key={`empty-${index}`} />;
 
               const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
               const dayData = monthlyData[dateStr];
@@ -1115,17 +987,17 @@ const AttendanceSummaryPage = () => {
                 return 'border-slate-100 bg-slate-50/30 hover:border-slate-200';
               };
 
-              const isClickable = selectedStaff && selectedEmployeeRecord && (staffStatus === 'present' || staffStatus === 'halfDay');
+              const isClickable = true;
 
               return (
                 <div
                   key={day}
-                  onClick={() => {
-                    if (isClickable) {
-                      handlePunchCellClick(dateStr);
-                    }
-                  }}
-                  className={`rounded-xl border p-2 transition-all flex flex-col justify-between ${selectedStaff ? 'min-h-[145px]' : 'min-h-[120px]'
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`View attendance for ${dateStr}`}
+                  onClick={() => selectedStaff ? handlePunchCellClick(dateStr) : setSelectedCalendarDate(dateStr)}
+                  onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectedStaff ? handlePunchCellClick(dateStr) : setSelectedCalendarDate(dateStr); } }}
+                  className={`min-w-0 overflow-hidden rounded-lg border p-1 transition-all flex flex-col justify-between sm:rounded-xl sm:p-2 ${selectedStaff ? 'min-h-[72px] sm:min-h-[100px] lg:min-h-[145px]' : 'min-h-[72px] sm:min-h-[100px] lg:min-h-[120px]'
                     } ${isClickable ? 'cursor-pointer hover:border-emerald-400 hover:shadow-md' : ''} ${getCellBgColor()}`}
                 >
                   <div className="flex items-center justify-between flex-shrink-0">
@@ -1135,7 +1007,7 @@ const AttendanceSummaryPage = () => {
                     {isWeekend && <Sun className="h-3 w-3 text-slate-400" />}
                   </div>
 
-                  {requestsOnDay.length > 0 && <div className="mt-1 space-y-1">{(['approved', 'rejected', 'cancelled'] as const).map(status => {
+                  {requestsOnDay.length > 0 && <div className="mt-1 hidden space-y-1 sm:block">{(['approved', 'rejected', 'cancelled'] as const).map(status => {
                     const matches = requestsOnDay.filter((request: any) => request.status === status);
                     if (!matches.length) return null;
                     const colors = status === 'approved' ? 'bg-emerald-100 text-emerald-800' : status === 'rejected' ? 'bg-rose-100 text-rose-800' : 'bg-slate-200 text-slate-700';
@@ -1145,13 +1017,13 @@ const AttendanceSummaryPage = () => {
                   {dayData && (
                     <>
                       {selectedStaff && (staffHoliday || isWeekend) && (
-                        <div className="mt-1 text-[10px] font-semibold text-violet-700">
+                        <div className="mt-1 hidden text-[10px] font-semibold text-violet-700 sm:block">
                           <Sun className="inline h-3 w-3 mr-1" />
                           {staffHoliday ? `Holiday: ${staffHoliday.holidayNames}` : 'Weekly Off'}
                         </div>
                       )}
                       {!selectedStaff && dayData.holiday > 0 && (
-                        <div className="mt-1 text-[10px] text-violet-700" title={dayData.holidayEmployees.map((employee: any) => `${employee.name}: ${employee.holidayNames}`).join('\n')}>
+                        <div className="mt-1 hidden text-[10px] text-violet-700 sm:block" title={dayData.holidayEmployees.map((employee: any) => `${employee.name}: ${employee.holidayNames}`).join('\n')}>
                           <Sun className="inline h-3 w-3 mr-1" />
                           Holiday: {dayData.holiday} staff
                           <div>{Array.from(new Set(dayData.holidayEmployees.map((employee: any) => employee.holidayNames))).join(', ')}</div>
@@ -1179,34 +1051,26 @@ const AttendanceSummaryPage = () => {
                       )}
 
                       {selectedStaff && selectedEmployeeRecord && staffPunches && (
-                        <div className="mt-1.5 flex flex-col flex-1 justify-between min-h-0">
+                        <div className="mt-1 flex min-h-0 flex-1 flex-col justify-between sm:mt-1.5">
                           {/* Status badge */}
                           <div className="mb-1">
                             {staffStatus === 'present' && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-700">
-                                <CheckCircle className="h-2.5 w-2.5" /> Present
-                              </span>
+                              <span title="Present" aria-label="Present" className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-100 px-1 text-[10px] font-bold text-emerald-700 lg:h-auto lg:gap-1 lg:px-1.5 lg:py-0.5 lg:text-[9px]"><span className="lg:hidden">P</span><span className="hidden lg:inline">Present</span></span>
                             )}
                             {staffStatus === 'halfDay' && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-700">
-                                <Clock className="h-2.5 w-2.5" /> Half Day
-                              </span>
+                              <span title="Half Day" aria-label="Half Day" className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-100 px-1 text-[10px] font-bold text-amber-700 lg:h-auto lg:gap-1 lg:px-1.5 lg:py-0.5 lg:text-[9px]"><span className="lg:hidden">H</span><span className="hidden lg:inline">Half Day</span></span>
                             )}
                             {staffStatus === 'absent' && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-1.5 py-0.5 text-[9px] font-semibold text-rose-700">
-                                <XCircle className="h-2.5 w-2.5" /> Absent
-                              </span>
+                              <span title="Absent" aria-label="Absent" className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-rose-100 px-1 text-[10px] font-bold text-rose-700 lg:h-auto lg:gap-1 lg:px-1.5 lg:py-0.5 lg:text-[9px]"><span className="lg:hidden">A</span><span className="hidden lg:inline">Absent</span></span>
                             )}
                             {staffStatus === 'paidLeave' && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-1.5 py-0.5 text-[9px] font-semibold text-blue-700">
-                                <Calendar className="h-2.5 w-2.5" /> Paid Leave
-                              </span>
+                              <span title="Paid Leave" aria-label="Paid Leave" className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-blue-100 px-1 text-[10px] font-bold text-blue-700 lg:h-auto lg:gap-1 lg:px-1.5 lg:py-0.5 lg:text-[9px]"><span className="lg:hidden">L</span><span className="hidden lg:inline">Paid Leave</span></span>
                             )}
                           </div>
 
                           {/* Punch details — only for present / halfDay */}
                           {(staffStatus === 'present' || staffStatus === 'halfDay') && (
-                            <div className="space-y-1 overflow-hidden">
+                            <div className="hidden space-y-1 overflow-hidden lg:block">
                               {staffPunches.bars.length === 0 ? (
                                 <div className="text-[10px] text-slate-400 py-0.5 italic text-center">
                                   No punches yet
@@ -1232,7 +1096,7 @@ const AttendanceSummaryPage = () => {
                           )}
 
                           {(staffStatus === 'present' || staffStatus === 'halfDay') && (
-                            <div className="mt-2 pt-1 border-t border-slate-100/80 flex items-center justify-between text-[8px] text-slate-500 font-medium">
+                            <div className="mt-2 hidden items-center justify-between border-t border-slate-100/80 pt-1 text-[8px] font-medium text-slate-500 lg:flex">
                               <div>
                                 <span className="text-slate-400">Punches</span>
                                 <div className="font-bold text-navy-900">{staffPunches.punches}</div>
@@ -1259,8 +1123,11 @@ const AttendanceSummaryPage = () => {
             })}
           </div>
 
+          </div>
+
           {/* Legend */}
-          <div className="mt-6 flex flex-wrap items-center gap-4">
+          <div className="mt-4 flex flex-wrap items-center gap-3 sm:mt-6 sm:gap-4">
+            {selectedStaff && <span className="text-xs text-slate-500 lg:hidden">P Present · A Absent · H Half Day · L Paid Leave</span>}
             <span className="text-sm font-medium text-slate-600">Legend:</span>
             <div className="flex items-center gap-2">
               <div className="h-3 w-3 rounded bg-emerald-50 border border-emerald-200"></div>
@@ -1706,36 +1573,55 @@ const AttendanceSummaryPage = () => {
         </div>
       )}
 
+      {selectedCalendarDate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onClick={() => setSelectedCalendarDate(null)}>
+          <div role="dialog" aria-modal="true" aria-label="Daily attendance details" className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-4">
+              <div><p className="text-xs font-semibold text-slate-500">{new Date(`${selectedCalendarDate}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p><h3 className="text-lg font-bold text-navy-900">Attendance details</h3></div>
+              <button type="button" aria-label="Close" onClick={() => setSelectedCalendarDate(null)} className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="space-y-4 overflow-y-auto p-5">
+              {monthlyData[selectedCalendarDate] ? (['present', 'absent', 'halfDay', 'paidLeave'] as const).map((status) => {
+                const data = monthlyData[selectedCalendarDate];
+                const key = { present: 'presentEmployees', absent: 'absentEmployees', halfDay: 'halfDayEmployees', paidLeave: 'paidLeaveEmployees' }[status];
+                const employees = data[key] || [];
+                return <div key={status} className="rounded-lg border border-slate-100 p-3"><div className="flex justify-between text-sm font-semibold"><span className={dialogLabels[status].color}>{dialogLabels[status].label}</span><span>{employees.length}</span></div>{employees.length > 0 && <p className="mt-1 text-sm text-slate-600">{employees.map((employee: any) => employee.name).join(', ')}</p>}</div>;
+              }) : <p className="text-sm text-slate-500">No attendance data available for this date.</p>}
+              {monthLeaveRequests.filter((request: any) => request.start_date <= selectedCalendarDate && request.end_date >= selectedCalendarDate && ['approved', 'rejected', 'cancelled'].includes(request.status)).map((request: any, index: number) => <p key={request.id || index} className="text-sm text-slate-600">{request.staffName}: {request.leaveTypeName} ({request.status})</p>)}
+            </div>
+          </div>
+        </div>
+      )}
       {/* Punches Detail Dialog with Images */}
       {selectedPunchDetail && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
           onClick={() => setSelectedPunchDetail(null)}
         >
           <div
-            className="relative w-full max-w-lg mx-4 bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+            role="dialog" aria-modal="true" aria-label="Employee attendance details" className="relative flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Dialog Header */}
-            <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-4 sm:px-6">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-widest text-slate-500 mb-0.5">
                   {new Date(selectedPunchDetail.date).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
                 </p>
-                <h3 className="text-lg font-black text-navy-900">
-                  Punch Logs: {selectedPunchDetail.staffName}
+                <h3 className="break-words text-base font-bold leading-snug text-navy-900 sm:text-lg">
+                  Attendance: {selectedPunchDetail.staffName}
                 </h3>
               </div>
               <button
                 onClick={() => setSelectedPunchDetail(null)}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 transition-colors shadow-sm"
+                aria-label="Close attendance details" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:bg-slate-50"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {/* Dialog Content */}
-            <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
+            <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:space-y-6 sm:p-6">
               {loadingPunch && (
                 <div className="py-12">
                   <LoadingState message="Loading punch photos and logs..." />
@@ -1751,26 +1637,28 @@ const AttendanceSummaryPage = () => {
               {!loadingPunch && punchRecord && (
                 <>
                   {/* Summary Stats */}
-                  <div className="grid grid-cols-3 gap-3 p-4 bg-slate-50 border border-slate-100 rounded-xl text-center">
+                  <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4 text-center sm:grid-cols-3">
                     <div>
                       <span className="text-[10px] uppercase font-bold text-slate-400">Punches</span>
                       <p className="text-lg font-black text-navy-900 mt-0.5">
-                        {punchRecord.breaks ? 2 + punchRecord.breaks.length * 2 : 2}
+                        {(punchRecord.checkIn ? 1 : 0) + (punchRecord.checkOut ? 1 : 0) + (punchRecord.breaks || []).reduce((count: number, item: any) => count + (item.in ? 1 : 0) + (item.out ? 1 : 0), 0)}
                       </p>
                     </div>
                     <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400">Total Breaks</span>
+                      <span className="text-[10px] uppercase font-bold text-slate-400">Breaks</span>
                       <p className="text-lg font-black text-rose-600 mt-0.5">
                         {punchRecord.breaks ? `${punchRecord.breaks.length}` : '0'}
                       </p>
                     </div>
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-slate-400">Status</span>
-                      <span className="inline-flex mt-1 items-center rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">
-                        {punchRecord.attendanceStatus || 'Present'}
+                    <div className="col-span-2 border-t border-slate-200 pt-3 sm:col-span-1 sm:border-0 sm:pt-0">
+                      <span className="block text-[10px] font-bold uppercase text-slate-400">Status</span>
+                      <span className={`mt-1 inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-xs font-bold ${punchRecord.attendanceStatus === 'present' ? 'bg-emerald-100 text-emerald-700' : punchRecord.attendanceStatus === 'absent' ? 'bg-rose-100 text-rose-700' : punchRecord.attendanceStatus === 'half_day' ? 'bg-amber-100 text-amber-700' : 'bg-slate-200 text-slate-700'}`}>
+                        {(punchRecord.attendanceStatus || 'not_marked').replace(/_/g, ' ').replace(/\b\w/g, (letter: string) => letter.toUpperCase())}
                       </span>
                     </div>
                   </div>
+
+                  {!punchRecord.checkIn && !punchRecord.checkOut && !(punchRecord.breaks || []).length && <p className="rounded-lg border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500">No punch activity recorded for this date.</p>}
 
                   {/* Punch Timeline with Photos */}
                   <div className="space-y-6 relative before:absolute before:inset-0 before:left-4 before:border-l-2 before:border-slate-100">

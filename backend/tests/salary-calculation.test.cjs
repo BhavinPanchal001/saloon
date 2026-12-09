@@ -14,3 +14,16 @@ test('only approved contract leave earns paid leave', () => { const a = attendan
 test('missing historical salary, malformed breaks and samples block finalization', () => { assert.equal(workedMinutes({ ...attendance[0], breaks: [{ in: 'bad', out: 'bad' }] }), null); const r = calculateSalary({ ...base, contracts: [{ ...contract, terms_snapshot: { ...contract.terms_snapshot, salaryComponents: [] } }], attendance: attendance.map((a, i) => i === 0 ? { ...a, check_in: { ...a.check_in, sample_data: true } } : a) }); assert.ok(r.issues.some(i => i.includes('historical salary'))); assert.ok(r.issues.some(i => i.includes('Sample attendance'))); });
 test('working-day divisor does not pay weekly off twice', () => { const r = calculateSalary({ ...base, policy: { ...policy, divisor: 'working' } }); assert.equal(r.totals.earnings, '3300.00'); assert.equal(r.summary.payableUnits, 22); });
 test('validates policy, adjustments and monetary input', () => { assert.throws(() => calculateSalary({ ...base, policy: {} }), /Choose/); assert.throws(() => calculateSalary({ ...base, adjustments: [{ type: 'earning', name: 'Extra', amount: 10, reason: '' }] }), /adjustment/); const r = calculateSalary({ ...base, adjustments: [{ type: 'earning', name: 'Extra', amount: '10.25', reason: 'Approved test adjustment' }] }); assert.equal(r.totals.net, '3160.25'); });
+test('approved unpaid leave is deducted once from net salary', () => {
+  const unpaidContract = { ...contract, leave_configuration: [...contract.leave_configuration, { id: 2, name: 'Unpaid', count: 12, isPaid: false }] };
+  const a = attendance.map(r => r.date === '2026-04-01' ? { ...r, status: 'absent', check_in: null, check_out: null } : r);
+  const leave = { id: 2, contract_id: 1, leave_type_id: 2, dates: '["2026-04-01"]', duration: 'full', status: 'approved' };
+  const r = calculateSalary({ ...base, contracts: [unpaidContract], attendance: a, leaves: [leave] });
+  assert.equal(r.ledger[0].status, 'unpaid_leave');
+  assert.equal(r.ledger[0].loss, '110.00');
+  assert.equal(r.deductions.find(line => line.name === 'Attendance / unpaid-time deduction').amount, '110.00');
+  assert.equal(r.totals.earnings, '3300.00');
+  assert.equal(r.totals.deductions, '255.00');
+  assert.equal(r.totals.net, '3045.00');
+  assert.equal(r.issues.length, 0);
+});
