@@ -129,6 +129,10 @@ const Staff = sequelize.define('Staff', {
     type: DataTypes.STRING(50),
     defaultValue: 'Savings',
   },
+  service_bonus_enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  service_bonus_target: { type: DataTypes.DECIMAL(12, 2), allowNull: false, defaultValue: 0 },
+  service_bonus_percent: { type: DataTypes.DECIMAL(5, 2), allowNull: false, defaultValue: 0 },
+  service_bonus_basis: { type: DataTypes.ENUM('salary', 'services'), allowNull: false, defaultValue: 'services' },
 }, {
   tableName: 'staff_members',
   underscored: true,

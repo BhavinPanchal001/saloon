@@ -1,7 +1,7 @@
 const Decimal = require('decimal.js');
 const { contractForDate, localToday } = require('./contractTimeline');
 const { termsFor } = require('./contractTerms');
-const VERSION = 'salary-v1';
+const VERSION = 'salary-v2';
 const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const fail = message => { const error = new Error(message); error.status = 400; throw error; };
 const money = value => new Decimal(value).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toFixed(2);
@@ -40,7 +40,7 @@ function shiftMinutes(shift) {
   if (span <= 0) span += 1440;
   return span - Number(shift?.break_duration || 0);
 }
-function calculateSalary({ month, staff, contracts, attendance = [], leaves = [], policy: rawPolicy, adjustments = [], today = localToday() }) {
+function calculateSalary({ month, staff, contracts, attendance = [], leaves = [], serviceRevenue = 0, policy: rawPolicy, adjustments = [], today = localToday() }) {
   const dates = datesInMonth(month), policy = validatePolicy(rawPolicy), issues = [], warnings = [];
   const addIssue = value => { if (!issues.includes(value)) issues.push(value); };
   const addWarning = value => { if (!warnings.includes(value)) warnings.push(value); };
@@ -127,15 +127,23 @@ function calculateSalary({ month, staff, contracts, attendance = [], leaves = []
   const covered = ledger.filter(day => day.contractId);
   if (covered.length && ledger.some(day => !day.contractId && day.date > covered[0].date && day.date < covered.at(-1).date)) addIssue('There is a contract gap inside the covered period.');
   addWarning('Tax and other deductions use contract amounts and the selected percentage basis; no statutory tax engine is applied.');
-  addWarning('Overtime, commission, advances, loans and penalties are not inferred. Add only verified amounts as reasoned adjustments.');
+  addWarning('Overtime, advances, loans and penalties are not inferred. Add only verified amounts as reasoned adjustments.');
   const earningLines = [...earnings.values()].map(l => ({ ...l, amount: money(l.amount) }));
   const deductionLines = [...deductions.values()].map(l => ({ ...l, amount: money(l.amount) }));
   if (loss.gt(0)) deductionLines.push({ name: 'Attendance / unpaid-time deduction', basis: policy.shortHours === 'hours' ? 'Daily contract earnings × unpaid scheduled-time fraction' : 'Daily contract earnings × unpaid day fraction', amount: money(loss) });
   for (const a of adjustments) (a.type === 'earning' ? earningLines : deductionLines).push({ name: a.name.trim(), basis: a.reason.trim(), amount: money(a.amount), adjustment: true });
+  const bonusEnabled = Boolean(staff.service_bonus_enabled);
+  const bonusTarget = new Decimal(staff.service_bonus_target || 0);
+  const bonusPercent = new Decimal(staff.service_bonus_percent || 0);
+  const creditedServices = new Decimal(serviceRevenue || 0);
+  const qualified = bonusEnabled && creditedServices.gte(bonusTarget);
+  const bonusBasis = staff.service_bonus_basis === 'salary' ? earningLines.filter(line => !line.adjustment).reduce((n, line) => n.plus(line.amount), new Decimal(0)) : creditedServices;
+  const bonusAmount = qualified ? bonusBasis.mul(bonusPercent).div(100) : new Decimal(0);
+  if (bonusEnabled && bonusAmount.gt(0)) earningLines.push({ name: 'Service target bonus', basis: `${money(creditedServices)} credited services reached ${money(bonusTarget)} target; ${bonusPercent}% of ${staff.service_bonus_basis === 'salary' ? 'monthly gross salary' : 'credited service revenue'}`, amount: money(bonusAmount), bonus: true });
   const sum = lines => lines.reduce((n, line) => n.plus(line.amount), new Decimal(0));
   const totalEarnings = sum(earningLines), totalDeductions = sum(deductionLines), net = totalEarnings.minus(totalDeductions);
   if (net.lt(0)) addIssue('Deductions exceed earnings; resolve the negative net amount.');
   const counts = ledger.reduce((out, day) => { out[day.status] = (out[day.status] || 0) + 1; return out; }, {});
-  return { version: VERSION, month, employee: { id: staff.id, name: `${staff.first_name} ${staff.last_name}`.trim(), code: staff.employee_code || String(staff.id), outletId: staff.assigned_outlet_id }, policy, adjustments, segments: [...segments.values()], ledger, earnings: earningLines, deductions: deductionLines, totals: { earnings: money(totalEarnings), deductions: money(totalDeductions), net: money(net) }, summary: { calendarDays: dates.length, coveredDays: ledger.filter(d => d.contractId).length, counts, payableUnits: Number(payableUnits.toDecimalPlaces(4)), workedHours: Number(new Decimal(totalWorked).div(60).toDecimalPlaces(2)), scheduledHours: Number(new Decimal(ledger.reduce((n, d) => n + d.scheduledMinutes, 0)).div(60).toDecimalPlaces(2)) }, issues, warnings };
+  return { version: VERSION, month, employee: { id: staff.id, name: `${staff.first_name} ${staff.last_name}`.trim(), code: staff.employee_code || String(staff.id), outletId: staff.assigned_outlet_id }, policy, adjustments, serviceBonus: { enabled: bonusEnabled, target: money(bonusTarget), percent: money(bonusPercent), basis: staff.service_bonus_basis || 'services', creditedServices: money(creditedServices), qualified, amount: money(bonusAmount) }, segments: [...segments.values()], ledger, earnings: earningLines, deductions: deductionLines, totals: { earnings: money(totalEarnings), deductions: money(totalDeductions), net: money(net) }, summary: { calendarDays: dates.length, coveredDays: ledger.filter(d => d.contractId).length, counts, payableUnits: Number(payableUnits.toDecimalPlaces(4)), workedHours: Number(new Decimal(totalWorked).div(60).toDecimalPlaces(2)), scheduledHours: Number(new Decimal(ledger.reduce((n, d) => n + d.scheduledMinutes, 0)).div(60).toDecimalPlaces(2)) }, issues, warnings };
 }
 module.exports = { calculateSalary, validatePolicy, datesInMonth, workedMinutes, VERSION };

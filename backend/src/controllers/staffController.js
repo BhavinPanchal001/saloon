@@ -94,6 +94,7 @@ const toStaffResponse = (staff) => {
     bankDetails,
     address,
     commissionSlab: 'Tier 1', // standard mock default
+    serviceBonus: { enabled: Boolean(staff.service_bonus_enabled), target: Number(staff.service_bonus_target || 0), percent: Number(staff.service_bonus_percent || 0), basis: staff.service_bonus_basis || 'services' },
     contractFileName,
     shiftId,
     shiftName,
@@ -101,6 +102,23 @@ const toStaffResponse = (staff) => {
     workWeekName,
     advances: [], // mock for now
   };
+};
+
+const updateServiceBonus = async (req, res) => {
+  try {
+    const { enabled, target, percent, basis } = req.body || {};
+    const amount = Number(target), rate = Number(percent);
+    if (typeof enabled !== 'boolean' || !Number.isFinite(amount) || amount < 0 || amount > 1000000000 || !Number.isFinite(rate) || rate < 0 || rate > 100 || !['salary', 'services'].includes(basis)) {
+      return res.status(400).json({ message: 'Enter a valid target, percentage, calculation basis, and enabled setting.' });
+    }
+    const staff = await Staff.findByPk(req.params.id);
+    if (!staff) return res.status(404).json({ message: 'Employee not found.' });
+    await staff.update({ service_bonus_enabled: enabled, service_bonus_target: amount, service_bonus_percent: rate, service_bonus_basis: basis });
+    return res.json({ enabled, target: amount, percent: rate, basis });
+  } catch (error) {
+    console.error('Unable to update staff bonus settings:', error);
+    return res.status(500).json({ message: 'Unable to save employee bonus settings.' });
+  }
 };
 
 const getAll = async (req, res) => {
@@ -404,6 +422,7 @@ module.exports = {
   getOne,
   createOrUpdate,
   updateStatus,
+  updateServiceBonus,
   resetPassword,
   grantAdvance,
   remove,

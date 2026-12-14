@@ -2,7 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const { Op, Transaction } = require('sequelize');
 const { authenticate, requireBusinessAdmin } = require('../middleware/auth');
-const { sequelize, Staff, Contract, Shift, WorkWeek, Attendance, LeaveRequest, SalaryCalculation } = require('../models');
+const { sequelize, Staff, Contract, Shift, WorkWeek, Attendance, LeaveRequest, SalaryCalculation, Bill, BillLineItem } = require('../models');
 const { calculateSalary, datesInMonth, VERSION } = require('../services/salaryCalculation');
 const { localToday } = require('../services/contractTimeline');
 const { salarySettings } = require('../services/salarySettings');
@@ -20,12 +20,30 @@ function saved(row) { return { id: row.id, staffId: row.staff_id, month: row.mon
 async function source(staffId, month, transaction) {
   if (!Number.isSafeInteger(Number(staffId)) || Number(staffId) <= 0) fail('Select a valid employee.');
   const days = datesInMonth(month), start = days[0], end = days.at(-1);
-  const employee = await Staff.findByPk(staffId, { attributes: ['id', 'first_name', 'last_name', 'employee_code', 'assigned_outlet_id', 'joining_date'], transaction });
+  const employee = await Staff.findByPk(staffId, { attributes: ['id', 'first_name', 'last_name', 'employee_code', 'assigned_outlet_id', 'joining_date', 'service_bonus_enabled', 'service_bonus_target', 'service_bonus_percent', 'service_bonus_basis'], transaction });
   if (!employee) fail('Employee not found.', 404);
   const contracts = await Contract.findAll({ where: { employee_id: staffId, start_date: { [Op.lte]: end }, [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: start } }] }, include: [{ model: Shift, as: 'shift' }, { model: WorkWeek, as: 'workWeek' }], order: [['id', 'ASC']], transaction });
   const attendance = await Attendance.findAll({ where: { staff_id: staffId, date: { [Op.between]: [start, end] } }, order: [['date', 'ASC'], ['id', 'ASC']], transaction });
   const leaves = await LeaveRequest.findAll({ where: { staff_id: staffId, start_date: { [Op.lte]: end }, end_date: { [Op.gte]: start } }, order: [['id', 'ASC']], transaction });
-  const input = plain({ staff: employee, contracts, attendance, leaves });
+  const billLines = await BillLineItem.findAll({ where: { item_type: { [Op.in]: ['service', 'package'] } }, include: [{ model: Bill, required: true, attributes: ['id', 'subtotal', 'discount_amount', 'status', 'createdAt', 'original_bill_id'], where: { createdAt: { [Op.between]: [`${start} 00:00:00`, `${end} 23:59:59`] }, status: { [Op.in]: ['paid', 'completed'] }, original_bill_id: null } }], transaction });
+  let serviceRevenue = 0;
+  for (const line of billLines) {
+    let effort = line.staff_effort;
+    if (typeof effort === 'string') { try { effort = JSON.parse(effort); } catch { effort = []; } }
+    if (!Array.isArray(effort) || !effort.length) {
+      let ids = line.staff_ids;
+      if (typeof ids === 'string') { try { ids = JSON.parse(ids); } catch { ids = []; } }
+      effort = Array.isArray(ids) && ids.length ? ids.map(staffId => ({ staffId, percentage: 100 / ids.length })) : [];
+    }
+    const assignment = effort.find(item => Number(item.staffId || item.staff_id) === Number(staffId));
+    if (!assignment) continue;
+    const lineGross = Number(line.price || 0) * Number(line.qty || 0);
+    const subtotal = Number(line.Bill?.subtotal || 0);
+    const discount = Number(line.Bill?.discount_amount || 0);
+    const netLine = subtotal > 0 ? lineGross * Math.max(0, subtotal - discount) / subtotal : lineGross;
+    serviceRevenue += netLine * Number(assignment.percentage || 0) / 100;
+  }
+  const input = plain({ staff: employee, contracts, attendance, leaves, serviceRevenue: Number(serviceRevenue.toFixed(2)) });
   const settings = await settingsStore.get(transaction);
   if (!settings.configured) fail('Configure Salary Settings in Settings before calculating salary.');
   return { input, settings, hash: crypto.createHash('sha256').update(JSON.stringify({ version: VERSION, input, settingsRevision: settings.revision, policy: settings.policy })).digest('hex') };

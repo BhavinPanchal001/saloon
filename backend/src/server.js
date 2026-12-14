@@ -59,6 +59,7 @@ const startServer = async () => {
     const queryInterface = sequelize.getQueryInterface();
     await require('./migrations/20261119000000-create-salary-calculations').up(queryInterface, require('sequelize').DataTypes);
     await require('./migrations/20261119000001-create-salary-settings').up(queryInterface, require('sequelize').DataTypes);
+    await require('./migrations/20261214000000-add-staff-service-bonus').up(queryInterface, require('sequelize').DataTypes);
     if (sequelize.getDialect() === 'mssql') {
       await require('./services/sqlServerSchema').initializeSqlServer();
     } else {

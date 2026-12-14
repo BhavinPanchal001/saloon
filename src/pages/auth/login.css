@@ -1,0 +1,134 @@
+.salon-login {
+  --login-navy: #182e3c;
+  --login-gold: #8c703d;
+  --login-muted: #747973;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 48px 28px 32px;
+  background: radial-gradient(ellipse at 14% 12%, #e9e4d9 0, transparent 48%), #f3f1ec;
+  color: var(--login-navy);
+  color-scheme: light;
+}
+
+.salon-login__card {
+  display: grid;
+  grid-template-columns: 380px 1fr;
+  width: 100%;
+  max-width: 960px;
+  min-height: 610px;
+  overflow: hidden;
+  border: 1px solid #dedbd2;
+  border-radius: 18px;
+  background: #fffefa;
+  box-shadow: 0 24px 70px -30px #2c352c2b, 0 2px 8px #2c352c04;
+}
+
+.salon-login__story {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 34px 30px 29px;
+  background: #182e3c;
+  color: #f5f0e5;
+  text-align: center;
+}
+
+.salon-login__brand { display: block; width: 164px; height: auto; }
+.salon-login__portrait { position: relative; width: 210px; height: 228px; margin: 34px 0 24px; padding: 7px; border: 1px solid #c4ab7166; border-radius: 120px 120px 7px 7px; }
+.salon-login__photo { width: 100%; height: 100%; border-radius: 110px 110px 3px 3px; background: #c6b799 url("../../assets/salon-login-interior.png") 57% center / cover; }
+.salon-login__portrait::before, .salon-login__portrait::after { position: absolute; top: 55%; width: 38px; height: 1px; background: linear-gradient(90deg, transparent, #c4ab7159); content: ""; }
+.salon-login__portrait::before { right: calc(100% + 14px); }
+.salon-login__portrait::after { left: calc(100% + 14px); transform: rotate(180deg); }
+.salon-login__ornament { display: block; margin-bottom: 11px; color: #cbb77e; font-size: 20px; line-height: 1; }
+.salon-login__story h2, .salon-login__panel h1 { margin: 0; font-family: "Baskerville", "Palatino Linotype", "Book Antiqua", Georgia, serif; font-weight: 400; }
+.salon-login__story h2 { font-size: 29px; letter-spacing: -.025em; line-height: 1.22; }
+.salon-login__story h2 em { color: #d4c18f; font-weight: 400; }
+.salon-login__story-content > p { margin: 14px 0 0; color: #bac1c0; font-size: 11px; line-height: 1.85; }
+.salon-login__story-footer { display: flex; align-items: center; gap: 11px; margin: auto 0 0; padding-top: 30px; color: #c6b88f; font-size: 7px; font-weight: 500; letter-spacing: .19em; }
+.salon-login__story-footer span { width: 17px; height: 1px; background: #c6b88f55; }
+
+.salon-login__panel { display: flex; align-items: center; justify-content: center; min-width: 0; padding: 48px 56px; }
+.salon-login__form-wrap { width: 100%; max-width: 340px; }
+.salon-login__eyebrow { display: flex; align-items: center; gap: 9px; margin: 0 0 17px; color: var(--login-gold); font-size: 8px; font-weight: 600; letter-spacing: .19em; }
+.salon-login__eyebrow span { width: 22px; height: 1px; background: #b79b61; }
+.salon-login__panel h1 { font-size: 40px; letter-spacing: -.035em; line-height: 1.18; }
+.salon-login__intro { margin: 12px 0 0; color: var(--login-muted); font-size: 12px; line-height: 1.7; }
+.salon-login__form { display: grid; gap: 21px; margin-top: 33px; }
+.salon-login__field label { display: block; font-size: 11px; font-weight: 500; }
+.salon-login__label-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.salon-login__label-row a { color: var(--login-gold); font-size: 10px; }
+.salon-login__input-wrap { display: flex; align-items: center; min-height: 47px; margin-top: 9px; border: 1px solid #e2e0d8; border-radius: 6px; padding: 0 14px; background: #fcfbf8; transition: border-color .15s, box-shadow .15s; }
+.salon-login__input-wrap:focus-within { border-color: #b39c6b; box-shadow: 0 0 0 3px #b39c6b12; }
+.salon-login__input-wrap input { width: 100%; min-width: 0; height: 45px; border: 0; outline: none; padding: 0; background: transparent; color: var(--login-navy); font: inherit; font-size: 12px; }
+.salon-login__input-wrap input::placeholder { color: #979a93; opacity: 1; }
+.salon-login__input-wrap input:autofill { box-shadow: 0 0 0 100px #fcfbf8 inset; }
+.salon-login__input-wrap input:-webkit-autofill { -webkit-box-shadow: 0 0 0 100px #fcfbf8 inset; -webkit-text-fill-color: var(--login-navy); caret-color: var(--login-navy); border-radius: 3px; }
+.salon-login__password-toggle { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 40px; margin-right: -9px; border: 0; border-radius: 4px; background: transparent; color: #7e877f; cursor: pointer; }
+.salon-login__password-toggle svg { width: 16px; height: 16px; stroke-width: 1.5; }
+.salon-login__password-toggle:hover { color: var(--login-navy); }
+.salon-login__submit { position: relative; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 47px; margin-top: 4px; border: 1px solid var(--login-navy); border-radius: 6px; background: var(--login-navy); color: #fffaf0; font-size: 12px; font-weight: 500; cursor: pointer; transition: background .15s, box-shadow .15s; }
+.salon-login__submit > svg:not(.salon-login__spinner) { position: absolute; right: 17px; width: 16px; color: #d4c18f; stroke-width: 1.5; }
+.salon-login__submit:hover:not(:disabled) { background: #294657; box-shadow: 0 4px 12px #182e3c14; }
+.salon-login__submit:disabled { opacity: .65; cursor: wait; }
+.salon-login a { text-decoration: none; text-underline-offset: 4px; }
+.salon-login a:hover { text-decoration: underline; }
+.salon-login :is(a, button):focus-visible { outline: 2px solid var(--login-gold); outline-offset: 4px; }
+.salon-login__register { margin: 23px 0 0; text-align: center; color: var(--login-muted); font-size: 11px; }
+.salon-login__register a { display: inline-block; margin-left: 3px; color: var(--login-gold); font-weight: 500; }
+.salon-login__security { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 30px 0 0; padding-top: 20px; border-top: 1px solid #ece9e1; color: #83877f; font-size: 9px; }
+.salon-login__security svg { flex-shrink: 0; }
+.salon-login__error { margin: 0; padding: 11px 13px; border: 1px solid #f0d1d1; border-radius: 6px; background: #fdf4f2; color: #a33535; font-size: 12px; }
+.salon-login__footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; max-width: 960px; padding: 23px 2px 0; color: #83867e; font-size: 9px; letter-spacing: .02em; }
+.salon-login__spinner { animation: salon-login-spin 1s linear infinite; }
+@keyframes salon-login-spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 1000px) {
+  .salon-login__card { grid-template-columns: .85fr 1.15fr; max-width: 860px; }
+  .salon-login__story { padding-right: 22px; padding-left: 22px; }
+  .salon-login__panel { padding: 42px 36px; }
+  .salon-login__portrait { width: 190px; height: 220px; }
+  .salon-login__portrait::before, .salon-login__portrait::after { width: 22px; }
+  .salon-login__story h2 { font-size: 27px; }
+  .salon-login__footer { max-width: 860px; }
+}
+
+@media (min-width: 681px) and (max-height: 760px) {
+  .salon-login { padding-top: 24px; padding-bottom: 20px; }
+  .salon-login__card { min-height: 570px; }
+  .salon-login__story { padding-top: 27px; padding-bottom: 24px; }
+  .salon-login__portrait { height: 190px; margin-top: 27px; margin-bottom: 20px; }
+  .salon-login__story h2 { font-size: 26px; }
+  .salon-login__story-footer { padding-top: 22px; }
+  .salon-login__panel { padding-top: 32px; padding-bottom: 32px; }
+}
+
+@media (max-width: 680px) {
+  .salon-login { padding: 28px 20px 24px; background: #f3f1ec; }
+  .salon-login__card { grid-template-columns: 1fr; max-width: 420px; min-height: 0; border-radius: 16px; }
+  .salon-login__story { padding: 26px 24px; }
+  .salon-login__brand { width: 148px; }
+  .salon-login__portrait, .salon-login__story-content, .salon-login__story-footer { display: none; }
+  .salon-login__panel { padding: 36px 30px 30px; }
+  .salon-login__eyebrow { font-size: 7px; letter-spacing: .16em; margin-bottom: 15px; }
+  .salon-login__panel h1 { font-size: 36px; }
+  .salon-login__intro { font-size: 11px; }
+  .salon-login__form { margin-top: 28px; }
+  .salon-login__input-wrap input { font-size: 16px; }
+  .salon-login__footer { flex-direction: column; gap: 6px; max-width: 420px; padding-top: 21px; font-size: 8px; }
+}
+
+@media (max-width: 360px) {
+  .salon-login { padding-right: 14px; padding-left: 14px; }
+  .salon-login__panel { padding-right: 23px; padding-left: 23px; }
+  .salon-login__panel h1 { font-size: 32px; }
+  .salon-login__security { font-size: 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .salon-login *, .salon-login *::before, .salon-login *::after { animation: none; transition: none; }
+}
