@@ -1,6 +1,7 @@
 import { X, Printer, Sparkles, MessageCircle, Bluetooth, FileText, Receipt, Check, Loader2, RefreshCw } from "lucide-react";
 import { formatCurrency } from "../../utils/format";
-import { COMPANY_INFO, getFullImageUrl } from "../../utils/companyInfo";
+import { ReceiptContacts, ReceiptDetails, useReceiptBusiness } from "../../components/pos/ReceiptDetails";
+import { getFullImageUrl } from "../../utils/companyInfo";
 import { useEffect, useState } from "react";
 import { fetchProductsFromAPI, sendWhatsAppBillAPI } from "../../services/api";
 import { useToastStore } from "../../stores/toastStore";
@@ -14,28 +15,11 @@ import {
   onPrinterStateChange,
 } from "../../utils/bluetoothPrinter";
 
-const formatDate = (iso) => {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-};
-
-const formatTime = (iso) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-};
-
 const typeLabel = (t) =>
   t === "service" ? "Service" : t === "package" ? "Package" : "Product";
 
 export function InvoiceModal({ bill, onClose, defaultTemplate }) {
+  const { business, loadingBusiness } = useReceiptBusiness();
   const [productMasters, setProductMasters] = useState([]);
   const [sendingWa, setSendingWa] = useState(false);
   const [waDeliveryStatus, setWaDeliveryStatus] = useState(() => bill?.whatsapp || null);
@@ -108,7 +92,7 @@ export function InvoiceModal({ bill, onClose, defaultTemplate }) {
         }
         setConnectingBt(false);
       }
-      const res = await printBluetoothReceipt(bill, { paperWidth });
+      const res = await printBluetoothReceipt(bill, { paperWidth, business });
       toast.success(res.message || "Thermal receipt printed via Bluetooth!");
     } catch (err) {
       if (err.name !== "NotFoundError" && !err.message?.includes("User cancelled")) {
@@ -210,7 +194,7 @@ export function InvoiceModal({ bill, onClose, defaultTemplate }) {
                 <button
                   type="button"
                   onClick={handlePrintBluetooth}
-                  disabled={printingBt || connectingBt}
+                  disabled={loadingBusiness || printingBt || connectingBt}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl shadow-md disabled:opacity-50 transition-all"
                   title="Direct print to wireless Bluetooth thermal printer"
                 >
@@ -229,6 +213,7 @@ export function InvoiceModal({ bill, onClose, defaultTemplate }) {
                 <button
                   type="button"
                   onClick={handlePrint}
+                  disabled={loadingBusiness}
                   className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold bg-slate-700 hover:bg-slate-600 text-white rounded-xl transition-all"
                   title="Print using system print dialog"
                 >
@@ -239,6 +224,7 @@ export function InvoiceModal({ bill, onClose, defaultTemplate }) {
               <button
                 type="button"
                 onClick={handlePrint}
+                disabled={loadingBusiness}
                 className="btn-premium-primary text-xs !py-2 !px-4 flex items-center gap-1.5"
               >
                 <Printer size={14} /> Print / Save PDF (A4)
@@ -319,6 +305,7 @@ export function InvoiceModal({ bill, onClose, defaultTemplate }) {
           <div className="bg-slate-100 p-4 sm:p-6 rounded-3xl border border-slate-200 shadow-inner flex justify-center overflow-x-auto thermal-preview-container">
             <div className="bg-white rounded-2xl shadow-xl border border-slate-200/80 thermal-receipt-card">
               <ThermalReceiptTemplate
+                business={business}
                 bill={bill}
                 paperWidth={paperWidth}
                 productMasters={productMasters}
@@ -332,23 +319,17 @@ export function InvoiceModal({ bill, onClose, defaultTemplate }) {
             <header className="invoice-header">
               <div className="invoice-header-left">
                 <img
-                  src={getFullImageUrl(COMPANY_INFO.logoUrl) || "/glowy-logo.png"}
-                  alt={COMPANY_INFO.name || "Glowy"}
+                  src={getFullImageUrl(business.logoUrl) || "/glowy-logo.png"}
+                  alt={business.name || "Glowy"}
                   className="invoice-logo"
                 />
                 <div>
-                  <h1 className="invoice-brand">{COMPANY_INFO.name}</h1>
-                  <p className="invoice-tagline">{COMPANY_INFO.tagline}</p>
+                  <h1 className="invoice-brand">{business.name}</h1>
+                  <p className="invoice-tagline">{business.tagline}</p>
                 </div>
               </div>
               <div className="invoice-header-right">
-                <p className="invoice-company-detail">{COMPANY_INFO.address}</p>
-                <p className="invoice-company-detail">
-                  {COMPANY_INFO.phone} · {COMPANY_INFO.email}
-                </p>
-                <p className="invoice-company-detail">
-                  {COMPANY_INFO.taxNumber ? `SST/Reg: ${COMPANY_INFO.taxNumber}` : COMPANY_INFO.gstin ? `GSTIN: ${COMPANY_INFO.gstin}` : ''}
-                </p>
+                <ReceiptContacts business={business} bill={bill} />
               </div>
             </header>
 
@@ -369,38 +350,7 @@ export function InvoiceModal({ bill, onClose, defaultTemplate }) {
                 </div>
               </div>
               <div className="invoice-meta-details">
-                <div className="invoice-meta-item">
-                  <span className="invoice-meta-label">Invoice #</span>
-                  <span className="invoice-meta-value">{bill.billNumber}</span>
-                </div>
-                <div className="invoice-meta-item">
-                  <span className="invoice-meta-label">Date</span>
-                  <span className="invoice-meta-value">{formatDate(bill.createdAt)}</span>
-                </div>
-                <div className="invoice-meta-item">
-                  <span className="invoice-meta-label">Time</span>
-                  <span className="invoice-meta-value">{formatTime(bill.createdAt)}</span>
-                </div>
-                <div className="invoice-meta-item">
-                  <span className="invoice-meta-label">Outlet</span>
-                  <span className="invoice-meta-value">{bill.outletName}</span>
-                </div>
-                {(() => {
-                  const servedBy = bill.servedBy || bill.served_by || bill.staffName || [
-                    ...new Set(
-                      (bill.lineItems || [])
-                        .map((it) => it.staffAssigned || it.staff_assigned || it.staffName)
-                        .filter(Boolean)
-                    ),
-                  ].join(', ');
-                  if (!servedBy) return null;
-                  return (
-                    <div className="invoice-meta-item">
-                      <span className="invoice-meta-label">Served by</span>
-                      <span className="invoice-meta-value font-bold text-indigo-700">{servedBy}</span>
-                    </div>
-                  );
-                })()}
+                <ReceiptDetails bill={bill} />
               </div>
             </div>
 
@@ -427,18 +377,12 @@ export function InvoiceModal({ bill, onClose, defaultTemplate }) {
               </thead>
               <tbody>
                 {bill.lineItems.map((item, i) => {
-                  const talent = item.staffAssigned || item.staff_assigned || item.staffName;
                   return (
                     <tr key={i}>
                       <td className="invoice-td-num">{i + 1}</td>
                       <td className="invoice-td-name">
                         <div className="font-semibold">{item.itemName}</div>
                         {item.barcode && <div className="text-xs text-slate-500">Code: {item.barcode}</div>}
-                        {talent && (
-                          <div className="text-[11px] text-slate-500 font-medium mt-0.5">
-                            Served by: <span className="text-slate-800 font-bold">{talent}</span>
-                          </div>
-                        )}
                       </td>
                       <td>
                         <span className="invoice-type-badge" data-type={item.itemType}>
@@ -608,13 +552,13 @@ export function InvoiceModal({ bill, onClose, defaultTemplate }) {
               <div className="invoice-footer-content">
                 <div className="invoice-thankyou">
                   <Sparkles size={16} className="invoice-sparkle" />
-                  <span>Thank you for choosing {COMPANY_INFO.name}!</span>
+                  <span>Thank you for choosing {business.name}!</span>
                 </div>
                 <p className="invoice-footer-msg">We hope you leave glowing. See you soon! 💖</p>
                 <div className="invoice-footer-terms">
-                  {COMPANY_INFO.terms ? (
-                    <div className="whitespace-pre-line text-xs text-slate-500">
-                      {COMPANY_INFO.terms}
+                  {business.terms ? (
+                    <div className="whitespace-pre-line [overflow-wrap:anywhere] text-slate-500">
+                      {business.terms}
                     </div>
                   ) : (
                     <>

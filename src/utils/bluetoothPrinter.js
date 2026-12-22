@@ -21,7 +21,9 @@ const COMMON_SERVICE_UUIDS = [
   '0000af00-0000-1000-8000-00805f9b34fb',
 ];
 
-import { COMPANY_INFO, getFullImageUrl } from './companyInfo';
+import { getFullImageUrl } from './companyInfo';
+import { fetchBusinessSettingsAPI } from '../services/api';
+import { contactLines, thermalMetadata, wrapText } from '../../shared/receipt';
 
 // In-memory state
 let bluetoothDevice = null;
@@ -429,26 +431,6 @@ const formatAmt = (amount) => {
 };
 
 /**
- * Format date for receipt
- */
-const formatDate = (iso) => {
-  if (!iso) return '--';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '--';
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-};
-
-/**
- * Format time for receipt
- */
-const formatTime = (iso) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
-};
-
-/**
  * Helper to convert an image URL to 1-bit ESC/POS raster bitmap command (GS v 0)
  */
 const encodeLogoToEscPos = async (encoder, imageUrl, is58 = false) => {
@@ -557,17 +539,14 @@ export const printBluetoothReceipt = async (billData, options = {}) => {
   const is58 = paperWidth <= 32;
   const encoder = new EscPosEncoder(paperWidth);
 
-  const brandName = COMPANY_INFO.name || 'GLOWY';
-  const tagline = COMPANY_INFO.tagline || 'Glow to go with Glowy';
-  const address = billData.outlet?.address || billData.outlet_address || COMPANY_INFO.address;
-  const phone = billData.outlet?.phone || billData.outlet_phone || COMPANY_INFO.phone;
-  const taxNum = COMPANY_INFO.taxNumber || COMPANY_INFO.gstin || '';
-
+  const business = options.business || await fetchBusinessSettingsAPI();
+  const brandName = business.name || 'GLOWY';
+  const tagline = business.tagline || 'Glow to go with Glowy';
   encoder.init();
 
   // Print salon logo if configured and enabled
-  if (COMPANY_INFO.logoUrl && COMPANY_INFO.showLogoOnReceipt !== false) {
-    await encodeLogoToEscPos(encoder, getFullImageUrl(COMPANY_INFO.logoUrl), is58);
+  if (business.logoUrl && business.showLogoOnReceipt !== false) {
+    await encodeLogoToEscPos(encoder, getFullImageUrl(business.logoUrl), is58);
   }
 
   encoder
@@ -581,34 +560,12 @@ export const printBluetoothReceipt = async (billData, options = {}) => {
   if (tagline) encoder.line(tagline);
   encoder.separator('=');
 
-  if (address) encoder.line(address);
-  if (phone) encoder.line(`Ph: ${phone}`);
-  if (taxNum) encoder.line(`SST/Reg: ${taxNum}`);
-
-  const items = billData.lineItems || billData.line_items || [];
-  const talents = [
-    ...new Set(
-      [
-        billData.servedBy,
-        billData.served_by,
-        billData.staffName,
-        ...items.map((it) => it.staffAssigned || it.staff_assigned || it.staffName),
-      ].filter(Boolean)
-    ),
-  ];
-  const servedByStr = talents.join(', ');
-
-  // Bill metadata
-  encoder
-    .padRow(`Bill#: ${billData.billNumber || billData.bill_number || '--'}`, '')
-    .padRow(`Date : ${formatDate(billData.createdAt || billData.created_at)}`, formatTime(billData.createdAt || billData.created_at))
-    .padRow(`Outlet: ${billData.outletName || billData.outlet_name || '--'}`, '')
-    .padRow(`Customer: ${billData.customer?.name || billData.customer_name || 'Walk-in'}`, '');
-
-  if (servedByStr) {
-    encoder.padRow(`Served by: ${servedByStr}`, '');
+  for (const value of contactLines(business, billData)) {
+    wrapText(value, paperWidth).forEach(line => encoder.line(line));
   }
-
+  encoder.align('left').dashLine();
+  thermalMetadata(billData, paperWidth).forEach(line => encoder.line(line));
+  const items = billData.lineItems || billData.line_items || [];
   encoder.dashLine('-');
 
   // Items table with fixed column alignment
@@ -622,11 +579,6 @@ export const printBluetoothReceipt = async (billData, options = {}) => {
       const amount = formatAmt(Number(item.price || 0) * Number(item.qty || 1));
       encoder.tableRow(num + name, qty, amount);
       if (item.barcode) encoder.line(`   Code: ${item.barcode}`);
-
-      const talent = item.staffAssigned || item.staff_assigned || item.staffName;
-      if (talent) {
-        encoder.line(`   Served by: ${talent}`);
-      }
     });
   }
 
@@ -654,25 +606,12 @@ export const printBluetoothReceipt = async (billData, options = {}) => {
   encoder
     .align('center')
     .feed(1)
-    .line(COMPANY_INFO.receiptFooter || 'Thank you for visiting!');
+    .line(business.receiptFooter || 'Thank you for visiting!');
 
-  if (COMPANY_INFO.terms) {
-    const termLines = String(COMPANY_INFO.terms).split('\n');
-    termLines.forEach((tLine) => {
-      const trimmed = tLine.trim();
-      if (!trimmed) return;
-      const words = trimmed.split(' ');
-      let curLine = '';
-      words.forEach((w) => {
-        if ((curLine + ' ' + w).trim().length <= paperWidth) {
-          curLine = (curLine + ' ' + w).trim();
-        } else {
-          if (curLine) encoder.line(curLine);
-          curLine = w;
-        }
-      });
-      if (curLine) encoder.line(curLine);
-    });
+  if (business.terms) {
+    encoder.raw([0x1b, 0x4d, 1]); // ESC M: smaller Font B for the policy only
+    wrapText(business.terms, paperWidth).forEach(line => encoder.line(line));
+    encoder.raw([0x1b, 0x4d, 0]);
   } else {
     encoder.line('See you soon!');
   }

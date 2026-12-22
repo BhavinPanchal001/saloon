@@ -1,3 +1,4 @@
+import { ReceiptContacts, ReceiptDetails } from "../../components/pos/ReceiptDetails";
 import { useState, useEffect } from "react";
 import { Building2, Phone, Mail, Globe, FileText, Receipt, Save, Sparkles, Check, MapPin, Hash, DollarSign, Upload, Trash2, Image as ImageIcon } from "lucide-react";
 import { fetchBusinessSettingsAPI, saveBusinessSettingsAPI, uploadBusinessLogoAPI, DEFAULT_BUSINESS_INFO } from "../../services/api";
@@ -460,7 +461,7 @@ export function BusinessInfoTab() {
             <div className="rounded-2xl border border-slate-200/80 bg-slate-50 p-4 shadow-inner flex justify-center">
               <div
                 className="w-full max-w-[290px] bg-white rounded-xl shadow-lg border border-slate-200 p-3.5 font-mono text-[10.5px] text-black leading-tight select-none space-y-1"
-                style={{ fontFamily: "'Courier New', Courier, monospace" }}
+                style={{ fontFamily: "'Courier New', 'Liberation Mono', 'DejaVu Sans Mono', Courier, monospace" }}
               >
                 {/* Header */}
                 <div className="text-center pb-1 space-y-0.5">
@@ -480,12 +481,9 @@ export function BusinessInfoTab() {
                     <p className="text-[9px] italic text-black/80">{formData.tagline}</p>
                   )}
                   <div className="border-t border-dashed border-black my-1" />
-                  <p className="text-[9px] text-black/90">{formData.address || "Address not set"}</p>
-                  {formData.phone && <p className="text-[9px] text-black/90">Ph: {formData.phone}</p>}
-                  {formData.taxNumber && (
-                    <p className="text-[9px] text-black/90">SST/Reg: {formData.taxNumber}</p>
-                  )}
-                  {formData.email && <p className="text-[9px] text-black/70">{formData.email}</p>}
+                  <div className="text-[9px] text-black/90">
+                    <ReceiptContacts business={formData} />
+                  </div>
                 </div>
 
                 {/* Separator */}
@@ -493,21 +491,11 @@ export function BusinessInfoTab() {
 
                 {/* Sample metadata */}
                 <div className="text-[9.5px] space-y-0.5 text-black/80">
-                  <div className="flex justify-between">
-                    <span>Bill#: GL-2026-0035</span>
-                    <span>12:38 am</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Date: 02 Sep 2026</span>
-                    <span>Outlet 1</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Customer: Walk-in Guest</span>
-                  </div>
-                  <div className="flex justify-between font-semibold text-black">
-                    <span>Served by:</span>
-                    <span>Sarah</span>
-                  </div>
+                  <ReceiptDetails compact bill={{
+                    billNumber: "GL-2026-0035", createdAt: "2026-09-02T00:38:00",
+                    outletName: "Outlet 1", servedBy: "Sarah",
+                  }} />
+                  <div>Customer: Walk-in Guest</div>
                 </div>
 
                 <div className="border-t border-dashed border-black my-1" />
@@ -526,7 +514,6 @@ export function BusinessInfoTab() {
                     <span className="w-5">1.</span>
                     <div className="flex-1 truncate pr-1">
                       <div>Hair Styling & Wash</div>
-                      <div className="text-[8px] text-black/70 italic">Served by: Sarah</div>
                     </div>
                     <span className="w-8 text-right pr-1">1</span>
                     <span className="w-20 text-right font-bold">{formData.currency || "RM"} 90.00</span>
@@ -567,7 +554,7 @@ export function BusinessInfoTab() {
                     {formData.receiptFooter || "Thank you for visiting!"}
                   </p>
                   {formData.terms && (
-                    <div className="text-[8px] text-black/60 leading-tight whitespace-pre-line text-center pt-0.5">
+                    <div className="text-[7.5px] text-black/80 leading-tight whitespace-pre-line [overflow-wrap:anywhere] text-center pt-0.5">
                       {formData.terms}
                     </div>
                   )}
