@@ -4,9 +4,9 @@ const customerController = require('../controllers/customerController');
 const customerPortalController = require('../controllers/customerPortalController');
 const { authenticate, authenticateCustomer } = require('../middleware/auth');
 
-// Website Customer Portal - Public Auth Routes
-router.post('/portal/auth/phone-login', customerPortalController.loginCustomerWithPhone);
-router.post('/portal/auth/phone-register', customerPortalController.registerCustomerWithPhone);
+const { verifyPhone } = require('../middleware/verifyPhone');
+router.post('/portal/auth/phone-login', verifyPhone, customerPortalController.loginCustomerWithPhone);
+router.post('/portal/auth/phone-register', verifyPhone, customerPortalController.registerCustomerWithPhone);
 
 // Website Customer Portal - Authenticated Routes
 router.get('/portal/me', authenticateCustomer, customerPortalController.getCustomerProfile);

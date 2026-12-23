@@ -1,0 +1,26 @@
+
+> glowy-frontend@0.1.0 build
+> vite build --outDir /tmp/verified
+
+vite v5.4.21 building for production...
+
+(!) outDir /tmp/verified is not inside project root and will not be emptied.
+Use --emptyOutDir to override.
+
+transforming...
+Browserslist: browsers data (caniuse-lite) is 9 months old. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+✓ 2004 modules transformed.
+rendering chunks...
+computing gzip size...
+../../tmp/verified/index.html                                    0.42 kB │ gzip:   0.28 kB
+../../tmp/verified/assets/salon-login-interior-bIpybqFT.png    736.66 kB
+../../tmp/verified/assets/index-DCARcPl4.css                   152.68 kB │ gzip:  24.90 kB
+../../tmp/verified/assets/index-CwtGYd74.js                  1,825.04 kB │ gzip: 423.22 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 13.41s

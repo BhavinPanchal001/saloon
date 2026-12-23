@@ -31,7 +31,7 @@ const toStaffResponse = (staff) => {
   const status = hasActiveContract ? 'Active' : 'Inactive';
   const isActive = hasActiveContract;
 
-  let contractFileName = 'pending-contract.pdf';
+  let contractFileName = null;
   let shiftId = null;
   let shiftName = '';
   let workWeekId = null;
@@ -46,7 +46,7 @@ const toStaffResponse = (staff) => {
       workWeekId = activeContract.workWeek.id;
       workWeekName = activeContract.workWeek.name;
     }
-    contractFileName = activeContract.notes || 'active-contract.pdf'; // Use notes or default
+    contractFileName = activeContract.document_metadata?.name || null;
   }
 
   return {
@@ -93,14 +93,14 @@ const toStaffResponse = (staff) => {
     } : null,
     bankDetails,
     address,
-    commissionSlab: 'Tier 1', // standard mock default
+    commissionSlab: null,
     serviceBonus: { enabled: Boolean(staff.service_bonus_enabled), target: Number(staff.service_bonus_target || 0), percent: Number(staff.service_bonus_percent || 0), basis: staff.service_bonus_basis || 'services' },
     contractFileName,
     shiftId,
     shiftName,
     workWeekId,
     workWeekName,
-    advances: [], // mock for now
+    advances: [],
   };
 };
 
@@ -130,7 +130,9 @@ const getAll = async (req, res) => {
       where.assigned_outlet_id = outletId;
     }
 
-    if (search) {
+    const rosterOnly = req.user && !['admin', 'super_admin', 'manager'].includes(req.user.role);
+    if (rosterOnly && req.user.outlet_id) where.assigned_outlet_id = req.user.outlet_id;
+    if (search && !rosterOnly) {
       where[Op.or] = [
         { first_name: { [Op.like]: `%${search}%` } },
         { last_name: { [Op.like]: `%${search}%` } },
@@ -165,6 +167,10 @@ const getAll = async (req, res) => {
       mapped = mapped.filter(s => s.hasActiveContract);
     }
 
+    if (rosterOnly) {
+      return res.json(mapped.map(({ id, name, firstName, lastName, assignedOutletId, status, isActive, hasActiveContract, role }) =>
+        ({ id, name, firstName, lastName, assignedOutletId, status, isActive, hasActiveContract, role })));
+    }
     return res.json(mapped);
   } catch (err) {
     if (err.status) return res.status(err.status).json({ message: err.message });
@@ -348,53 +354,15 @@ const updateStatus = async (req, res) => {
   }
 };
 
-const resetPassword = async (req, res) => {
-  try {
-    const staff = await Staff.findByPk(req.params.id);
-    if (!staff) {
-      return res.status(404).json({ message: 'Staff member not found.' });
-    }
+// Employee credentials are updated through the validated System Access form.
+const resetPassword = (_req, res) => res.status(410).json({
+  message: 'Open the employee record and set a new password in System Access.',
+});
 
-    const tempPassword = Math.random().toString(36).slice(-8);
-    return res.json({
-      success: true,
-      tempPassword,
-      message: `Temporary password generated and sent to ${staff.phone}`,
-    });
-  } catch (err) {
-    if (err.status) return res.status(err.status).json({ message: err.message });
-    console.error(err);
-    return res.status(500).json({ message: 'Server error resetting password.' });
-  }
-};
-
-const grantAdvance = async (req, res) => {
-  try {
-    const staff = await Staff.findByPk(req.params.id);
-    if (!staff) {
-      return res.status(404).json({ message: 'Staff member not found.' });
-    }
-
-    // Since we mock advances on staff, let's just return a success payload matching frontend expectations
-    const payload = req.body;
-    const emi = Number(payload.totalAdvanceAmount) / Number(payload.duration || 1);
-
-    return res.json({
-      success: true,
-      advance: {
-        id: `adv_${Math.random().toString(36).slice(2, 10)}`,
-        totalAdvanceAmount: Number(payload.totalAdvanceAmount),
-        deductionStartMonth: payload.deductionStartMonth,
-        duration: Number(payload.duration),
-        emi: Number(emi.toFixed(2)),
-      },
-    });
-  } catch (err) {
-    if (err.status) return res.status(err.status).json({ message: err.message });
-    console.error(err);
-    return res.status(500).json({ message: 'Server error granting advance.' });
-  }
-};
+// Payroll only deducts verified, reasoned adjustments. Never acknowledge an unrecorded payment.
+const grantAdvance = (_req, res) => res.status(501).json({
+  message: 'Advance schedules are unavailable. Enter verified deductions as payroll adjustments.',
+});
 
 const remove = async (req, res) => {
   try {

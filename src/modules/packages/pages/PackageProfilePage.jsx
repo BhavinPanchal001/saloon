@@ -1,3 +1,4 @@
+import { useToastStore } from '../../../stores/toastStore';
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Edit2, Power, Trash2 } from "lucide-react";
@@ -11,6 +12,7 @@ import { formatCurrency } from "../../../utils/format";
 import { formatPackageValue } from "../utils/packageFormUtils";
 
 export function PackageProfilePage() {
+  const [loadError, setLoadError] = useState('');
   const navigate = useNavigate();
   const { packageId } = useParams();
   const [servicePackage, setServicePackage] = useState(null);
@@ -21,7 +23,8 @@ export function PackageProfilePage() {
   };
 
   useEffect(() => {
-    loadPackage();
+    setLoadError('');
+    loadPackage().catch(error => setLoadError(error.message || 'Unable to load packages.'));
   }, [packageId]);
 
   const handleDelete = async () => {
@@ -29,15 +32,20 @@ export function PackageProfilePage() {
       "Delete this package? This will remove it from the package directory and POS catalog.",
     );
     if (!shouldDelete) return;
-    await deletePackageAPI(packageId);
-    navigate("/packages");
+    try {
+      await deletePackageAPI(packageId);
+      navigate("/packages");
+    } catch (error) { useToastStore.getState().error(error.message); }
   };
 
   const handleStatusToggle = async () => {
-    await togglePackageStatusAPI(packageId);
-    loadPackage();
+    try {
+      await togglePackageStatusAPI(packageId);
+      await loadPackage();
+    } catch (error) { useToastStore.getState().error(error.message); }
   };
 
+  if (loadError) return <p role="alert">{loadError}</p>;
   return (
     <div className="space-y-3.5">
       {/* Compact Header Card */}

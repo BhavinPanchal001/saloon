@@ -6,6 +6,7 @@ const multer = require('multer');
 const { authenticate, requireAdmin } = require('../middleware/auth');
 const {
   getBusinessSettings,
+  updateCommissionBadges,
   updateBusinessSettings,
   uploadBusinessLogo,
 } = require('../controllers/businessSettingsController');
@@ -42,6 +43,7 @@ const upload = multer({
 });
 
 router.get('/', authenticate, getBusinessSettings);
+router.put('/commission-badges', authenticate, requireAdmin, updateCommissionBadges);
 router.put('/', authenticate, requireAdmin, updateBusinessSettings);
 router.post('/logo', authenticate, requireAdmin, upload.single('logo'), uploadBusinessLogo);
 

@@ -107,6 +107,7 @@ const setLocalStorageItem = (key, value) => {
 };
 
 const defaultOutlets = [];
+let outlets = getLocalStorageItem("glowy_outlets", defaultOutlets);
 const defaultRoles = [];
 const defaultShifts = [];
 const defaultLeaveTypes = [
@@ -1240,13 +1241,10 @@ export const fetchCatalog = async ({ outletId } = {}) => {
       id: service.id,
       type: "service",
       name: service.serviceName,
-      price: service.price,
-      duration: service.duration,
       productLinkages: clone(enrichedLinkages),
       price: outletPriceRecord ? outletPriceRecord.price : service.price,
       basePrice: service.price,
       duration: service.duration,
-      productLinkages: clone(service.productLinkages || []),
     };
   });
 

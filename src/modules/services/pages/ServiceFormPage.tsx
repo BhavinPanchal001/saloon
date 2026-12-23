@@ -1,3 +1,4 @@
+import { useToastStore } from '../../../stores/toastStore';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Store } from 'lucide-react';
@@ -54,6 +55,8 @@ const ServiceFormPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const duplicateId = searchParams.get('duplicate');
+  const [loadError, setLoadError] = useState('');
+  const [ready, setReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [inventory, setInventory] = useState<any[]>([]);
   const [allProducts, setAllProducts] = useState<any[]>([]);
@@ -64,12 +67,16 @@ const ServiceFormPage: React.FC = () => {
   const [form, setForm] = useState<ServiceForm>(createInitialServiceForm());
 
   useEffect(() => {
+    let active = true;
+    setReady(false);
+    setLoadError('');
     const loadData = async () => {
       const [inventoryList, categoryList, outletList] = await Promise.all([
         fetchProductsFromAPI(),
         fetchServiceCategoriesFromAPI(),
         fetchOutletsFromAPI(),
       ]);
+      if (!active) return;
       setAllProducts(inventoryList);
       setInventory(inventoryList);
       setCategories(categoryList);
@@ -78,6 +85,7 @@ const ServiceFormPage: React.FC = () => {
       const targetId = id || duplicateId;
       if (targetId) {
         const service = await fetchServiceByIdFromAPI(targetId);
+        if (!active) return;
         setForm({
           serviceName: duplicateId ? `${service.service_name || ''} (Copy)` : (service.service_name || ''),
           category: service.category_id ? String(service.category_id) : '',
@@ -95,7 +103,9 @@ const ServiceFormPage: React.FC = () => {
         });
       }
     };
-    loadData();
+    loadData().then(() => { if (active) setReady(true); })
+      .catch(error => { if (active) setLoadError(error.message || 'Unable to load service.'); });
+    return () => { active = false; };
   }, [id, duplicateId]);
 
   const handleOutletChange = async (outletId: string) => {
@@ -168,12 +178,14 @@ const ServiceFormPage: React.FC = () => {
       }
       navigate('/services');
     } catch (error) {
-      console.error('Error saving service:', error);
+      useToastStore.getState().error(error instanceof Error ? error.message : 'Unable to save service.');
     } finally {
       setLoading(false);
     }
   };
 
+  if (loadError) return <p role="alert">{loadError}</p>;
+  if (!ready) return <p role="status">Loading service…</p>;
   return (
     <div className="space-y-3">
       <form onSubmit={handleSubmit} className="space-y-3">

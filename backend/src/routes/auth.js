@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
-const { login, verifyOTP, resendOTP, getMe, setupTOTP, confirmTOTP, disableTOTP } = require('../controllers/authController');
+const { changePassword, login, verifyOTP, resendOTP, getMe, setupTOTP, confirmTOTP, disableTOTP } = require('../controllers/authController');
 const { authenticate } = require('../middleware/auth');
 
 router.post('/login', login);
 router.post('/verify-otp', verifyOTP);
 router.post('/resend-otp', resendOTP);
+router.put('/password', authenticate, changePassword);
 router.get('/me', authenticate, getMe);
 
 router.post('/totp/setup', authenticate, setupTOTP);

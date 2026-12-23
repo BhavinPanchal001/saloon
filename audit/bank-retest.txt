@@ -1,0 +1,2 @@
+390 http://localhost:4178/bank/edit/1 0 True
+1440 http://localhost:4178/bank/edit/1 0 True

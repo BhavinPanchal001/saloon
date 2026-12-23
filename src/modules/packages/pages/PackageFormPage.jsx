@@ -51,6 +51,7 @@ export function PackageFormPage() {
   const [products, setProducts] = useState([]);
   const [outlets, setOutlets] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [loadError, setLoadError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState("basics");
@@ -65,6 +66,7 @@ export function PackageFormPage() {
     let isMounted = true;
 
     const loadPage = async () => {
+      setLoadError("");
       setIsLoading(true);
 
       try {
@@ -87,6 +89,8 @@ export function PackageFormPage() {
         setOutlets(outletList);
         setCategories(categoryList);
         setForm(packageRecord ? mapPackageToForm(packageRecord) : createInitialPackageForm());
+      } catch (error) {
+        if (isMounted) setLoadError(error.message || "Unable to load package.");
       } finally {
         if (isMounted) setIsLoading(false);
       }
@@ -296,6 +300,7 @@ export function PackageFormPage() {
     if (currentIndex > 0) setActiveTab(tabs[currentIndex - 1].id);
   };
 
+  if (loadError) return <p role="alert">{loadError}</p>;
   if (isLoading) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center p-8 text-center">

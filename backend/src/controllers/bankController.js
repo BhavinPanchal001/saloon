@@ -1,6 +1,7 @@
 'use strict';
 
 const { Bank, BankTransaction, sequelize } = require('../models');
+const updateLock = require('../utils/updateLock');
 const { Op } = require('sequelize');
 
 // Self-healing migration for banks table
@@ -70,6 +71,13 @@ exports.getActiveBanks = async (req, res) => {
         ['bank_name', 'ASC'],
       ],
     });
+    if (!['admin', 'super_admin', 'manager'].includes(req.user.role)) {
+      return res.json(banks.map(bank => ({
+        id: bank.id, bankName: bank.bankName, accountHolderName: bank.accountHolderName,
+        accountNumber: String(bank.accountNumber).replace(/.(?=.{4})/g, '*'),
+        isDefault: bank.isDefault, isActive: bank.isActive,
+      })));
+    }
     return res.json(banks.map(formatBank));
   } catch (err) {
     console.error('[bankController.getActiveBanks]', err);
@@ -135,7 +143,7 @@ exports.updateBank = async (req, res) => {
 
   const t = await sequelize.transaction();
   try {
-    const bank = await Bank.findByPk(req.params.id, { transaction: t });
+    const bank = await Bank.findByPk(req.params.id, updateLock(t));
     if (!bank) {
       await t.rollback();
       return res.status(404).json({ message: 'Bank not found.' });
@@ -174,7 +182,7 @@ exports.updateBank = async (req, res) => {
 exports.deleteBank = async (req, res) => {
   const t = await sequelize.transaction();
   try {
-    const bank = await Bank.findByPk(req.params.id, { transaction: t });
+    const bank = await Bank.findByPk(req.params.id, updateLock(t));
     if (!bank) {
       await t.rollback();
       return res.status(404).json({ message: 'Bank not found.' });
@@ -207,7 +215,7 @@ exports.deleteBank = async (req, res) => {
 exports.setDefaultBank = async (req, res) => {
   const t = await sequelize.transaction();
   try {
-    const bank = await Bank.findByPk(req.params.id, { transaction: t });
+    const bank = await Bank.findByPk(req.params.id, updateLock(t));
     if (!bank) {
       await t.rollback();
       return res.status(404).json({ message: 'Bank not found.' });
@@ -230,13 +238,13 @@ exports.deposit = async (req, res) => {
   const { amount, description, referenceNumber } = req.body;
   const numAmount = Number(amount);
 
-  if (!numAmount || numAmount <= 0) {
+  if (!['number', 'string'].includes(typeof amount) || !/^\d+(?:\.\d{1,2})?$/.test(String(amount)) || !Number.isSafeInteger(Math.round(numAmount * 100)) || numAmount <= 0) {
     return res.status(400).json({ message: 'Amount must be a positive number.' });
   }
 
   const t = await sequelize.transaction();
   try {
-    const bank = await Bank.findByPk(req.params.id, { transaction: t });
+    const bank = await Bank.findByPk(req.params.id, updateLock(t));
     if (!bank) {
       await t.rollback();
       return res.status(404).json({ message: 'Bank not found.' });
@@ -274,13 +282,13 @@ exports.withdraw = async (req, res) => {
   const { amount, description, referenceNumber } = req.body;
   const numAmount = Number(amount);
 
-  if (!numAmount || numAmount <= 0) {
+  if (!['number', 'string'].includes(typeof amount) || !/^\d+(?:\.\d{1,2})?$/.test(String(amount)) || !Number.isSafeInteger(Math.round(numAmount * 100)) || numAmount <= 0) {
     return res.status(400).json({ message: 'Amount must be a positive number.' });
   }
 
   const t = await sequelize.transaction();
   try {
-    const bank = await Bank.findByPk(req.params.id, { transaction: t });
+    const bank = await Bank.findByPk(req.params.id, updateLock(t));
     if (!bank) {
       await t.rollback();
       return res.status(404).json({ message: 'Bank not found.' });
@@ -322,20 +330,23 @@ exports.transfer = async (req, res) => {
   const { fromBankId, toBankId, amount, description } = req.body;
   const numAmount = Number(amount);
 
-  if (!fromBankId || !toBankId) {
+  if (![fromBankId, toBankId].every(id => Number.isSafeInteger(Number(id)) && Number(id) > 0)) {
     return res.status(400).json({ message: 'fromBankId and toBankId are required.' });
   }
-  if (String(fromBankId) === String(toBankId)) {
+  if (Number(fromBankId) === Number(toBankId)) {
     return res.status(400).json({ message: 'Source and destination accounts must be different.' });
   }
-  if (!numAmount || numAmount <= 0) {
+  if (!['number', 'string'].includes(typeof amount) || !/^\d+(?:\.\d{1,2})?$/.test(String(amount)) || !Number.isSafeInteger(Math.round(numAmount * 100)) || numAmount <= 0) {
     return res.status(400).json({ message: 'Amount must be a positive number.' });
   }
 
   const t = await sequelize.transaction();
   try {
-    const fromBank = await Bank.findByPk(fromBankId, { transaction: t });
-    const toBank = await Bank.findByPk(toBankId, { transaction: t });
+    // Always acquire both row locks in ID order, even on reverse transfers.
+    const ids = [Number(fromBankId), Number(toBankId)].sort((a, b) => a - b);
+    const first = await Bank.findByPk(ids[0], updateLock(t));
+    const second = await Bank.findByPk(ids[1], updateLock(t));
+    const [fromBank, toBank] = ids[0] === Number(fromBankId) ? [first, second] : [second, first];
 
     if (!fromBank || !toBank) {
       await t.rollback();

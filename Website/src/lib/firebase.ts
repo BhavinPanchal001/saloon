@@ -42,6 +42,8 @@ export const getFirebaseAuth = (): Auth | null => {
   return auth;
 };
 
+let activeVerifier: RecaptchaVerifier | undefined;
+
 export const createRecaptchaVerifier = (
   containerId: string,
   onSolved?: () => void
@@ -50,7 +52,7 @@ export const createRecaptchaVerifier = (
   if (!firebaseAuth || typeof window === "undefined") return null;
 
   try {
-    const existing = (window as any).recaptchaVerifier;
+    const existing = activeVerifier;
     if (existing) {
       try {
         existing.clear();
@@ -69,7 +71,7 @@ export const createRecaptchaVerifier = (
       },
     });
 
-    (window as any).recaptchaVerifier = verifier;
+    activeVerifier = verifier;
     return verifier;
   } catch (error) {
     console.error("Error creating RecaptchaVerifier:", error);

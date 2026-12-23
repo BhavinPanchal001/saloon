@@ -48,6 +48,7 @@ const login = async (req, res) => {
         if (admin.totp_enabled && admin.totp_secret) {
           return res.json({
             requires2FA: true,
+            challenge: jwt.sign({ id: admin.id, purpose: 'totp' }, process.env.JWT_SECRET, { expiresIn: '5m' }),
             twoFaMethod: 'totp',
             email: admin.email,
             message: 'Enter the 6-digit code from your authenticator app.',
@@ -109,6 +110,11 @@ const verifyOTP = async (req, res) => {
     }
 
     if (admin.totp_enabled && admin.totp_secret) {
+      let challenge;
+      try { challenge = jwt.verify(req.body.challenge, process.env.JWT_SECRET); } catch { challenge = null; }
+      if (challenge?.purpose !== 'totp' || challenge.id !== admin.id) {
+        return res.status(401).json({ message: 'Sign in again before entering your authenticator code.' });
+      }
       const valid = speakeasy.totp.verify({
         secret: admin.totp_secret,
         encoding: 'base32',
@@ -270,6 +276,9 @@ const resendOTP = async (req, res) => {
       return res.status(200).json({ message: 'If that email exists, a new code has been sent.' });
     }
 
+    if (admin.totp_enabled || !admin.otp_code || !(new Date(admin.otp_expires_at) > new Date())) {
+      return res.status(400).json({ message: 'Sign in again to start verification.' });
+    }
     const otp = generateOTP();
     const expiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
 
@@ -303,4 +312,23 @@ const getMe = async (req, res) => {
   }
 };
 
-module.exports = { login, verifyOTP, resendOTP, getMe, setupTOTP, confirmTOTP, disableTOTP };
+async function changePassword(req, res, next) {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (typeof currentPassword !== 'string' || typeof newPassword !== 'string'
+      || newPassword.trim().length < 12 || Buffer.byteLength(newPassword) > 72 || newPassword === currentPassword) {
+      return res.status(400).json({ message: 'Use a different password with at least 12 characters and at most 72 bytes.' });
+    }
+    const account = await Admin.findByPk(req.admin.id);
+    if (!account?.is_active || !(await bcrypt.compare(currentPassword, account.password))) {
+      return res.status(403).json({ message: 'Unable to verify the current password.' });
+    }
+    const [changed] = await Admin.update({
+      password: await bcrypt.hash(newPassword, 12), otp_code: null, otp_expires_at: null,
+    }, { where: { id: account.id, password: account.password, is_active: true } });
+    if (!changed) return res.status(409).json({ message: 'Account changed. Sign in again.' });
+    res.json({ message: 'Password changed.' });
+  } catch (error) { next(error); }
+}
+
+module.exports = { changePassword, login, verifyOTP, resendOTP, getMe, setupTOTP, confirmTOTP, disableTOTP };

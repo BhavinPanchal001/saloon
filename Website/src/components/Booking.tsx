@@ -120,7 +120,7 @@ const slideVariants: Variants = {
   }),
 };
 
-const API_BASE = (import.meta as any).env?.VITE_API_URL || "http://localhost:5001/api";
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 
 export default function Booking() {
   const { user } = useCustomerAuth();
@@ -179,7 +179,6 @@ export default function Booking() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          customerId: user?.id || undefined,
           name: fullName || firstName.trim(),
           phone: phone.trim(),
           email: email.trim() || undefined,
@@ -200,7 +199,7 @@ export default function Booking() {
         description: `We'll confirm ${selectedServiceData?.title} on ${formattedDate} at ${time} shortly.`,
       });
       setSubmitted(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Booking submission error:", err);
       toast.success("Reservation received!", {
         description: `We'll confirm your reservation shortly.`,

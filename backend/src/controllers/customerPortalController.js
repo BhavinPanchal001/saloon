@@ -9,18 +9,7 @@ const findCustomerByPhone = async (phone) => {
   if (!phone) return null;
   const raw = String(phone).trim();
   const digits = raw.replace(/\D/g, '');
-  const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
-
-  const conditions = [
-    { phone: raw },
-    { phone: digits },
-    { phone: `+${digits}` },
-  ];
-
-  if (last10 && last10.length >= 7) {
-    conditions.push({ phone: { [Op.like]: `%${last10}` } });
-  }
-
+  const conditions = [{ phone: raw }, { phone: digits }, { phone: '+' + digits }];
   return await Customer.findOne({
     where: {
       [Op.or]: conditions,
@@ -40,6 +29,7 @@ const generateCustomerToken = (customer) => {
       phone: customer.phone,
       email: customer.email,
       userType: 'customer',
+      phoneVerified: true,
     },
     process.env.JWT_SECRET,
     { expiresIn: '30d' }
@@ -59,6 +49,7 @@ const loginCustomerWithPhone = async (req, res) => {
 
     const trimmedPhone = String(phone).trim();
     const customer = await findCustomerByPhone(trimmedPhone);
+    if (customer?.status === 'inactive') return res.status(403).json({ message: 'Contact the salon to reactivate this account.' });
 
     if (!customer) {
       return res.json({
@@ -115,6 +106,7 @@ const registerCustomerWithPhone = async (req, res) => {
 
     // Check if customer already exists
     let customer = await findCustomerByPhone(trimmedPhone);
+    if (customer?.status === 'inactive') return res.status(403).json({ message: 'Contact the salon to reactivate this account.' });
 
     if (customer) {
       // Update name/email if not previously set
@@ -197,21 +189,9 @@ const getCustomerAppointments = async (req, res) => {
     const customerPhone = req.customer.phone;
 
     const digits = String(customerPhone || '').replace(/\D/g, '');
-    const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
-
-    const orConditions = [
-      { customer_id: customerId },
-    ];
-
-    if (customerPhone) {
-      orConditions.push({ customer_phone: customerPhone });
-    }
+    const orConditions = [{ customer_id: customerId }];
     if (digits) {
-      orConditions.push({ customer_phone: digits });
-      orConditions.push({ customer_phone: `+${digits}` });
-    }
-    if (last10 && last10.length >= 7) {
-      orConditions.push({ customer_phone: { [Op.like]: `%${last10}` } });
+      orConditions.push({ customer_id: null, customer_phone: { [Op.in]: [customerPhone, digits, '+' + digits] } });
     }
 
     const appointments = await Appointment.findAll({
@@ -295,25 +275,17 @@ const cancelCustomerAppointment = async (req, res) => {
 
     // Verify ownership
     const digits = String(customerPhone || '').replace(/\D/g, '');
-    const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
-    const aptPhoneDigits = String(appointment.customer_phone || '').replace(/\D/g, '');
-
-    const isOwner =
-      appointment.customer_id === customerId ||
-      appointment.customer_phone === customerPhone ||
-      (last10 && aptPhoneDigits.endsWith(last10));
+    const isOwner = appointment.customer_id === customerId ||
+      (appointment.customer_id == null && digits && [digits, '+' + digits].includes(appointment.customer_phone));
 
     if (!isOwner) {
       return res.status(403).json({ message: 'You do not have permission to cancel this appointment.' });
     }
 
-    // Can only cancel requested or confirmed appointments
-    if (appointment.status === 'cancelled') {
-      return res.status(400).json({ message: 'This appointment is already cancelled.' });
+    if (!['requested', 'confirmed'].includes(appointment.status)) {
+      return res.status(409).json({ message: 'This appointment can no longer be cancelled.' });
     }
-    if (appointment.status === 'completed') {
-      return res.status(400).json({ message: 'Completed appointments cannot be cancelled.' });
-    }
+    if (reason != null && typeof reason !== 'string') return res.status(400).json({ message: 'Invalid cancellation reason.' });
 
     const cancelNote = reason
       ? `[Cancelled by Customer: ${reason.trim()}]`
@@ -323,10 +295,11 @@ const cancelCustomerAppointment = async (req, res) => {
       ? `${appointment.notes}\n${cancelNote}`
       : cancelNote;
 
-    await appointment.update({
-      status: 'cancelled',
-      notes: updatedNotes,
+    const [changed] = await Appointment.update({ status: 'cancelled', notes: updatedNotes }, {
+      where: { id: appointment.id, status: appointment.status, customer_id: appointment.customer_id,
+        customer_phone: appointment.customer_phone },
     });
+    if (!changed) return res.status(409).json({ message: 'Appointment changed. Refresh your appointments.' });
 
     return res.json({
       success: true,

@@ -42,7 +42,19 @@ export const Route = createFileRoute("/my-appointments")({
   component: MyAppointmentsPage,
 });
 
-const API_BASE = (import.meta as any).env?.VITE_API_URL || "http://localhost:5001/api";
+interface Appointment {
+  id: number;
+  appointment_date: string;
+  start_time: string;
+  end_time?: string;
+  notes?: string;
+  status: string;
+  service?: { service_name: string; price: number };
+  staff?: { first_name: string; last_name: string };
+  outlet?: { name: string };
+}
+
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 
 const COUNTRY_CODES = [
   { code: "+91", label: "India (+91)" },
@@ -80,17 +92,16 @@ export default function MyAppointmentsPage() {
 
   // Firebase state
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
-  const [isDemoOtp, setIsDemoOtp] = useState(false);
   const recaptchaContainerId = useId().replace(/:/g, "_") + "_recaptcha";
 
   // Dashboard appointments state
   const [activeTab, setActiveTab] = useState<"upcoming" | "past">("upcoming");
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
-  const [upcomingAppointments, setUpcomingAppointments] = useState<any[]>([]);
-  const [pastAppointments, setPastAppointments] = useState<any[]>([]);
+  const [upcomingAppointments, setUpcomingAppointments] = useState<Appointment[]>([]);
+  const [pastAppointments, setPastAppointments] = useState<Appointment[]>([]);
 
   // Cancellation modal state
-  const [cancellingApt, setCancellingApt] = useState<any | null>(null);
+  const [cancellingApt, setCancellingApt] = useState<Appointment | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [isCancelling, setIsCancelling] = useState(false);
 
@@ -168,29 +179,14 @@ export default function MyAppointmentsPage() {
 
         const confirmation = await signInWithPhoneNumber(auth, fullPhone, verifier);
         setConfirmationResult(confirmation);
-        setIsDemoOtp(false);
         setAuthStep("otp");
         setResendCountdown(60);
         toast.success(`Verification code sent to ${fullPhone}`);
       } else {
-        // Fallback / Demo mode when Firebase credentials are not yet configured
-        console.warn("Firebase credentials not configured. Running in Demo OTP mode.");
-        setIsDemoOtp(true);
-        setAuthStep("otp");
-        setResendCountdown(30);
-        toast.success(`Demo Mode: Verification code is 123456`);
+        toast.error("Phone sign-in is unavailable. Please contact the salon.");
       }
-    } catch (err: any) {
-      console.error("Error sending OTP:", err);
-      // If Firebase fails (e.g. invalid phone number format or quota), offer demo fallback
-      if (!isFirebaseConfigured() || err.code === "auth/invalid-app-credential" || err.code === "auth/quota-exceeded") {
-        setIsDemoOtp(true);
-        setAuthStep("otp");
-        setResendCountdown(30);
-        toast.info("Demo Mode Active: Enter 123456 to test login.");
-      } else {
-        toast.error(err.message || "Failed to send verification code. Please check the number.");
-      }
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Unable to send verification code.");
     } finally {
       setIsSubmitting(false);
     }
@@ -208,17 +204,8 @@ export default function MyAppointmentsPage() {
     const fullPhone = getFullPhoneNumber();
 
     try {
-      if (!isDemoOtp && confirmationResult) {
-        // Real Firebase confirmation check
-        await confirmationResult.confirm(code);
-      } else {
-        // Demo mode check (accepts standard demo code 123456)
-        if (code !== "123456") {
-          toast.error("Invalid verification code. Please enter 123456 for Demo login.");
-          setIsSubmitting(false);
-          return;
-        }
-      }
+      if (!confirmationResult) throw new Error("Request a new verification code.");
+      await confirmationResult.confirm(code);
 
       // Check if customer exists in our database
       const result = await loginWithPhone(fullPhone);
@@ -236,9 +223,9 @@ export default function MyAppointmentsPage() {
         setAuthStep("register");
         toast.info("Welcome to Glowy! Please provide your name to finish setup.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("OTP verification error:", err);
-      toast.error(err.message || "Invalid or expired verification code.");
+      toast.error(err instanceof Error ? err.message : "Invalid or expired verification code.");
     } finally {
       setIsSubmitting(false);
     }
@@ -255,7 +242,7 @@ export default function MyAppointmentsPage() {
     setIsSubmitting(true);
     const fullPhone = getFullPhoneNumber();
 
-    const result = await registerCustomerWithPhone(fullPhone, guestName.trim(), guestEmail.trim());
+    const result = await registerWithPhone(fullPhone, guestName.trim(), guestEmail.trim());
 
     setIsSubmitting(false);
     if (result.success) {
@@ -505,15 +492,6 @@ export default function MyAppointmentsPage() {
                           </p>
                         </div>
                       </div>
-
-                      {isDemoOtp && (
-                        <div className="mb-4 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-800 flex items-center gap-2">
-                          <AlertCircle size={14} className="shrink-0 text-amber-600" />
-                          <span>
-                            <strong>Demo Mode:</strong> Enter code <strong>123456</strong> to sign in.
-                          </span>
-                        </div>
-                      )}
 
                       <div className="flex flex-col items-center justify-center py-3">
                         <InputOTP

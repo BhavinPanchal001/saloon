@@ -1,0 +1,132 @@
+{"width": 390, "site": false, "path": "/login", "landed": "/login", "overflow": 0, "length": 259, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/login", "landed": "/login", "overflow": 0, "length": 403, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/forgot-password", "landed": "/forgot-password", "overflow": 0, "length": 125, "errors": [], "crash": false}
+{"width": 390, "site": true, "path": "/", "landed": "/", "overflow": 0, "length": 6042, "errors": ["Event"], "crash": false}
+{"width": 1440, "site": true, "path": "/", "landed": "/", "overflow": 0, "length": 6316, "errors": ["Event"], "crash": false}
+{"width": 1440, "site": false, "path": "/forgot-password", "landed": "/forgot-password", "overflow": 0, "length": 125, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/register", "landed": "/register", "overflow": 0, "length": 121, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/register", "landed": "/register", "overflow": 0, "length": 121, "errors": [], "crash": false}
+{"width": 390, "site": true, "path": "/boutique", "landed": "/boutique", "overflow": 0, "length": 1423, "errors": ["Event"], "crash": false}
+{"width": 1440, "site": true, "path": "/boutique", "landed": "/boutique", "overflow": 0, "length": 1502, "errors": ["Event"], "crash": false}
+{"width": 390, "site": false, "path": "/verify-otp", "landed": "/verify-otp", "overflow": 0, "length": 643, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/verify-otp", "landed": "/verify-otp", "overflow": 0, "length": 643, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/leave", "landed": "/leave", "overflow": 0, "length": 1007, "errors": [], "crash": false}
+{"width": 1440, "site": true, "path": "/my-appointments", "landed": "/my-appointments", "overflow": 0, "length": 785, "errors": ["Event"], "crash": false}
+{"width": 390, "site": true, "path": "/my-appointments", "landed": "/my-appointments", "overflow": 0, "length": 706, "errors": ["Event"], "crash": false}
+{"width": 390, "site": false, "path": "/outlets", "landed": "/outlets", "overflow": 0, "length": 782, "errors": [], "crash": false}
+{"width": 1440, "site": true, "path": "/privacy-policy", "landed": "/privacy-policy", "overflow": 0, "length": 3122, "errors": ["Event"], "crash": false}
+{"width": 1440, "site": false, "path": "/leave", "landed": "/leave", "overflow": 0, "length": 1041, "errors": [], "crash": false}
+{"width": 390, "site": true, "path": "/privacy-policy", "landed": "/privacy-policy", "overflow": 0, "length": 3043, "errors": ["Event"], "crash": false}
+{"width": 390, "site": false, "path": "/payroll", "landed": "/payroll", "overflow": 0, "length": 1129, "errors": [], "crash": false}
+{"width": 1440, "site": true, "path": "/terms-conditions", "landed": "/terms-conditions", "overflow": 0, "length": 3215, "errors": ["Event"], "crash": false}
+{"width": 1440, "site": false, "path": "/outlets", "landed": "/outlets", "overflow": 0, "length": 816, "errors": [], "crash": false}
+{"width": 390, "site": true, "path": "/terms-conditions", "landed": "/terms-conditions", "overflow": 0, "length": 3136, "errors": ["Event"], "crash": false}
+{"width": 390, "site": false, "path": "/outlets/transactions", "landed": "/outlets/transactions?outletId=1&tab=budget", "overflow": 0, "length": 1392, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/payroll", "landed": "/payroll", "overflow": 0, "length": 1163, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/outlets/:outletId/transactions", "landed": "/outlets/1/transactions?outletId=1&tab=budget", "overflow": 0, "length": 1392, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/outlets/transactions", "landed": "/outlets/transactions?outletId=1&tab=budget", "overflow": 0, "length": 1426, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/users", "landed": "/users", "overflow": 0, "length": 964, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/outlets/:outletId/transactions", "landed": "/outlets/1/transactions?outletId=1&tab=budget", "overflow": 0, "length": 1426, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/roles", "landed": "/roles", "overflow": 0, "length": 739, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/users", "landed": "/users", "overflow": 0, "length": 998, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/dashboard", "landed": "/dashboard", "overflow": 24, "length": 1259, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/roles", "landed": "/roles", "overflow": 0, "length": 773, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/budgets", "landed": "/budgets", "overflow": 0, "length": 937, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/dashboard", "landed": "/dashboard", "overflow": 0, "length": 1293, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/expenses", "landed": "/expenses", "overflow": 0, "length": 892, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/budgets", "landed": "/budgets", "overflow": 0, "length": 971, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/expenses/add", "landed": "/expenses/add", "overflow": 0, "length": 990, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/expenses", "landed": "/expenses", "overflow": 0, "length": 926, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/inventory", "landed": "/inventory", "overflow": 0, "length": 932, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/expenses/add", "landed": "/expenses/add", "overflow": 0, "length": 1024, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/inventory/products/:id/sales", "landed": "/inventory/products/1/sales", "overflow": 0, "length": 565, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/inventory", "landed": "/inventory", "overflow": 0, "length": 966, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/inventory/purchase-orders", "landed": "/inventory/purchase-orders", "overflow": 0, "length": 799, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/inventory/products/:id/sales", "landed": "/inventory/products/1/sales", "overflow": 0, "length": 599, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/inventory/purchase-orders/new", "landed": "/inventory/purchase-orders/new", "overflow": 0, "length": 940, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/inventory/purchase-orders", "landed": "/inventory/purchase-orders", "overflow": 0, "length": 833, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/inventory/purchase-orders/:id/edit", "landed": "/inventory/purchase-orders/1/edit", "overflow": 0, "length": 968, "errors": ["404 http://127.0.0.1:5002/api/purchase-orders/1"], "crash": false}
+{"width": 1440, "site": false, "path": "/inventory/purchase-orders/new", "landed": "/inventory/purchase-orders/new", "overflow": 0, "length": 974, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/inventory/units", "landed": "/inventory/units", "overflow": 0, "length": 1165, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/inventory/purchase-orders/:id/edit", "landed": "/inventory/purchase-orders/1/edit", "overflow": 0, "length": 1002, "errors": ["404 http://127.0.0.1:5002/api/purchase-orders/1"], "crash": false}
+{"width": 390, "site": false, "path": "/services", "landed": "/services", "overflow": 0, "length": 846, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/services/add", "landed": "/services/add", "overflow": 0, "length": 1050, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/inventory/units", "landed": "/inventory/units", "overflow": 0, "length": 1199, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/services/edit/:id", "landed": "/services/edit/1", "overflow": 0, "length": 548, "errors": ["404 http://127.0.0.1:5002/api/services/1"], "crash": false}
+{"width": 1440, "site": false, "path": "/services", "landed": "/services", "overflow": 0, "length": 880, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/services/categories", "landed": "/services/categories", "overflow": 0, "length": 757, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/services/add", "landed": "/services/add", "overflow": 0, "length": 1084, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/services/:id", "landed": "/services/1", "overflow": 0, "length": 643, "errors": ["404 http://127.0.0.1:5002/api/services/1"], "crash": false}
+{"width": 1440, "site": false, "path": "/services/edit/:id", "landed": "/services/edit/1", "overflow": 0, "length": 582, "errors": ["404 http://127.0.0.1:5002/api/services/1"], "crash": false}
+{"width": 390, "site": false, "path": "/packages", "landed": "/packages", "overflow": 0, "length": 846, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/services/categories", "landed": "/services/categories", "overflow": 0, "length": 791, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/packages/new", "landed": "/packages/new", "overflow": 0, "length": 960, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/services/:id", "landed": "/services/1", "overflow": 0, "length": 677, "errors": ["404 http://127.0.0.1:5002/api/services/1"], "crash": false}
+{"width": 390, "site": false, "path": "/packages/:packageId/edit", "landed": "/packages/1/edit", "overflow": 0, "length": 548, "errors": ["404 http://127.0.0.1:5002/api/packages/1"], "crash": false}
+{"width": 1440, "site": false, "path": "/packages", "landed": "/packages", "overflow": 0, "length": 880, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/packages/:packageId", "landed": "/packages/1", "overflow": 0, "length": 548, "errors": ["404 http://127.0.0.1:5002/api/packages/1"], "crash": false}
+{"width": 1440, "site": false, "path": "/packages/new", "landed": "/packages/new", "overflow": 0, "length": 994, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/staff", "landed": "/staff", "overflow": 0, "length": 829, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/packages/:packageId/edit", "landed": "/packages/1/edit", "overflow": 0, "length": 582, "errors": ["404 http://127.0.0.1:5002/api/packages/1"], "crash": false}
+{"width": 390, "site": false, "path": "/staff/add", "landed": "/staff/add", "overflow": 0, "length": 1065, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/packages/:packageId", "landed": "/packages/1", "overflow": 0, "length": 582, "errors": ["404 http://127.0.0.1:5002/api/packages/1"], "crash": false}
+{"width": 390, "site": false, "path": "/staff/edit/:id", "landed": "/staff/edit/1", "overflow": 0, "length": 1098, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/staff", "landed": "/staff", "overflow": 0, "length": 863, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/staff/:id", "landed": "/staff/1", "overflow": 0, "length": 2240, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/staff/add", "landed": "/staff/add", "overflow": 0, "length": 1099, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/attendance", "landed": "/attendance", "overflow": 0, "length": 894, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/staff/edit/:id", "landed": "/staff/edit/1", "overflow": 0, "length": 1132, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/attendance/summary", "landed": "/attendance/summary", "overflow": 0, "length": 1061, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/staff/:id", "landed": "/staff/1", "overflow": 0, "length": 2274, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/contracts", "landed": "/contracts", "overflow": 0, "length": 832, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/attendance", "landed": "/attendance", "overflow": 0, "length": 928, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/contracts/list", "landed": "/contracts/list", "overflow": 0, "length": 832, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/attendance/summary", "landed": "/attendance/summary", "overflow": 0, "length": 1219, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/contracts/view/:id", "landed": "/contracts/view/1", "overflow": 0, "length": 1544, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/contracts", "landed": "/contracts", "overflow": 0, "length": 866, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/contracts/new", "landed": "/contracts/new", "overflow": 0, "length": 1053, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/contracts/list", "landed": "/contracts/list", "overflow": 0, "length": 866, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/contracts/groups", "landed": "/contracts/list", "overflow": 0, "length": 832, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/contracts/view/:id", "landed": "/contracts/view/1", "overflow": 0, "length": 1578, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/contracts/groups/:id", "landed": "/contracts/list", "overflow": 0, "length": 832, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/contracts/new", "landed": "/contracts/new", "overflow": 0, "length": 1087, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/contracts/masters", "landed": "/contracts/masters", "overflow": 0, "length": 765, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/contracts/groups", "landed": "/contracts/list", "overflow": 0, "length": 866, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/contracts/masters/:type", "landed": "/contracts/masters/1", "overflow": 0, "length": 765, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/contracts/groups/:id", "landed": "/contracts/list", "overflow": 0, "length": 866, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/payroll/commission-masters", "landed": "/payroll/commission-masters", "overflow": 0, "length": 2244, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/contracts/masters", "landed": "/contracts/masters", "overflow": 0, "length": 799, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/bank", "landed": "/bank", "overflow": 0, "length": 831, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/contracts/masters/:type", "landed": "/contracts/masters/1", "overflow": 0, "length": 799, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/bank/new", "landed": "/bank/new", "overflow": 0, "length": 1062, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/payroll/commission-masters", "landed": "/payroll/commission-masters", "overflow": 0, "length": 2278, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/bank/edit/:id", "landed": "/bank", "overflow": 0, "length": 831, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/bank", "landed": "/bank", "overflow": 0, "length": 865, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/settings", "landed": "/settings", "overflow": 0, "length": 941, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/bank/new", "landed": "/bank/new", "overflow": 0, "length": 1096, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/customers", "landed": "/customers", "overflow": 0, "length": 793, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/bank/edit/:id", "landed": "/bank", "overflow": 0, "length": 865, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/appointments", "landed": "/appointments", "overflow": 0, "length": 832, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/settings", "landed": "/settings", "overflow": 0, "length": 975, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/reports", "landed": "/reports", "overflow": 0, "length": 2145, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/customers", "landed": "/customers", "overflow": 0, "length": 827, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/pos", "landed": "/pos", "overflow": 0, "length": 1043, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/appointments", "landed": "/appointments", "overflow": 0, "length": 866, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/pos/bills", "landed": "/pos/bills", "overflow": 0, "length": 761, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/reports", "landed": "/reports", "overflow": 0, "length": 2179, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/coupons", "landed": "/coupons", "overflow": 0, "length": 765, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/pos", "landed": "/pos", "overflow": 0, "length": 1177, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/vouchers", "landed": "/vouchers", "overflow": 0, "length": 947, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/pos/bills", "landed": "/pos/bills", "overflow": 0, "length": 795, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/pos/bills/:id", "landed": "/pos/bills/1", "overflow": 0, "length": 568, "errors": ["404 http://127.0.0.1:5002/api/pos/bills/1"], "crash": false}
+{"width": 1440, "site": false, "path": "/coupons", "landed": "/coupons", "overflow": 0, "length": 799, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/pos-management/terminals", "landed": "/pos-management/terminals", "overflow": 0, "length": 786, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/vouchers", "landed": "/vouchers", "overflow": 0, "length": 981, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "/pos-management/shift-history", "landed": "/pos-management/shift-history", "overflow": 0, "length": 784, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/pos/bills/:id", "landed": "/pos/bills/1", "overflow": 0, "length": 602, "errors": ["404 http://127.0.0.1:5002/api/pos/bills/1"], "crash": false}
+{"width": 390, "site": false, "path": "/notifications", "landed": "/notifications", "overflow": 0, "length": 663, "errors": [], "crash": false}
+{"width": 390, "site": false, "path": "*", "landed": "/missing", "overflow": 0, "length": 656, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/pos-management/terminals", "landed": "/pos-management/terminals", "overflow": 0, "length": 820, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/pos-management/shift-history", "landed": "/pos-management/shift-history", "overflow": 0, "length": 818, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "/notifications", "landed": "/notifications", "overflow": 0, "length": 697, "errors": [], "crash": false}
+{"width": 1440, "site": false, "path": "*", "landed": "/missing", "overflow": 0, "length": 690, "errors": [], "crash": false}

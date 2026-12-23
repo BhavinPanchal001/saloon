@@ -446,6 +446,9 @@ const checkout = async (req, res) => {
         return getBillById(req, res);
       }
     }
+    await require('../services/couponPricing').reconcileCoupon({
+      id: couponId, code: couponCode, subtotal, amount: saleDiscount, transaction,
+    });
     // Costs and all stock requirements are validated atomically by applyBillLines below.
     // Generate bill number
     const billNumber = await generateBillNumber(outletId, outlet.code);
@@ -465,7 +468,7 @@ const checkout = async (req, res) => {
       targetCustomer = await Customer.findOne({ where: { phone: inputPhone }, transaction });
     }
 
-    if (!targetCustomer && inputName && !isDefaultGuestName) {
+    if (!targetCustomer && !inputPhone && inputName && !isDefaultGuestName) {
       targetCustomer = await Customer.findOne({ where: { name: inputName }, transaction });
     }
 
@@ -548,17 +551,21 @@ const checkout = async (req, res) => {
       { transaction }
     );
 
-    if (couponId) {
-      const Coupon = require('../models/Coupon');
-      await Coupon.increment('used_count', { by: 1, where: { id: couponId }, transaction });
-    }
-
+    if (!voucherId && (voucherDiscount || voucherCode)) costs.invalid('Select a valid voucher.');
     if (voucherId) {
       const CustomerVoucher = require('../models/CustomerVoucher');
       const v = await CustomerVoucher.findByPk(voucherId, updateLock(transaction));
       if (!v || v.status !== 'active') costs.invalid('The selected voucher is no longer active.');
-      const discAmt = parseFloat(voucherDiscountAmount || 0);
-      const newBal = Math.max(0, parseFloat(v.balance_value || 0) - discAmt);
+      const today = require('../services/contractTimeline').localToday();
+      if (v.code !== voucherCode || (v.valid_from && v.valid_from > today) || (v.valid_until && v.valid_until < today)
+        || subtotal < Number(v.min_spend || 0) || (v.customer_id && Number(v.customer_id) !== Number(targetCustomer?.id))) {
+        costs.invalid('Voucher does not apply to this customer, date or sale.');
+      }
+      const limit = v.voucher_type === 'percent'
+        ? costs.money(costs.D(subtotal).times(v.initial_value).div(100))
+        : costs.D(v.balance_value);
+      if (voucherDiscount <= 0 || costs.D(voucherDiscount).gt(limit)) costs.invalid('Voucher discount exceeds available value.');
+      const newBal = Math.max(0, Number(costs.money(costs.D(v.balance_value).minus(voucherDiscount))));
       v.balance_value = newBal;
       if (newBal <= 0 || v.voucher_type !== 'cash') {
         v.status = 'redeemed';
@@ -1384,6 +1391,12 @@ const updateBill = async (req, res) => {
     if (calcDiscountAmount + voucherDiscount + pointsDiscount > calculatedSubtotal) costs.invalid('Existing redeemed discounts exceed the edited subtotal.');
     const calculatedTotal = Number(costs.money(costs.D(calculatedSubtotal).minus(calcDiscountAmount).minus(voucherDiscount).minus(pointsDiscount).plus(calculatedTax)));
 
+    await require('../services/couponPricing').reconcileCoupon({
+      id: couponId === undefined ? bill.coupon_id : couponId,
+      code: couponCode === undefined ? bill.coupon_code : couponCode,
+      amount: calcDiscountAmount, subtotal: calculatedSubtotal, previous: bill, transaction,
+    });
+
     // 4. Replace payments if paymentDetails provided in the request
     const validModes = ['cash', 'card', 'upi', 'bank_transfer', 'cheque', 'store_credit'];
     let totalPaid = 0;
@@ -1611,7 +1624,6 @@ const sendWhatsAppBill = async (req, res) => {
       } : null,
       pointsEarned: bill.points_earned,
       pointsRedeemed: bill.points_redeemed,
-      pointsDiscountAmount: Number(bill.points_discount_amount || 0),
       tax: Number(bill.tax),
       total: Number(bill.total),
       lineItems: (bill.lineItems || []).map((li) => ({

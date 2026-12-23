@@ -35,7 +35,7 @@ function RevenueBarChart({ data }) {
 
   return (
     <div className="mt-4 flex flex-col gap-1 relative flex-1 min-h-0">
-      <div ref={containerRef} className="flex-1 min-h-0 relative">
+      <div ref={containerRef} className="flex-1 min-h-[160px] relative">
         <svg 
           width="100%" 
           height="100%" 
@@ -79,8 +79,8 @@ function RevenueBarChart({ data }) {
         <div
           className="absolute z-10 pointer-events-none bg-navy-900 text-white text-xs font-bold rounded-lg px-2.5 py-1.5 shadow-lg whitespace-nowrap"
           style={{
-            left: tooltip.x + barW / 2,
-            bottom: 200 - tooltip.y + 10,
+            left: (100 * (tooltip.x + barW / 2) / totalW) + "%",
+            bottom: (100 * (200 - tooltip.y) / 200) + "%",
             transform: "translateX(-50%)",
           }}
         >
@@ -88,9 +88,9 @@ function RevenueBarChart({ data }) {
           <div>{formatCurrency(tooltip.revenue)}</div>
         </div>
       )}
-      <div className="flex gap-0" style={{ width: totalW }}>
+      <div className="flex w-full justify-between">
         {data.map((d, i) => (
-          <span key={d.day} className="text-[10px] font-bold text-slate-400 text-center" style={{ width: barW, marginLeft: i > 0 ? gap : 0 }}>{d.day}</span>
+          <span key={d.day} className="text-[10px] font-bold text-slate-400 text-center" style={{ width: (100 * barW / totalW) + "%" }}>{d.day}</span>
         ))}
       </div>
     </div>

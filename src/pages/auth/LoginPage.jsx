@@ -88,7 +88,7 @@ export function LoginPage() {
               </button>
             </form>
 
-            <p className="salon-login__register">New to Glowy? <Link to="/register">Create an account</Link></p>
+            <p className="salon-login__register">New to Glowy? <Link to="/register">Request an account</Link></p>
             <p className="salon-login__security"><LockKeyhole size={12} strokeWidth={1.5} aria-hidden="true" /> A private space for you and your salon.</p>
           </div>
         </section>

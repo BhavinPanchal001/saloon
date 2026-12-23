@@ -59,7 +59,7 @@ const getVouchers = async (req, res) => {
     });
 
     // Check expiry dynamically
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = require('../services/contractTimeline').localToday();
     const updatedVouchers = vouchers.map((v) => {
       const plain = v.toJSON();
       if (plain.status === 'active' && plain.valid_until && plain.valid_until < todayStr) {
@@ -111,7 +111,7 @@ const getCustomerVouchers = async (req, res) => {
       order: [['created_at', 'DESC']],
     });
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = require('../services/contractTimeline').localToday();
     const processed = vouchers.map((v) => {
       const item = v.toJSON();
       if (item.status === 'active' && item.valid_until && item.valid_until < todayStr) {
@@ -169,7 +169,7 @@ const issueVoucher = async (req, res) => {
       code = await generateVoucherCode();
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = require('../services/contractTimeline').localToday();
 
     const voucher = await CustomerVoucher.create({
       code,
@@ -240,7 +240,7 @@ const validateVoucher = async (req, res) => {
       return res.status(400).json({ success: false, message: `This voucher is ${voucher.status}.` });
     }
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = require('../services/contractTimeline').localToday();
 
     if (voucher.valid_from && voucher.valid_from > todayStr) {
       return res.status(400).json({
@@ -256,7 +256,7 @@ const validateVoucher = async (req, res) => {
     }
 
     // Customer match check (if customer is selected in POS)
-    if (customerId && voucher.customer_id && Number(voucher.customer_id) !== Number(customerId)) {
+    if (voucher.customer_id && Number(voucher.customer_id) !== Number(customerId)) {
       return res.status(400).json({
         success: false,
         message: `This voucher was issued specifically to ${voucher.customer?.name || 'another customer'}.`,
@@ -631,7 +631,7 @@ const awardBillVoucher = async ({ bill, customer, userId, transaction }) => {
   if (!evalResult || !evalResult.voucher_amount) return null;
 
   const code = await generateVoucherCode();
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = require('../services/contractTimeline').localToday();
   const validUntilStr = evalResult.expiry_date.toISOString().split('T')[0];
 
   const voucher = await CustomerVoucher.create(

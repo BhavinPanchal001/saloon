@@ -200,8 +200,9 @@ const getGstReportData = async ({ outletId, startDate, endDate }) => {
     const tax = Number(b.tax || 0);
     const total = Number(b.total || 0);
     const taxable = total - tax;
-    const cgst = tax / 2;
-    const sgst = tax / 2;
+    const cents = Math.round(tax * 100);
+    const cgst = Math.trunc(cents / 2) / 100;
+    const sgst = (cents - Math.trunc(cents / 2)) / 100;
 
     totalGrossSales += subtotal;
     totalDiscounts += discount;
@@ -228,8 +229,8 @@ const getGstReportData = async ({ outletId, startDate, endDate }) => {
     };
   });
 
-  const totalCgst = totalTax / 2;
-  const totalSgst = totalTax / 2;
+  const totalCgst = itemizedBills.reduce((sum, bill) => sum + Math.round(bill.cgst_amount * 100), 0) / 100;
+  const totalSgst = (Math.round(totalTax * 100) - Math.round(totalCgst * 100)) / 100;
   const totalNetRevenue = totalTaxableAmount + totalTax;
 
   return {
@@ -277,8 +278,8 @@ const exportReportCSV = async (req, res) => {
         'Gross Subtotal',
         'Discount Amount',
         'Taxable Amount',
-        'CGST (9%)',
-        'SGST (9%)',
+        'CGST',
+        'SGST',
         'Total GST',
         'Net Total Amount',
         'Payment Method',
@@ -709,10 +710,11 @@ const getGstr2ReportData = async ({ outletId, startDate, endDate }) => {
 
   const purchases = pos.map((po) => {
     const totalAmt = Number(po.total_cost || po.total_amount || 0);
-    const taxAmt = Number(po.tax_amount || (totalAmt * 0.18) / 1.18);
+    const taxAmt = Number(po.tax_amount ?? 0);
     const taxableVal = Math.max(0, totalAmt - taxAmt);
-    const cgst = taxAmt / 2;
-    const sgst = taxAmt / 2;
+    const cents = Math.round(taxAmt * 100);
+    const cgst = Math.trunc(cents / 2) / 100;
+    const sgst = (cents - Math.trunc(cents / 2)) / 100;
 
     totalPurchaseValue += totalAmt;
     totalTaxableValue += taxableVal;
@@ -722,7 +724,7 @@ const getGstr2ReportData = async ({ outletId, startDate, endDate }) => {
       id: po.id,
       poNumber: po.po_number || `PO-${po.id}`,
       vendorName: po.supplier_name || po.vendor_name || 'Supplier Vendor',
-      vendorGstin: po.supplier_phone || po.supplier_contact || po.vendor_gstin || '29AAACG9999F1Z1',
+      vendorGstin: po.vendor_gstin || '',
       date: po.createdAt ? new Date(po.createdAt).toISOString().split('T')[0] : '',
       taxableValue: taxableVal,
       cgst,

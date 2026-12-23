@@ -26,6 +26,28 @@ export function SettingsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const canManageSalary = ['admin', 'super_admin'].includes(user?.role);
   const toast = useToastStore();
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordPending, setPasswordPending] = useState(false);
+  const changePassword = async (event) => {
+    event.preventDefault();
+    if (passwordPending) return;
+    const form = new FormData(event.currentTarget);
+    const newPassword = form.get('newPassword');
+    if (newPassword !== form.get('confirm')) return toast.error('Passwords do not match.');
+    setPasswordPending(true);
+    try {
+      const response = await fetch((import.meta.env.VITE_API_URL || 'http://localhost:5001/api') + '/auth/password', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + user.token },
+        body: JSON.stringify({ currentPassword: form.get('currentPassword'), newPassword }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message);
+      setChangingPassword(false);
+      toast.success(result.message);
+    } catch (error) { toast.error(error.message || 'Password change failed.'); }
+    finally { setPasswordPending(false); }
+  };
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [settings, setSettings] = useState({
@@ -752,12 +774,26 @@ export function SettingsPage() {
                         </div>
                       </div>
                       <button
-                        onClick={() => toast.info("Password change functionality coming soon")}
+                        disabled={passwordPending} onClick={() => setChangingPassword(!changingPassword)}
                         className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
                       >
-                        Change
+                        {changingPassword ? 'Cancel' : 'Change'}
                       </button>
                     </div>
+                    {changingPassword && (
+                      <form onSubmit={changePassword} className="mt-4 grid gap-3">
+                        {['currentPassword', 'newPassword', 'confirm'].map((name, i) => (
+                          <label key={name} className="text-sm text-slate-700">
+                            {['Current password', 'New password (12 characters minimum, 72 bytes maximum)', 'Confirm new password'][i]}
+                            <input required name={name} className="premium-input" type="password"
+                              autoComplete={i ? 'new-password' : 'current-password'} minLength={i ? 12 : 1} />
+                          </label>
+                        ))}
+                        <button disabled={passwordPending} className="btn-premium-primary">
+                          {passwordPending ? 'Updating…' : 'Update password'}
+                        </button>
+                      </form>
+                    )}
                   </div>
 
                   <div className="rounded-xl border border-slate-100 bg-white/50 p-4">

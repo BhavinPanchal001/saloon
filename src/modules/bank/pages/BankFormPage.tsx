@@ -19,7 +19,8 @@ import '../styles/bank.css';
 const BankFormPage: React.FC = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { banks, addBank, updateBank, getBankById, fetchBanks, loading } = useBankStore();
+  const { addBank, updateBank, fetchBanks } = useBankStore();
+  const [ready, setReady] = useState(false);
   const isEditMode = Boolean(id);
 
   const [formData, setFormData] = useState<BankFormData>({
@@ -40,15 +41,16 @@ const BankFormPage: React.FC = () => {
   const [apiError, setApiError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (banks.length === 0) {
-      fetchBanks();
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isEditMode && id) {
-      const bank = getBankById(id);
-      if (bank) {
+    let active = true;
+    setReady(false);
+    setApiError(null);
+    fetchBanks().then(() => {
+      if (!active) return;
+      const { error, banks, getBankById } = useBankStore.getState();
+      if (error) return setApiError(error);
+      if (id) {
+        const bank = getBankById(id);
+        if (!bank) return setApiError('Bank account not found.');
         setFormData({
           bankName: bank.bankName,
           accountNumber: bank.accountNumber,
@@ -60,18 +62,13 @@ const BankFormPage: React.FC = () => {
           isDefault: bank.isDefault,
           isActive: bank.isActive,
         });
-
       } else {
-        navigate('/bank');
+        setFormData(prev => ({ ...prev, isDefault: banks.length === 0 }));
       }
-    } else {
-      // For new bank, if no default exists, suggest making this default
-      const hasDefault = banks.some(b => b.isDefault);
-      if (!hasDefault && banks.length === 0) {
-        setFormData(prev => ({ ...prev, isDefault: true }));
-      }
-    }
-  }, [id, isEditMode, getBankById, navigate, banks]);
+      setReady(true);
+    });
+    return () => { active = false; };
+  }, [id, fetchBanks]);
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -107,7 +104,7 @@ const BankFormPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!validateForm()) return;
+    if (!ready || isSubmitting || !validateForm()) return;
 
     setIsSubmitting(true);
     setApiError(null);
@@ -137,6 +134,10 @@ const BankFormPage: React.FC = () => {
   const formatIFSC = (value: string) => {
     return value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11);
   };
+
+  if (!ready) return apiError ? (
+    <div role="alert">{apiError} <button onClick={() => navigate('/bank')}>Back to banks</button></div>
+  ) : <p role="status">Loading bank accounts…</p>;
 
   return (
     <div className="bank-module">

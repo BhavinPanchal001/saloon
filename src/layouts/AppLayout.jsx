@@ -25,6 +25,41 @@ export function AppLayout() {
   const openSearch = useSearchStore((state) => state.openSearch);
   const toggleSearch = useSearchStore((state) => state.toggleSearch);
 
+  useEffect(() => {
+    let timer;
+    let minutes = 30;
+    let lastActivity = Date.now();
+    function checkIdle() {
+      clearTimeout(timer);
+      const remaining = minutes * 60000 - (Date.now() - lastActivity);
+      if (remaining <= 0) useAuthStore.getState().logout();
+      else timer = setTimeout(checkIdle, remaining);
+    }
+    function configure() {
+      try {
+        const value = JSON.parse(localStorage.getItem('glowy_settings') || '{}').security?.sessionTimeout;
+        minutes = [15, 30, 60, 120].includes(value) ? value : 30;
+      } catch { minutes = 30; }
+      checkIdle();
+    }
+    function activity() {
+      const now = Date.now();
+      if (now - lastActivity >= minutes * 60000) return checkIdle();
+      lastActivity = now;
+    }
+    const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+    events.forEach(name => window.addEventListener(name, activity, { passive: true }));
+    window.addEventListener('glowy-settings-change', configure);
+    document.addEventListener('visibilitychange', checkIdle);
+    configure();
+    return () => {
+      clearTimeout(timer);
+      events.forEach(name => window.removeEventListener(name, activity));
+      window.removeEventListener('glowy-settings-change', configure);
+      document.removeEventListener('visibilitychange', checkIdle);
+    };
+  }, [user?.id]);
+
   // Global Keyboard shortcuts: Ctrl+K (search), Ctrl+B (sidebar), Alt+P (POS), Alt+B (Bills), Alt+I (Inventory), Alt+E (Expenses)
   useEffect(() => {
     const handleKeyDown = (e) => {

@@ -517,7 +517,7 @@ export function VoucherManagementPage() {
       )}
 
       {/* View Switcher Tabs */}
-      <div className="flex items-center gap-2 border-b border-gray-200">
+      <div className="flex flex-wrap items-center gap-2 border-b border-gray-200">
         <button
           type="button"
           onClick={() => setActiveTab("vouchers")}
