@@ -50,7 +50,7 @@ export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters =
           <p className="text-[9px] text-black/80 font-normal italic">{business.tagline}</p>
         )}
         <div className="text-[9px] text-black/90">
-          <ReceiptContacts business={business} bill={bill} />
+          <ReceiptContacts business={business} bill={bill} addressClassName={is58mm ? "text-[8px]" : ""} />
         </div>
       </div>
 

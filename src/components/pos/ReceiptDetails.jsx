@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { contactLines, receiptDetails } from "../../../shared/receipt";
+import { receiptContacts, receiptDetails } from "../../../shared/receipt";
 import { fetchBusinessSettingsAPI } from "../../services/api";
 import { getCompanyInfo } from "../../utils/companyInfo";
 
@@ -15,10 +15,14 @@ export function useReceiptBusiness() {
   return { business: business || getCompanyInfo(), loadingBusiness: !business };
 }
 
-export function ReceiptContacts({ business, bill }) {
-  return contactLines(business, bill).map((line, index) => (
-    <p key={index} className="whitespace-pre-line [overflow-wrap:anywhere]">{line}</p>
-  ));
+export function ReceiptContacts({ business, bill, addressClassName = "" }) {
+  const { address, lines } = receiptContacts(business, bill);
+  return (
+    <>
+      {address && <p className={`font-[Arial,sans-serif] text-balance leading-tight [overflow-wrap:anywhere] ${addressClassName}`}>{address}</p>}
+      {lines.map(line => <p key={line} className="[overflow-wrap:anywhere]">{line}</p>)}
+    </>
+  );
 }
 
 export function ReceiptDetails({ bill, compact = false }) {

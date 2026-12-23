@@ -18,7 +18,7 @@ function sanitizeText(str, maxLength = 0) {
     .replace(/\)/g, '\\)');
 }
 
-const { contactLines, receiptDetails, receiptColumns, thermalMetadata, wrapText } = require('../../../shared/receipt.js');
+const { contactLines, receiptContacts, receiptDetails, receiptColumns, thermalMetadata, wrapText } = require('../../../shared/receipt.js');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -590,7 +590,9 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
       currentY -= size + 2;
     }
   };
-  for (const value of contactLines(COMPANY_INFO, bill)) centeredLines(value, 7);
+  const { address, lines: contactRows } = receiptContacts(COMPANY_INFO, bill);
+  if (address) centeredLines(address, 6.5);
+  for (const value of contactRows) centeredLines(value, 7);
 
   // Divider
   drawDashed(currentY);

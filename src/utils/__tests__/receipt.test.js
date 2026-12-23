@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contactLines, receiptDetails, thermalMetadata, wrapText } from '../../../shared/receipt.js';
+import { contactLines, receiptDetails, thermalAddressLines, thermalMetadata, wrapText } from '../../../shared/receipt.js';
 
 const bill = {
   bill_number: 'GL-2026-OT1-0042',
@@ -16,9 +16,23 @@ const bill = {
 test('receipt keeps registered contacts together and uses outlet details only as fallback', () => {
   const business = { address: 'Level 4, Example Plaza\nKuala Lumpur', phone: '12345', email: 'test@example.org' };
   const sale = { outlet: { address: 'Branch', phone: '100' } };
-  assert.deepEqual(contactLines(business, sale), [business.address, 'Ph: 12345', 'Email: test@example.org']);
+  assert.deepEqual(contactLines(business, sale), ['Level 4, Example Plaza Kuala Lumpur', 'Ph: 12345', 'Email: test@example.org']);
   assert.deepEqual(contactLines({}, sale), ['Branch', 'Ph: 100']);
   assert.deepEqual(contactLines({}), []);
+});
+
+test('multiline addresses reflow without losing content or changing saved settings', () => {
+  const address = 'Unit B-12 (Level 3), Example Business Plaza,\r\n  123 Sample Road, Bangsar,\n\n59100 Kuala Lumpur, Malaysia';
+  const business = { address };
+  const [compact] = contactLines(business);
+  assert.equal(compact, 'Unit B-12 (Level 3), Example Business Plaza, 123 Sample Road, Bangsar, 59100 Kuala Lumpur, Malaysia');
+  assert.equal(business.address, address);
+  assert.deepEqual(contactLines({ address: '   ' }, { outlet_address: address }), [compact]);
+  for (const [width, count] of [[32, 3], [48, 2]]) {
+    const rows = thermalAddressLines(compact, width);
+    assert.equal(rows.length, count);
+    assert.equal(rows.join(' '), compact);
+  }
 });
 
 test('missing or invalid data does not produce fabricated staff or dates', () => {

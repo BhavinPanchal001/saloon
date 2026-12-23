@@ -20,20 +20,34 @@ export function receiptDetails(bill) {
   };
 }
 
-export function contactLines(business, bill = {}) {
+export function receiptContacts(business, bill = {}) {
   const outlet = bill.outlet || bill.Outlet || {};
   const phone = business.phone || outlet.phone || bill.outletPhone || bill.outlet_phone;
   const email = business.email || outlet.email || bill.outletEmail || bill.outlet_email;
   const tax = business.taxNumber || business.gstin;
-  return [
-    business.address || outlet.address || bill.outletAddress || bill.outlet_address,
+  // Reflow saved address lines to the paper width without changing the stored address.
+  const address = [business.address, outlet.address, bill.outletAddress, bill.outlet_address]
+    .find(value => typeof value === 'string' && value.trim())
+    ?.trim().replace(/\s+/g, ' ') || '';
+  const lines = [
     phone && `Ph: ${phone}`,
     email && `Email: ${email}`,
     tax && `SST/Reg: ${tax}`,
   ].filter(Boolean);
+  return { address, lines };
 }
 
-// Keep explicit address lines and split long unbroken values such as email addresses.
+export function contactLines(business, bill) {
+  const { address, lines } = receiptContacts(business, bill);
+  return address ? [address, ...lines] : lines;
+}
+
+// ESC/POS Font B is narrower than Font A. Allow modest extra capacity on both roll sizes.
+export function thermalAddressLines(address, width) {
+  return wrapText(address, Math.floor(width * 1.2));
+}
+
+// Keep explicit line breaks and split long unbroken values such as email addresses.
 export function wrapText(value, width) {
   if (width < 1) throw new RangeError('Receipt width must be positive');
   const lines = [];

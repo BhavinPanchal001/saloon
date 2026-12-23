@@ -1,4 +1,4 @@
-const { contactLines, thermalMetadata, wrapText } = require('../../../shared/receipt.js');
+const { receiptContacts, thermalAddressLines, thermalMetadata, wrapText } = require('../../../shared/receipt.js');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -334,7 +334,13 @@ const printReceipt = async (billData) => {
     if (tagline) printer.text(tagline);
     printer.text(separator).align('ct');
 
-    for (const value of contactLines(biz, billData)) {
+    const { address, lines } = receiptContacts(biz, billData);
+    if (address) {
+      printer.font('b');
+      thermalAddressLines(address, lineWidth).forEach(line => printer.text(line));
+      printer.font('a');
+    }
+    for (const value of lines) {
       wrapText(value, lineWidth).forEach(line => printer.text(line));
     }
     printer.align('lt').text(dashLine);

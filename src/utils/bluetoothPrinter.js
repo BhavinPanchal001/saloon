@@ -23,7 +23,7 @@ const COMMON_SERVICE_UUIDS = [
 
 import { getFullImageUrl } from './companyInfo';
 import { fetchBusinessSettingsAPI } from '../services/api';
-import { contactLines, thermalMetadata, wrapText } from '../../shared/receipt';
+import { receiptContacts, thermalAddressLines, thermalMetadata, wrapText } from '../../shared/receipt';
 
 // In-memory state
 let bluetoothDevice = null;
@@ -560,7 +560,13 @@ export const printBluetoothReceipt = async (billData, options = {}) => {
   if (tagline) encoder.line(tagline);
   encoder.separator('=');
 
-  for (const value of contactLines(business, billData)) {
+  const { address, lines } = receiptContacts(business, billData);
+  if (address) {
+    encoder.raw([0x1b, 0x4d, 1]); // ESC M: Font B
+    thermalAddressLines(address, paperWidth).forEach(line => encoder.line(line));
+    encoder.raw([0x1b, 0x4d, 0]);
+  }
+  for (const value of lines) {
     wrapText(value, paperWidth).forEach(line => encoder.line(line));
   }
   encoder.align('left').dashLine();
@@ -609,7 +615,7 @@ export const printBluetoothReceipt = async (billData, options = {}) => {
     .line(business.receiptFooter || 'Thank you for visiting!');
 
   if (business.terms) {
-    encoder.raw([0x1b, 0x4d, 1]); // ESC M: smaller Font B for the policy only
+    encoder.raw([0x1b, 0x4d, 1]); // ESC M: smaller Font B for the policy
     wrapText(business.terms, paperWidth).forEach(line => encoder.line(line));
     encoder.raw([0x1b, 0x4d, 0]);
   } else {
