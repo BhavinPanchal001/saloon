@@ -1,0 +1,169 @@
+✔ selected policies and overridden leave counts round-trip into read-only contract details (3.274613ms)
+✔ old contracts have no invented leave, holiday, shift or weekly off settings (0.388685ms)
+✔ an explicitly empty selection is distinct from an unsaved legacy configuration (0.380573ms)
+✔ invalid policy IDs and invalid leave counts are rejected before saving (0.92656ms)
+✔ policy snapshots preserve saved names and custom days when masters later change (0.431859ms)
+✔ MySQL JSON text is decoded before displaying leave and holiday selections (0.592697ms)
+✔ file validation rejects disguised files, oversized uploads and unsafe storage paths (10.012126ms)
+✔ authenticated document lifecycle: empty state, real multipart upload, persistence, download, duplicates and failures (384.858967ms)
+✔ create controller writes selected leaves and custom allowances and GET returns them (65.743039ms)
+✔ create stores an explicit empty selection instead of NULL when policy fields are omitted (4.21315ms)
+✔ updating a contract replaces selected leaves and preserves them when omitted (6.60742ms)
+✔ invalid leave selection rolls back instead of creating a contract with missing allocations (4.948357ms)
+✔ started contracts reject direct edits without changing their terms (3.128046ms)
+✔ revision saves new terms and closes its predecessor before the effective date (8.454403ms)
+✔ next-month revision closes predecessor at month end, retaining current-month terms (83.601344ms)
+✔ overlaps and revisions starting on or before predecessor start are rejected (25.846771ms)
+✔ active history cannot be edited and group boundaries cannot be exceeded (12.325616ms)
+✔ the form identifies an existing October contract as a revision choice (10.436463ms)
+✔ same-start-date replacements cannot discard history and later overlaps stay visible (1.202508ms)
+✔ shared validation accepts optional marital status, Unicode names and normalized inputs (181.512145ms)
+✔ shared validation rejects invalid profile, employment, bank and password fields (4.295312ms)
+✔ creates employee and hashed user account together using the static app role (269.782846ms)
+✔ rejects duplicate user emails and unknown roles without creating an employee (2.891687ms)
+✔ rolls back user creation if saving the employee fails (130.467621ms)
+✔ editing preserves the password and updates account details and marital status (118.344764ms)
+✔ employee login uses static role permissions and disabled accounts cannot log in (231.3406ms)
+✔ duplicate employee mobile numbers are rejected, including normalized +91 input (115.753412ms)
+✔ deleting an employee disables the linked login (111.155843ms)
+✔ OTP verification retains the employee role permissions (244.029312ms)
+✔ schema migration is safe to run again when columns already exist (1.700004ms)
+✔ phone rules depend on the selected dial code, independently of the address (5.933244ms)
+✔ phone validation rejects letters, missing or unsupported codes and incorrect lengths (3.355082ms)
+✔ existing local Indian numbers remain protected against duplicates after saving with a dial code (1.155499ms)
+✔ static app roles match the original App User options and employee creation needs no role master lookup (111.138288ms)
+✔ worldwide country list has unique country entries and validates mobile examples for every region (195.756843ms)
+✔ updating an employee without an admin account creates and links exactly one user (352.910961ms)
+✔ updating an unlinked employee reuses an existing email account and preserves its password (113.57752ms)
+✔ a missing account requires an initial password and returns an actionable field error (128.088382ms)
+✔ an existing account already linked to another employee cannot be reused (122.985777ms)
+✔ calculates fixed and percentage components with decimal totals (19.292724ms)
+✔ absence and half-day deduction are applied once (7.413203ms)
+✔ short-hours method subtracts breaks and does not stack half-day deductions (27.229917ms)
+✔ revisions split the month without using only the latest salary (4.589057ms)
+✔ only approved contract leave earns paid leave (9.78579ms)
+✔ missing historical salary, malformed breaks and samples block finalization (3.269485ms)
+✔ working-day divisor does not pay weekly off twice (2.472927ms)
+✔ validates policy, adjustments and monetary input (9.00084ms)
+✔ approved unpaid leave is deducted once from net salary (4.87603ms)
+✔ SQL DATE remains a calendar date at month, year and leap-day boundaries (2.930764ms)
+✔ SQL TIME has no artificial 1970 date and retains fractional seconds (0.619506ms)
+✔ actual datetime values, NULL and already formatted values are preserved (0.868865ms)
+ℹ tests 51
+ℹ suites 0
+ℹ pass 51
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3516.708795
+✔ increasing a sold quantity must not reprice original units from another lot (166.488408ms)
+✔ zero product consumption is valid and does not invalidate a service sale (11.379787ms)
+✔ missing or malformed selling prices are client errors, not free items (9.335215ms)
+✔ material conversion snapshots survive service quantity edits after unit changes (55.096759ms)
+✔ removing opening stock cannot silently remove a purchased lot (29.540113ms)
+✔ legacy unknown costs remain unknown when quantities are edited (34.982968ms)
+✔ checkout retries are order-independent but cannot change an already committed sale (1.540639ms)
+✔ report boundaries follow the business day, including DST and invalid dates (21.30843ms)
+✔ redemption discounts equal the monetary value of whole redeemed points (2.573405ms)
+✔ opening-lot migration retry does not duplicate stock for a new tracked product (26.737263ms)
+✔ CSV text cannot become a spreadsheet formula (1.026758ms)
+✔ malformed service/package consumption returns a validation error (0.355696ms)
+✔ reward administration guard ignores storage-account type and overbroad token claims (18.746321ms)
+✔ discount allocation reconciles currency cents and excludes tax (5.454105ms)
+✔ fractional line revenue reconciles to the currency subtotal (0.733655ms)
+✔ unknown acquisition costs are not reported as zero profit or zero cost (0.489644ms)
+✔ bill effort persists per line and package service across invoice edits (91.686136ms)
+✔ FIFO costs survive transfers, sales, edits and later prices; all writes rolled back (111.416059ms)
+✔ pack conversions and shared consumption reject aggregate overselling and roll back (91.997282ms)
+✔ unique product barcodes retain leading zeros and reject duplicates (10.300402ms)
+✔ stock mutation product locks serialize competing tills (91.838302ms)
+✔ profit PDF paginates barcode detail and keeps unknown costs explicit (3.563659ms)
+✔ allows cancellation when future attendance still matches (2.059145ms)
+✔ blocks cancellation of past leave (0.901844ms)
+✔ blocks changed or missing attendance (0.294786ms)
+✔ blocks invalid or duplicate request dates (0.355827ms)
+✔ counts scheduled workdays excluding contract holidays (5.020906ms)
+✔ rejects types outside the contract (1.402153ms)
+✔ rejects invalid and crossed contract dates (0.335276ms)
+✔ enforces notice and half-day constraints (0.307725ms)
+✔ counts a half day on a single working date (4.628649ms)
+✔ product API accepts decimal prices and trims names on create and edit (1218.80883ms)
+✔ blank or non-string names are rejected without saving changes (85.133187ms)
+✔ empty and malformed selling prices cannot make products free or change stock (126.608554ms)
+✔ invalid unit groups return client errors on create and edit (101.093449ms)
+✔ archive hides active products while retaining stock and history access (85.135215ms)
+✔ missing product reads, updates and archives return 404 (22.022406ms)
+✔ product edits preserve purchase, issue, mixed POS consumption, invoice snapshots and archive history (721.838073ms)
+✔ partial edits and products without a unit group keep existing optional fields (26.64396ms)
+✔ existing inactive unit groups do not block saving valid products (37.049818ms)
+✔ successive product returns reconcile discounts, tax, and points to the original sale (9.007209ms)
+✔ only distinct retail lines on the invoice are returnable (1.127557ms)
+✔ split refunds stay within the balance of each original payment method (1.30506ms)
+✔ return products and discounts reduce net profit report totals (1.464666ms)
+✔ separate fractional SKU returns reverse the exact sales cents assigned to each product (3.220162ms)
+✔ only verified store credit debits can fund a store credit refund (0.649771ms)
+✔ the report date follows the business day at local midnight (24.220507ms)
+✔ management endpoints require staff login and separate customer sessions (2511.137821ms)
+✔ password changes require current password and save a usable new hash (3488.240585ms)
+✔ invalid payments roll back and split amounts reconcile in cents (150.064358ms)
+✔ guest booking validates dates, limits response and enforces cancellation ownership (78.631999ms)
+✔ authenticator sign-in requires both password challenge and code (302.891864ms)
+✔ retired HR actions cannot claim to send a password or record an advance (10.012675ms)
+✔ sale retries do not double consume coupons and invalid voucher totals roll back (285.311078ms)
+✔ expense overpayment, partial payment, budget enforcement and deletion (179.228496ms)
+✔ bank ledger serializes concurrent deposits and conserves transferred funds (209.571355ms)
+✔ customer duplicate, update, ledger and delete (90.351519ms)
+✔ report endpoints and CSV/PDF downloads respond with fixture data (389.679982ms)
+✔ commission estimates validate contiguous tiers and persist separately from payroll (15.223082ms)
+ℹ tests 59
+ℹ suites 0
+ℹ pass 59
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 15406.929385
+
+{
+  "passed": [
+    "authentication",
+    "role restrictions",
+    "settings configuration required",
+    "settings persistence and validation",
+    "shared policy cannot be overridden",
+    "settings revision conflict",
+    "setting changes invalidate previews",
+    "preview",
+    "draft persistence",
+    "simultaneous save protection",
+    "source change detection",
+    "finalization",
+    "historical policy preserved",
+    "finalized attendance lock",
+    "October shared-settings preview"
+  ]
+}
+Database document verification passed: persisted file metadata, exact file contents, reload and duplicate protection. Temporary contract and file removed.
+TypeScript passed
+
+
+/workspace/saloon/Website/src/components/ui/badge.tsx
+  32:17  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/saloon/Website/src/components/ui/button.tsx
+  49:18  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/saloon/Website/src/components/ui/form.tsx
+  163:3  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/saloon/Website/src/components/ui/navigation-menu.tsx
+  111:3  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/saloon/Website/src/components/ui/sidebar.tsx
+  743:3  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+/workspace/saloon/Website/src/components/ui/toggle.tsx
+  42:18  warning  Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components  react-refresh/only-export-components
+
+✖ 6 problems (0 errors, 6 warnings)

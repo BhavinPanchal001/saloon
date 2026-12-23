@@ -1,0 +1,65 @@
+coupon creation 201
+ms 1
+Clear All
+Payment:
+Cash
+F4
+Card
+F8
+UPI
+F9
+Store Credit
+F11
+Split
+F10
+Unpaid / Pay Later
+BILL SUMMARY
+Coupon: AUDIT10
+Apply
+Remove
+Manual Disc
+%
+₹
+Subtotal
+RM 12.00
+Discount (10.00%)
+− RM 1.20
+Tax (8%)
+RM 0.86
+Total Due
+RM 11.66
+Send on WhatsApp
+Business API
+Complete Billing
+Ctrl+↵ / F12
+Coupon AUDIT10 applied! Saved RM 1.20
+nt:
+Cash
+F4
+Card
+F8
+UPI
+F9
+Store Credit
+F11
+Split
+F10
+Unpaid / Pay Later
+BILL SUMMARY
+Hide Discounts
+Apply
+Apply
+Manual Disc
+%
+₹
+Subtotal
+RM 12.00
+Tax (8%)
+RM 0.96
+Total Due
+RM 12.96
+Send on WhatsApp
+Business API
+Complete Billing
+Ctrl+↵ / F12
+Coupon AUDIT10 applied! Saved RM 1.20
