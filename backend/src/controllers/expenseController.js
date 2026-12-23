@@ -1,6 +1,11 @@
 const { Op } = require('sequelize');
 const { Expense, MonthlyBudget, BudgetHistory, Outlet, Payment, PaymentDetail, Bank, sequelize } = require('../models');
 
+const Decimal = require('decimal.js');
+const updateLock = require('../utils/updateLock');
+const positiveMoney = value => ['number', 'string'].includes(typeof value)
+  && /^\d+(?:\.\d{1,2})?$/.test(String(value)) && Number(value) > 0 && Number(value) < 1e10;
+
 // Helper to get current month key (YYYY-MM)
 const getCurrentMonthKey = () => {
   const now = new Date();
@@ -55,20 +60,29 @@ const createExpense = async (req, res) => {
     const { item_name, qty, price, total_amount, bill_no, outlet_id, month_key, payment } = req.body;
 
     // Validation
-    if (!item_name || !item_name.trim()) {
+    if (typeof item_name !== 'string' || !item_name.trim()) {
       await t.rollback();
       return res.status(400).json({ message: 'item_name is required.' });
     }
-    if (!price || Number(price) <= 0) {
+    if (!positiveMoney(price)) {
       await t.rollback();
       return res.status(400).json({ message: 'price must be greater than 0.' });
     }
-    if (!total_amount || Number(total_amount) <= 0) {
+    if (!positiveMoney(total_amount)) {
       await t.rollback();
       return res.status(400).json({ message: 'total_amount must be greater than 0.' });
     }
     const user = req.user || req.admin;
+    if (qty != null && qty !== '' && (!/^\d+(?:\.\d{1,3})?$/.test(String(qty)) || Number(qty) <= 0 ||
+        !new Decimal(price).times(qty).toDecimalPlaces(2).eq(total_amount))) {
+      await t.rollback();
+      return res.status(400).json({ message: 'Expense quantity and unit price must match the total.' });
+    }
     let targetOutletId = outlet_id || user?.outlet_id;
+    if (user?.outlet_id && !['admin', 'super_admin'].includes(user.role) && Number(targetOutletId) !== Number(user.outlet_id)) {
+      await t.rollback();
+      return res.status(403).json({ message: 'Choose your assigned outlet.' });
+    }
     if (!targetOutletId) {
       const firstOutlet = await Outlet.findOne({ transaction: t });
       if (firstOutlet) targetOutletId = firstOutlet.id;
@@ -84,6 +98,7 @@ const createExpense = async (req, res) => {
 
     // Budget validation
     const budget = await MonthlyBudget.findOne({
+      ...updateLock(t),
       where: {
         outlet_id: targetOutletId,
         month_key: expenseMonth,
@@ -93,8 +108,9 @@ const createExpense = async (req, res) => {
     if (budget && budget.amount > 0) {
       // Calculate current expenses for this outlet/month
       const currentExpenses = await Expense.sum('total_amount', {
+        transaction: t,
         where: {
-          outlet_id,
+          outlet_id: targetOutletId,
           month_key: expenseMonth,
         },
       });
@@ -102,7 +118,7 @@ const createExpense = async (req, res) => {
       const currentTotal = currentExpenses || 0;
       const remainingBudget = budget.amount - currentTotal;
 
-      if (expenseAmount > remainingBudget) {
+      if (new Decimal(expenseAmount).plus(currentTotal).gt(budget.amount)) {
         await t.rollback();
         return res.status(400).json({
           message: `Expense amount (${expenseAmount}) exceeds remaining budget (${remainingBudget}) for this outlet in ${expenseMonth}. Please increase the budget or reduce the expense amount.`,
@@ -124,15 +140,21 @@ const createExpense = async (req, res) => {
     // Create payment if provided
     if (payment && Array.isArray(payment.details) && payment.details.length > 0) {
       const validModes = ['cash', 'card', 'upi', 'bank_transfer', 'cheque'];
-      let totalPaymentAmount = 0;
-      const detailRows = payment.details.map((d) => {
-        const amount = Math.max(0, Number(d.amount) || 0);
-        totalPaymentAmount += amount;
-        if (!validModes.includes(d.paymentMode)) {
-          throw new Error(`Invalid payment mode: ${d.paymentMode}. Must be one of: ${validModes.join(', ')}`);
+      const detailRows = [];
+      let cents = 0;
+      for (const detail of payment.details) {
+        if (!positiveMoney(detail?.amount) || !validModes.includes(detail.paymentMode)) {
+          await t.rollback();
+          return res.status(400).json({ message: 'Invalid expense payment amount or method.' });
         }
-        return { amount, payment_mode: d.paymentMode };
-      });
+        cents += Math.round(Number(detail.amount) * 100);
+        detailRows.push({ amount: Number(detail.amount), payment_mode: detail.paymentMode });
+      }
+      const totalPaymentAmount = cents / 100;
+      if (totalPaymentAmount > expenseAmount) {
+        await t.rollback();
+        return res.status(400).json({ message: 'Payments exceed expense total.' });
+      }
 
       if (payment.bankAccountId) {
         const bank = await Bank.findByPk(payment.bankAccountId, { transaction: t });
@@ -149,7 +171,7 @@ const createExpense = async (req, res) => {
           purchase_order_id: null,
           pos_id: null,
           total_amount: totalPaymentAmount,
-          status: payment.status || paymentStatus,
+          status: paymentStatus,
           transaction_reference: (payment.transactionReference || '').trim() || null,
           notes: (payment.notes || '').trim() || null,
           payment_date: payment.paymentDate || new Date().toISOString().split('T')[0],
@@ -163,10 +185,9 @@ const createExpense = async (req, res) => {
       }
     }
 
-    await t.commit();
-
     // Return with outlet info and payments
     const expenseWithDetails = await Expense.findByPk(expense.id, {
+      transaction: t,
       include: [
         {
           model: Outlet,
@@ -184,9 +205,10 @@ const createExpense = async (req, res) => {
       ],
     });
 
+    await t.commit();
     return res.status(201).json(expenseWithDetails);
   } catch (err) {
-    await t.rollback();
+    if (!t.finished) await t.rollback();
     console.error('Error creating expense:', err);
     return res.status(500).json({ message: err.message || 'Server error.' });
   }

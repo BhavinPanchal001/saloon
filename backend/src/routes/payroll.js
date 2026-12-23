@@ -11,7 +11,7 @@ const router = express.Router();
 router.use(authenticate, (req, res, next) => req.user.userType === 'customer' || req.user.customerId ? res.status(403).json({ message: 'Staff access required.' }) : next(), requireBusinessAdmin);
 const fail = (message, status = 400) => { const e = new Error(message); e.status = status; throw e; };
 const wrap = fn => async (req, res) => { try { await fn(req, res); } catch (e) {
-  const conflict = e.name === 'SequelizeUniqueConstraintError' || [1205, 1213].includes(e.original?.number) || ['ER_LOCK_DEADLOCK', '40001'].includes(e.original?.code);
+  const conflict = e.name === 'SequelizeUniqueConstraintError' || [1205, 1213].includes(e.original?.number) || ['ER_LOCK_DEADLOCK', 'ER_CHECKREAD', 'ER_LOCK_WAIT_TIMEOUT', '40001'].includes(e.original?.code);
   if (!e.status && !conflict) console.error('Payroll:', e);
   res.status(e.status || (conflict ? 409 : 500)).json({ message: e.status ? e.message : conflict ? 'Another calculation changed this period. Reload and try again.' : 'Unable to process salary calculation.' });
 } };

@@ -13,6 +13,9 @@ const authenticate = (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (decoded.purpose || decoded.userType === 'customer' || decoded.customerId) {
+      return res.status(403).json({ message: 'Staff access required.' });
+    }
     req.admin = decoded;
     req.user = decoded;
     next();
@@ -23,7 +26,7 @@ const authenticate = (req, res, next) => {
 
 const requireAdmin = (req, res, next) => {
   const user = req.user || req.admin;
-  if (!user || (!ADMIN_ROLES.includes(user.role) && user.userType !== 'admin')) {
+  if (!user || !ADMIN_ROLES.includes(user.role)) {
     return res.status(403).json({ message: 'Forbidden. Admin access required.' });
   }
   next();
@@ -69,7 +72,7 @@ const authenticateCustomer = (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    if (decoded.userType !== 'customer' && !decoded.customerId) {
+    if (decoded.userType !== 'customer' || !decoded.customerId || !decoded.phoneVerified) {
       return res.status(403).json({ message: 'Access denied. Customer credentials required.' });
     }
     req.customer = decoded;

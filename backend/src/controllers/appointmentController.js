@@ -209,6 +209,12 @@ const createPublicAppointment = async (req, res) => {
       });
     }
 
+    const parsedDate = new Date(finalDate + 'T00:00:00Z');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(finalDate) || !Number.isFinite(parsedDate.getTime())
+      || parsedDate.toISOString().slice(0, 10) !== finalDate || !/^(?:([01]\d|2[0-3]):[0-5]\d(:00)?|(0?[1-9]|1[0-2]):[0-5]\d (AM|PM))$/i.test(finalTime)) {
+      return res.status(400).json({ message: 'Enter a valid booking date and time.' });
+    }
+
     // Resolve Outlet: if none provided, fallback to the first active outlet
     let targetOutletId = outletId ? Number(outletId) : null;
     if (!targetOutletId) {
@@ -222,39 +228,14 @@ const createPublicAppointment = async (req, res) => {
       return res.status(400).json({ message: 'No salon outlet available for booking.' });
     }
 
-    // Find or resolve customer
-    let customer = null;
-    if (req.body.customerId) {
-      customer = await Customer.findByPk(req.body.customerId);
+    // Guest requests cannot change a customer profile or specify another account.
+    const digits = finalPhone.replace(/\D/g, '');
+    if (digits.length < 7 || digits.length > 15) {
+      return res.status(400).json({ message: 'Enter a valid phone number.' });
     }
-
-    if (!customer) {
-      const cleanDigits = finalPhone.replace(/\D/g, '');
-      const last10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
-      const phoneConditions = [
-        { phone: finalPhone },
-        { phone: cleanDigits },
-        { phone: `+${cleanDigits}` },
-      ];
-      if (last10 && last10.length >= 7) {
-        phoneConditions.push({ phone: { [Op.like]: `%${last10}` } });
-      }
-
-      customer = await Customer.findOne({
-        where: { [Op.or]: phoneConditions },
-      });
-    }
-
-    if (!customer) {
-      customer = await Customer.create({
-        name: finalName,
-        phone: finalPhone,
-        email: finalEmail,
-      });
-    } else if (finalEmail && !customer.email) {
-      await customer.update({ email: finalEmail });
-    }
-
+    const customer = await Customer.findOne({
+      where: { phone: { [Op.in]: [finalPhone, digits, '+' + digits] } },
+    }) || await Customer.create({ name: finalName, phone: finalPhone, email: finalEmail });
 
     // Resolve Service if passed by name or ID
     let parsedServiceId = serviceId ? Number(serviceId) : null;
@@ -295,13 +276,7 @@ const createPublicAppointment = async (req, res) => {
       status: 'requested',
     });
 
-    const appointment = await Appointment.findByPk(newAppointment.id, {
-      include: [
-        { model: Customer, as: 'customer', attributes: ['id', 'name', 'phone', 'email'] },
-        { model: Outlet, as: 'outlet', attributes: ['id', 'name', 'code'] },
-        { model: Service, as: 'service', attributes: ['id', 'service_name', 'price', 'duration'] },
-      ],
-    });
+    const appointment = { id: newAppointment.id, status: newAppointment.status };
 
     return res.status(201).json({
       message: 'Appointment reserved successfully!',

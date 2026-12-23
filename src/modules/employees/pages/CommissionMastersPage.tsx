@@ -12,6 +12,10 @@ import { useNavigate } from 'react-router-dom';
 import { useToastStore } from '../../../stores/toastStore';
 import { PageHeader } from '../../../components/ui/PageHeader';
 
+import { fetchCommissionBadgeConfig, saveCommissionBadgeConfig } from '../../../services/api';
+import { useAuthStore } from '../../../stores/authStore';
+import { formatCurrency } from '../../../utils/format';
+
 interface CommissionBadgeConfig {
   bronze: {
     name: string;
@@ -68,6 +72,9 @@ const defaultConfig: CommissionBadgeConfig = {
 
 const CommissionMastersPage: React.FC = () => {
   const navigate = useNavigate();
+  const role = useAuthStore(state => state.user?.role);
+  const canSave = ['admin', 'super_admin'].includes(role);
+  const [failed, setFailed] = useState(false);
   const toast = useToastStore();
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -78,10 +85,14 @@ const CommissionMastersPage: React.FC = () => {
     const loadConfig = async () => {
       setIsLoading(true);
       try {
-        // In a real app, this would call an API
-        // For now, we'll use the default config
-        setConfig(defaultConfig);
+        const stored = await fetchCommissionBadgeConfig();
+        if (stored) setConfig({
+          bronze: { ...defaultConfig.bronze, ...stored.bronze },
+          silver: { ...defaultConfig.silver, ...stored.silver },
+          gold: { ...defaultConfig.gold, ...stored.gold, maxSales: Infinity },
+        });
       } catch (err) {
+        setFailed(true);
         toast.error('Failed to load commission configuration');
       } finally {
         setIsLoading(false);
@@ -94,11 +105,10 @@ const CommissionMastersPage: React.FC = () => {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      // In a real app, this would call an API to save
-      await new Promise(resolve => setTimeout(resolve, 800));
+      await saveCommissionBadgeConfig(config);
       toast.success('Commission badge configuration saved successfully');
     } catch (err) {
-      toast.error('Failed to save configuration');
+      toast.error(err instanceof Error ? err.message : 'Failed to save configuration');
     } finally {
       setIsSaving(false);
     }
@@ -130,6 +140,8 @@ const CommissionMastersPage: React.FC = () => {
     return { label: 'Gold', desc: 'Top Performers', color: 'text-yellow-700', bg: 'bg-yellow-50' };
   };
 
+  if (isLoading) return <p role="status">Loading commission settings…</p>;
+  if (failed) return <p role="alert">Unable to load commission settings. Reload to try again.</p>;
   return (
     <div>
       <PageHeader
@@ -139,7 +151,7 @@ const CommissionMastersPage: React.FC = () => {
           <div className="flex items-center gap-3">
             <button
               className="btn-premium-outline flex items-center gap-2"
-              onClick={() => navigate('/employees')}
+              onClick={() => navigate('/staff')}
             >
               <ArrowLeft size={16} />
               Back to Employees
@@ -147,7 +159,7 @@ const CommissionMastersPage: React.FC = () => {
             <button
               className="btn-premium-primary flex items-center gap-2"
               onClick={handleSave}
-              disabled={isSaving}
+              disabled={isSaving || !canSave}
             >
               <Save size={16} />
               {isSaving ? 'Saving...' : 'Save Configuration'}
@@ -165,8 +177,8 @@ const CommissionMastersPage: React.FC = () => {
           <div>
             <h3 className="text-sm font-bold text-navy-900">How Commission Badges Work</h3>
             <p className="text-xs text-navy-500 mt-1">
-              Employees earn commission based on their monthly sales performance. Each badge tier has a minimum sales threshold and a corresponding commission percentage. 
-              Commission is calculated as a percentage of the total sales amount for the month.
+              These tiers estimate commissions for planning. Payroll calculates service bonuses from each employee’s contract and bonus settings. Saving tiers does not change salary calculations.
+              {!canSave && ' Only administrators can save changes.'}
             </p>
           </div>
         </div>
@@ -204,7 +216,7 @@ const CommissionMastersPage: React.FC = () => {
                     onChange={(e) => handleInputChange(tier, 'minSales', parseInt(e.target.value) || 0)}
                     className="premium-input !py-2.5"
                     min={0}
-                    disabled={tier === 'gold'} // Gold has no max, so min can be adjusted but we keep it simple
+                    disabled={!canSave}
                   />
                   <p className="text-[10px] text-navy-400 mt-1">Minimum sales to qualify for this tier</p>
                 </div>
@@ -218,15 +230,15 @@ const CommissionMastersPage: React.FC = () => {
                     </div>
                   </label>
                   <input
-                    type="number"
+                    type={tier === 'gold' ? 'text' : 'number'}
                     value={tier === 'gold' ? '∞' : config[tier].maxSales}
                     onChange={(e) => handleInputChange(tier, 'maxSales', parseInt(e.target.value) || 0)}
                     className="premium-input !py-2.5"
                     min={config[tier].minSales}
-                    disabled={tier === 'gold'}
+                    disabled={!canSave || tier === 'gold'}
                   />
                   <p className="text-[10px] text-navy-400 mt-1">
-                    {tier === 'gold' ? 'No upper limit for Gold tier' : 'Maximum sales for this tier (exclusive)'}
+                    {tier === 'gold' ? 'No upper limit for Gold tier' : 'Maximum sales for this tier (inclusive)'}
                   </p>
                 </div>
 
@@ -241,6 +253,7 @@ const CommissionMastersPage: React.FC = () => {
                   <div className="relative">
                     <input
                       type="number"
+                      disabled={!canSave}
                       value={config[tier].commissionPercent}
                       onChange={(e) => handleInputChange(tier, 'commissionPercent', parseFloat(e.target.value) || 0)}
                       className="premium-input !py-2.5 !pr-8"
@@ -325,14 +338,5 @@ const CommissionMastersPage: React.FC = () => {
     </div>
   );
 };
-
-// Helper function for formatting currency
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
 
 export default CommissionMastersPage;

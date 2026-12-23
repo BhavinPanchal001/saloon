@@ -11,7 +11,7 @@ export const useAuthStore = create(
       isAuthenticated: false,
       isLoading: false,
       loginError: null,
-      pendingEmail: null,
+      pendingEmail: null, pendingChallenge: null,
       hasPermission: (permKey) => {
         const user = get().user;
         if (!user) return false;
@@ -35,7 +35,7 @@ export const useAuthStore = create(
           }
 
           if (data.requires2FA) {
-            set({ isLoading: false, loginError: null, pendingEmail: data.email });
+            set({ isLoading: false, loginError: null, pendingEmail: data.email, pendingChallenge: data.challenge });
             return { requires2FA: true, email: data.email, twoFaMethod: data.twoFaMethod, redirectTo: "/verify-otp" };
           }
 
@@ -47,7 +47,7 @@ export const useAuthStore = create(
             isAuthenticated: true,
             isLoading: false,
             loginError: null,
-            pendingEmail: null,
+            pendingEmail: null, pendingChallenge: null,
           });
 
           return { user, redirectTo: getDefaultRouteForRole(user.role) };
@@ -66,7 +66,7 @@ export const useAuthStore = create(
           const res = await fetch(`${API_BASE}/auth/verify-otp`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, otp }),
+            body: JSON.stringify({ email, otp, challenge: get().pendingChallenge }),
           });
 
           const data = await res.json();
@@ -82,7 +82,7 @@ export const useAuthStore = create(
             isAuthenticated: true,
             isLoading: false,
             loginError: null,
-            pendingEmail: null,
+            pendingEmail: null, pendingChallenge: null,
           });
 
           return { user, redirectTo: getDefaultRouteForRole(user.role) };
@@ -164,7 +164,7 @@ export const useAuthStore = create(
           isAuthenticated: false,
           isLoading: false,
           loginError: null,
-          pendingEmail: null,
+          pendingEmail: null, pendingChallenge: null,
         }),
       clearLoginError: () => set({ loginError: null }),
     }),
@@ -174,6 +174,7 @@ export const useAuthStore = create(
         user: state.user,
         isAuthenticated: state.isAuthenticated,
         pendingEmail: state.pendingEmail,
+        pendingChallenge: state.pendingChallenge,
       }),
     },
   ),

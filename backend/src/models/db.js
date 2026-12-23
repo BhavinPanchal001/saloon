@@ -11,6 +11,21 @@ const sequelize = new Sequelize(
   dbConfig
 );
 
+// MariaDB exposes JSON columns as text through mysql2. Native MySQL
+// already decodes JSON, so preserve objects and custom model getters.
+if (sequelize.getDialect() === 'mysql') {
+  sequelize.addHook('beforeDefine', (attributes) => {
+    for (const [name, field] of Object.entries(attributes)) {
+      if (field.get || (field.type?.key !== 'JSON' && field.type !== Sequelize.DataTypes.JSON)) continue;
+      field.get = function () {
+        const value = this.getDataValue(name);
+        if (typeof value !== 'string' || !/^\s*[\[{]/.test(value)) return value;
+        try { return JSON.parse(value); } catch { return value; }
+      };
+    }
+  });
+}
+
 // Sequelize 6 stores MSSQL JSON as text; preserve object values in the API.
 if (sequelize.getDialect() === 'mssql') {
   sequelize.addHook('beforeDefine', (attributes) => {

@@ -47,7 +47,7 @@ export function UnitMasterPage() {
   };
 
   useEffect(() => {
-    loadUnits();
+    loadUnits().catch(error => setErrorMessage(error.message || "Could not load units."));
   }, []);
 
   const [statusFilter, setStatusFilter] = useState("all");

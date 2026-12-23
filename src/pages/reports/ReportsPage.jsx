@@ -193,7 +193,7 @@ export function ReportsPage() {
       badgeColor: "bg-amber-50 text-amber-700 border-amber-200",
       iconColor: "text-amber-600 bg-amber-100",
       reports: [
-        { id: "gst", name: "GST Sales Report (GSTR-1 Format)", desc: "Itemized sales invoices with CGST (9%), SGST (9%), Total Tax & Taxable Value." },
+        { id: "gst", name: "GST Sales Report (GSTR-1 Format)", desc: "Itemized sales invoices with CGST, SGST, Total Tax & Taxable Value." },
         { id: "gstr2", name: "GST Purchase Report (GSTR-2 Format)", desc: "Vendor purchases and Input Tax Credit (ITC) tax breakdown for filing." },
       ],
     },
@@ -742,11 +742,11 @@ export function ReportsPage() {
                       <p className="text-2xl font-bold text-indigo-600">₹{fmt(reportData?.totalTaxableAmount, 2)}</p>
                     </div>
                     <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-1">
-                      <span className="text-xs font-semibold text-blue-600 uppercase">CGST (9%)</span>
+                      <span className="text-xs font-semibold text-blue-600 uppercase">CGST</span>
                       <p className="text-2xl font-bold text-blue-700">₹{fmt(reportData?.totalCgst, 2)}</p>
                     </div>
                     <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-1">
-                      <span className="text-xs font-semibold text-teal-600 uppercase">SGST (9%)</span>
+                      <span className="text-xs font-semibold text-teal-600 uppercase">SGST</span>
                       <p className="text-2xl font-bold text-teal-700">₹{fmt(reportData?.totalSgst, 2)}</p>
                     </div>
                     <div className="bg-amber-50 border border-amber-100 p-5 rounded-2xl shadow-sm space-y-1">
@@ -778,8 +778,8 @@ export function ReportsPage() {
                             <th className="px-4 py-3 text-right">Subtotal</th>
                             <th className="px-4 py-3 text-right">Discount</th>
                             <th className="px-4 py-3 text-right">Taxable Value</th>
-                            <th className="px-4 py-3 text-right">CGST (9%)</th>
-                            <th className="px-4 py-3 text-right">SGST (9%)</th>
+                            <th className="px-4 py-3 text-right">CGST</th>
+                            <th className="px-4 py-3 text-right">SGST</th>
                             <th className="px-4 py-3 text-right">Total GST</th>
                             <th className="px-4 py-3 text-right">Total Net</th>
                             <th className="px-4 py-3 text-center">Payment</th>

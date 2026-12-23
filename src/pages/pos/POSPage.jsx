@@ -347,7 +347,11 @@ export function POSPage() {
         setDiscountType(billData.discountType || "percent");
         setDiscountValue(billData.discountValue !== undefined && billData.discountValue !== null ? String(billData.discountValue) : "");
         if (billData.couponCode) {
-          setAppliedCoupon({ code: billData.couponCode, coupon_id: billData.couponId });
+          setCouponCodeInput(billData.couponCode);
+          setAppliedCoupon({ code: billData.couponCode, coupon_id: billData.couponId, discount_amount: Number(billData.discountAmount) });
+        } else {
+          setAppliedCoupon(null);
+          setCouponCodeInput("");
         }
 
         // Predefine payments
@@ -444,8 +448,7 @@ export function POSPage() {
     setEditingBillNumber("");
     setCart([]);
     resetCustomerFields();
-    setDiscountValue("");
-    setAppliedCoupon(null);
+    handleRemoveCoupon();
     setPaymentMethod("");
     setPaymentDetails([]);
     setTransactionReference("");
@@ -697,7 +700,8 @@ export function POSPage() {
     setCart([]);
     setPaymentMethod("");
     setSelectedBankId("");
-    setDiscountValue("");
+    handleRemoveCoupon();
+    handleRemoveVoucher();
     toast.success("Cart cleared");
   };
 
@@ -857,6 +861,12 @@ export function POSPage() {
     setFilteredCatalog(filtered);
   }, [searchQuery, activeCategory, catalog]);
 
+  const handleRemoveCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponCodeInput("");
+    setDiscountValue("");
+  };
+
   const handleApplyCoupon = async () => {
     if (!couponCodeInput.trim()) {
       toast.error("Please enter a coupon code");
@@ -921,9 +931,9 @@ export function POSPage() {
     toast.info("Voucher removed");
   };
 
-  const subtotal = cart.reduce((sum, line) => sum + getLinePrice(line) * line.quantity, 0);
+  const subtotal = Math.round((cart.reduce((sum, line) => sum + getLinePrice(line) * line.quantity, 0) + Number.EPSILON) * 100) / 100;
   
-  const discountAmount = appliedCoupon
+  const rawDiscount = appliedCoupon
     ? appliedCoupon.discount_amount
     : discountValue
       ? discountType === "percent"
@@ -931,6 +941,7 @@ export function POSPage() {
         : Math.min(subtotal, Number(discountValue))
       : 0;
 
+  const discountAmount = Math.max(0, Math.round((rawDiscount + Number.EPSILON) * 100) / 100);
   const voucherDiscountAmount = appliedVoucher
     ? Math.min(Number(appliedVoucher.discount_amount), Math.max(0, subtotal - discountAmount))
     : 0;
@@ -1136,8 +1147,8 @@ export function POSPage() {
       total,
       allowOutOfStockCheckout,
       pointsToRedeem: Number(pointsToRedeem) || 0,
-      couponId: appliedCoupon?.coupon_id || undefined,
-      couponCode: appliedCoupon?.code || undefined,
+      couponId: appliedCoupon?.coupon_id ?? null,
+      couponCode: appliedCoupon?.code ?? null,
       voucherId: appliedVoucher?.voucher_id || undefined,
       voucherCode: appliedVoucher?.code || undefined,
       voucherDiscountAmount: voucherDiscountAmount || 0,
@@ -1231,7 +1242,7 @@ export function POSPage() {
       setCart([]);
       setPaymentMethod("");
       setSelectedBankId("");
-      setDiscountValue("");
+      handleRemoveCoupon();
       resetCustomerFields();
       setPaymentDetails([{ paymentMode: "cash", amount: "", bankAccountId: "" }]);
       setTransactionReference("");
@@ -2406,7 +2417,7 @@ export function POSPage() {
                   )}
                 </div>
 
-                <div className={`flex items-center justify-between gap-2 ${appliedCoupon ? "opacity-40 pointer-events-none" : ""}`}>
+                <fieldset disabled={Boolean(appliedCoupon)} className={`flex items-center justify-between gap-2 ${appliedCoupon ? "opacity-40 pointer-events-none" : ""}`}>
                   <span className="text-xs font-semibold text-[var(--ui-muted)]">Manual Disc</span>
                   <div className="flex items-center gap-1">
                     <button
@@ -2441,7 +2452,7 @@ export function POSPage() {
                       className="w-20 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-right text-xs font-semibold text-[var(--ui-text)] focus:outline-none"
                     />
                   </div>
-                </div>
+                </fieldset>
               </div>
             )}
 

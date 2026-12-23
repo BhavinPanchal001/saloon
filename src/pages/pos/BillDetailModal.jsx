@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X, Calendar, User, MapPin, Package, Scissors, CreditCard, Info, MessageCircle } from "lucide-react";
+import { Sparkles, X, Calendar, User, MapPin, Package, Scissors, CreditCard, Info, MessageCircle } from "lucide-react";
 import { formatCurrency } from "../../utils/format";
 import { createPortal } from "react-dom";
 import { getUnitAbbr } from "../../utils/unitConversion";

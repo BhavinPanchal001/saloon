@@ -25,7 +25,7 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
     <div>
       <h3 className="form-section-title">Personal Information</h3>
       
-      <div style={{ display: 'flex', gap: '2rem', marginBottom: '2rem' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2rem', marginBottom: '2rem' }}>
         <div style={{ textAlign: 'center' }}>
           <div style={{ 
             width: '120px', 
@@ -177,7 +177,7 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
 
       <h3 className="form-section-title">Address Details</h3>
       <div className="form-grid">
-        <div className="form-field" style={{ gridColumn: 'span 2' }}>
+        <div className="form-field" style={{ gridColumn: '1 / -1' }}>
           <label>Street Address</label>
           <input aria-invalid={Boolean(errors['address.street'])} aria-describedby={errors['address.street'] ? 'error-address.street' : undefined}
             type="text" 

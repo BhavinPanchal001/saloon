@@ -1,5 +1,10 @@
 const express = require('express');
 const router = express.Router();
+const { authenticate, requireBusinessAdmin } = require('../middleware/auth');
+function management(req, res, next) {
+  if (['admin', 'super_admin', 'manager'].includes(req.user.role)) return next();
+  return res.status(403).json({ message: 'Management access required.' });
+}
 
 const authRoutes = require('./auth');
 const productRoutes = require('./products');
@@ -62,32 +67,32 @@ router.use('/outlet-inventory', outletInventoryRoutes);
 router.use('/payments', paymentRoutes);
 router.use('/pos', posRoutes);
 router.use('/pos-shifts', posShiftRoutes);
-router.use('/coupons', couponRoutes);
+router.use('/coupons', authenticate, (req, res, next) => req.method === 'GET' || req.path === '/validate' ? next() : management(req, res, next), couponRoutes);
 router.use('/vouchers', voucherRoutes);
 router.use('/customers', customerRoutes);
 router.use('/appointments', appointmentRoutes);
 router.use('/reports', reportRoutes);
 router.use('/banks', bankRoutes);
 router.use('/budgets', budgetRoutes);
-router.use('/audit-logs', auditLogRoutes);
+router.use('/audit-logs', authenticate, management, auditLogRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/printer', printerRoutes);
 router.use('/dashboard', dashboardRoutes);
-router.use('/attendance', attendanceRoutes);
+router.use('/attendance', authenticate, management, attendanceRoutes);
 router.use('/leave-requests', require('./leaveRequests'));
 router.use('/payroll', require('./payroll'));
 
 // Register HR and Contract routes
 router.use('/staff', staffRoutes);
-router.use('/contracts', contractRoutes);
-router.use('/roles', roleRoutes);
-router.use('/shifts', shiftRoutes);
-router.use('/leave-types', leaveTypeRoutes);
-router.use('/work-weeks', workWeekRoutes);
-router.use('/contract-types', contractTypeRoutes);
-router.use('/holiday-templates', holidayTemplateRoutes);
-router.use('/holidays', holidayRoutes);
-router.use('/contract-groups', contractGroupRoutes);
+router.use('/contracts', authenticate, management, contractRoutes);
+router.use('/roles', authenticate, (req, res, next) => req.method === 'GET' ? management(req, res, next) : requireBusinessAdmin(req, res, next), roleRoutes);
+router.use('/shifts', authenticate, management, shiftRoutes);
+router.use('/leave-types', authenticate, management, leaveTypeRoutes);
+router.use('/work-weeks', authenticate, management, workWeekRoutes);
+router.use('/contract-types', authenticate, management, contractTypeRoutes);
+router.use('/holiday-templates', authenticate, management, holidayTemplateRoutes);
+router.use('/holidays', authenticate, management, holidayRoutes);
+router.use('/contract-groups', authenticate, management, contractGroupRoutes);
 router.use('/rewards', rewardRoutes);
 router.use('/business-settings', businessSettingsRoutes);
 router.use('/whatsapp', whatsappRoutes);

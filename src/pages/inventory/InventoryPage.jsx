@@ -591,7 +591,7 @@ export function InventoryPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-8">
+      <div className="grid grid-cols-1 gap-8">
         <div className="space-y-8">
           <section className="table-container">
             <div className="flex flex-col gap-6 p-8 md:flex-row md:items-center md:justify-between">

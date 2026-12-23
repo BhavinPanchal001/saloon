@@ -1,5 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 
+import { getFirebaseAuth } from "@/lib/firebase";
+
+async function phoneHeaders() {
+  const token = await getFirebaseAuth()?.currentUser?.getIdToken();
+  if (!token) throw new Error("Verify your phone number again.");
+  return { "Content-Type": "application/json", Authorization: "Bearer " + token };
+}
+
 export interface CustomerUser {
   id: number;
   name: string;
@@ -17,7 +25,7 @@ export interface CustomerUser {
 const TOKEN_KEY = "glowy_customer_token";
 const USER_KEY = "glowy_customer_user";
 
-const API_BASE = (import.meta as any).env?.VITE_API_URL || "http://localhost:5001/api";
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5001/api";
 
 export function useCustomerAuth() {
   const [token, setToken] = useState<string | null>(null);
@@ -97,9 +105,7 @@ export function useCustomerAuth() {
       try {
         const res = await fetch(`${API_BASE}/customers/portal/auth/phone-login`, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: await phoneHeaders(),
           body: JSON.stringify({ phone }),
         });
 
@@ -115,8 +121,8 @@ export function useCustomerAuth() {
         }
 
         return { exists: false, message: data.message };
-      } catch (err: any) {
-        return { exists: false, error: err.message || "Network error. Please try again." };
+      } catch (err: unknown) {
+        return { exists: false, error: err instanceof Error ? err.message : "Network error. Please try again." };
       }
     },
     [saveSession]
@@ -131,9 +137,7 @@ export function useCustomerAuth() {
       try {
         const res = await fetch(`${API_BASE}/customers/portal/auth/phone-register`, {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
+          headers: await phoneHeaders(),
           body: JSON.stringify({ phone, name, email }),
         });
 
@@ -149,8 +153,8 @@ export function useCustomerAuth() {
         }
 
         return { success: false, error: "Unexpected server response." };
-      } catch (err: any) {
-        return { success: false, error: err.message || "Network error during registration." };
+      } catch (err: unknown) {
+        return { success: false, error: err instanceof Error ? err.message : "Network error during registration." };
       }
     },
     [saveSession]

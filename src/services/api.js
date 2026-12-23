@@ -1996,6 +1996,7 @@ export const saveSettings = async (settingsPayload) => {
       },
     };
     localStorage.setItem('glowy_settings', JSON.stringify(updated));
+    window.dispatchEvent(new Event('glowy-settings-change'));
     return { success: true, settings: updated };
   } catch (err) {
     console.error("Error saving settings to localStorage:", err);
@@ -2088,15 +2089,15 @@ export const uploadBusinessLogoAPI = async (file) => {
 // ─── Commission API Wrappers ────────────────────────────────────────
 
 export const fetchCommissionBadgeConfig = async () => {
-  return [
-    { minSales: 0, maxSales: 10000, name: "Bronze", icon: "🥉", color: "#CD7F32", percent: 1 },
-    { minSales: 10001, maxSales: 30000, name: "Silver", icon: "🥈", color: "#C0C0C0", percent: 2 },
-    { minSales: 30001, maxSales: 50000, name: "Gold", icon: "🥇", color: "#FFD700", percent: 3 },
-    { minSales: 50001, maxSales: Infinity, name: "Platinum", icon: "💎", color: "#E5E4E2", percent: 5 },
-  ];
+  const result = await handleResponse(await fetch(`${API_BASE}/business-settings`, { headers: authHeaders() }));
+  return result.data.commissionBadges;
 };
 
-
+export const saveCommissionBadgeConfig = async (config) => handleResponse(
+  await fetch(`${API_BASE}/business-settings/commission-badges`, {
+    method: 'PUT', headers: authHeaders(), body: JSON.stringify(config),
+  })
+);
 
 // ─── Customer Reward & Loyalty API ──────────────────────────────────────────────
 

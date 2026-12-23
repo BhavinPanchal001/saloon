@@ -1,9 +1,9 @@
+import { useToastStore } from '../../../stores/toastStore';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, Edit2, Power } from 'lucide-react';
 import {
   fetchPackagesFromAPI,
-  deletePackageAPI,
   togglePackageStatusAPI,
   fetchOutletsFromAPI,
 } from '../../../services/api';
@@ -19,6 +19,7 @@ const PackageListPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [outletFilter, setOutletFilter] = useState("all");
+  const [loadError, setLoadError] = useState('');
   const navigate = useNavigate();
 
   const loadPackagesPage = async () => {
@@ -28,7 +29,8 @@ const PackageListPage: React.FC = () => {
   };
 
   useEffect(() => {
-    loadPackagesPage();
+    setLoadError('');
+    loadPackagesPage().catch(error => setLoadError(error.message || 'Unable to load packages.'));
   }, []);
 
   const filteredPackages = useMemo(() => {
@@ -69,18 +71,16 @@ const PackageListPage: React.FC = () => {
     [packages]
   );
 
-  const handleDelete = async (packageId: string) => {
-    if (window.confirm("Delete this package? It will be removed from the catalog.")) {
-      await deletePackageAPI(packageId);
-      loadPackagesPage();
+  const handleStatusToggle = async (packageId: string) => {
+    try {
+      await togglePackageStatusAPI(packageId);
+      await loadPackagesPage();
+    } catch (error) {
+      useToastStore.getState().error(error instanceof Error ? error.message : 'Unable to update package.');
     }
   };
 
-  const handleStatusToggle = async (packageId: string) => {
-    await togglePackageStatusAPI(packageId);
-    loadPackagesPage();
-  };
-
+  if (loadError) return <p role="alert">{loadError}</p>;
   return (
     <div className="space-y-3">
       <PageHeader

@@ -14,12 +14,7 @@ const createTransporter = () => {
 
 const sendOTPEmail = async (toEmail, adminName, otpCode) => {
   if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    console.log('\n========================================================');
-    console.log(`[DEV MODE] Email credentials not configured in .env.`);
-    console.log(`Sent OTP to: ${toEmail} (${adminName})`);
-    console.log(`Verification Code (OTP): ${otpCode}`);
-    console.log('========================================================\n');
-    return;
+    throw new Error('Email delivery is not configured.');
   }
 
   const transporter = createTransporter();

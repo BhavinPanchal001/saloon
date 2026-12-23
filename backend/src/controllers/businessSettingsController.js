@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const CONFIG_FILE = path.join(__dirname, '..', '..', 'businessConfig.json');
+const CONFIG_FILE = process.env.BUSINESS_CONFIG_FILE || path.join(__dirname, '..', '..', 'businessConfig.json');
 
 const DEFAULT_BUSINESS_INFO = {
   name: "Glowy",
@@ -44,7 +44,9 @@ const saveConfig = (data) => {
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(data, null, 2), 'utf8');
+    const temporary = CONFIG_FILE + '.' + process.pid + '.tmp';
+    fs.writeFileSync(temporary, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(temporary, CONFIG_FILE);
     runtimeConfig = { ...data };
     return true;
   } catch (err) {
@@ -73,6 +75,7 @@ const updateBusinessSettings = (req, res) => {
   try {
     const updates = req.body || {};
     const updated = {
+      commissionBadges: runtimeConfig.commissionBadges,
       name: (updates.name || runtimeConfig.name || "").trim(),
       tagline: (updates.tagline || "").trim(),
       logoUrl: updates.logoUrl !== undefined ? updates.logoUrl : (runtimeConfig.logoUrl || ""),
@@ -140,7 +143,29 @@ const getRuntimeBusinessInfo = () => {
   return { ...runtimeConfig };
 };
 
+const updateCommissionBadges = (req, res) => {
+  const badges = {};
+  let lastMax;
+  for (const key of ['bronze', 'silver', 'gold']) {
+    const { minSales, maxSales, commissionPercent } = req.body?.[key] || {};
+    if (!Number.isSafeInteger(minSales) || minSales < 0 ||
+        (lastMax != null && minSales !== lastMax + 1) ||
+        (key !== 'gold' && (!Number.isSafeInteger(maxSales) || maxSales < minSales)) ||
+        !Number.isFinite(commissionPercent) || commissionPercent < 0 || commissionPercent > 100) {
+      return res.status(400).json({ message: 'Use consecutive sales ranges and percentages from 0 to 100.' });
+    }
+    badges[key] = { minSales, maxSales: key === 'gold' ? null : maxSales, commissionPercent };
+    lastMax = maxSales;
+  }
+  loadConfig();
+  if (!saveConfig({ ...runtimeConfig, commissionBadges: badges })) {
+    return res.status(500).json({ message: 'Unable to save commission settings.' });
+  }
+  return res.json({ data: badges });
+};
+
 module.exports = {
+  updateCommissionBadges,
   getBusinessSettings,
   updateBusinessSettings,
   uploadBusinessLogo,

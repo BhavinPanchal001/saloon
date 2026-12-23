@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { Users, Search, Plus, Phone, Mail, Award, DollarSign, Calendar, Eye, Edit2, Trash2, Wallet, Ticket, MessageCircle, X } from "lucide-react";
+import { CheckCircle2, Users, Search, Plus, Phone, Mail, Award, DollarSign, Calendar, Eye, Edit2, Trash2, Wallet, Ticket, MessageCircle, X } from "lucide-react";
 import { fetchCustomersAPI, createCustomerAPI, updateCustomerAPI, deleteCustomerAPI } from "../../services/api";
 import { CustomerLedgerModal } from "../../components/customers/CustomerLedgerModal";
 import { CustomerLoyaltyModal } from "../../components/customers/CustomerLoyaltyModal";

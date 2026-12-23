@@ -151,7 +151,7 @@ export function ExpenseAddPage() {
       const next = { ...current, [name]: value };
       const qty = Number(name === "qty" ? value : current.qty);
       const price = Number(name === "price" ? value : current.price);
-      next.totalAmount = qty > 0 && price > 0 ? String(qty * price) : "";
+      next.totalAmount = qty > 0 && price > 0 ? (Math.round((qty * price + Number.EPSILON) * 100) / 100).toFixed(2) : "";
       return next;
     });
   };
@@ -218,7 +218,7 @@ export function ExpenseAddPage() {
 
     const payment = enablePayment
       ? {
-          status: "completed",
+          status: paymentBalance > 0 ? "pending" : "completed",
           transactionReference: transactionReference.trim(),
           notes: paymentNotes.trim(),
           paymentDate: new Date().toISOString().split("T")[0],

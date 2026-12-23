@@ -149,44 +149,7 @@ const validateCoupon = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Invalid coupon code' });
     }
 
-    if (!coupon.is_active) {
-      return res.status(400).json({ success: false, message: 'This coupon is inactive' });
-    }
-
-    const todayStr = new Date().toISOString().split('T')[0];
-
-    if (coupon.valid_from && coupon.valid_from > todayStr) {
-      return res.status(400).json({ success: false, message: `Coupon is not valid yet (valid from ${coupon.valid_from})` });
-    }
-
-    if (coupon.valid_until && coupon.valid_until < todayStr) {
-      return res.status(400).json({ success: false, message: 'Coupon has expired' });
-    }
-
-    if (coupon.usage_limit !== null && coupon.usage_limit !== undefined && coupon.used_count >= coupon.usage_limit) {
-      return res.status(400).json({ success: false, message: 'Coupon usage limit reached' });
-    }
-
-    const billSubtotal = parseFloat(subtotal || 0);
-    if (coupon.min_spend && billSubtotal < parseFloat(coupon.min_spend)) {
-      return res.status(400).json({
-        success: false,
-        message: `Minimum spend of ₹${coupon.min_spend} required for this coupon`,
-      });
-    }
-
-    let discountAmount = 0;
-    if (coupon.discount_type === 'percent') {
-      discountAmount = (billSubtotal * parseFloat(coupon.discount_value)) / 100;
-      if (coupon.max_discount_amount && discountAmount > parseFloat(coupon.max_discount_amount)) {
-        discountAmount = parseFloat(coupon.max_discount_amount);
-      }
-    } else {
-      discountAmount = parseFloat(coupon.discount_value);
-      if (discountAmount > billSubtotal) {
-        discountAmount = billSubtotal;
-      }
-    }
+    const discountAmount = require('../services/couponPricing').priceCoupon(coupon, subtotal);
 
     return res.json({
       success: true,
@@ -200,6 +163,7 @@ const validateCoupon = async (req, res) => {
       },
     });
   } catch (error) {
+    if (error.status === 400) return res.status(400).json({ success: false, message: error.message });
     console.error('Error validating coupon:', error);
     return res.status(500).json({ success: false, message: 'Failed to validate coupon', error: error.message });
   }

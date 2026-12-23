@@ -1,3 +1,4 @@
+import type { FormEvent } from "react";
 import { useEffect, useState, useMemo } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { PageHeader } from "../../../components/ui/PageHeader";
@@ -34,92 +35,6 @@ import {
   CalendarRange,
   Check,
 } from "lucide-react";
-
-// Mock employee pool for demo purposes
-const MOCK_EMPLOYEES = [
-  { id: "1", name: "Naina Shah", role: "Senior Stylist" },
-  { id: "2", name: "Rohan Iyer", role: "Color Specialist" },
-  { id: "3", name: "Priya Nair", role: "Nail Artist" },
-  { id: "4", name: "Aarav Singh", role: "Hair Stylist" },
-  { id: "5", name: "Deepa Menon", role: "Makeup Artist" },
-  { id: "6", name: "Kiran Patel", role: "Hair Stylist" },
-  { id: "7", name: "Sunita Rao", role: "Spa Therapist" },
-  { id: "8", name: "Amit Sharma", role: "Barber" },
-  { id: "9", name: "Lakshmi Devi", role: "Esthetician" },
-  { id: "10", name: "Rahul Verma", role: "Hair Stylist" },
-  { id: "11", name: "Meera Joshi", role: "Color Specialist" },
-  { id: "12", name: "Vikas Gupta", role: "Senior Stylist" },
-];
-
-// Seeded shuffle so employees stay consistent per date
-const seededShuffle = <T,>(arr: T[], seed: number): T[] => {
-  const a = [...arr];
-  let s = seed;
-  for (let i = a.length - 1; i > 0; i--) {
-    s = (s * 1664525 + 1013904223) & 0xffffffff;
-    const j = Math.abs(s) % (i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
-
-// Generate mock monthly data
-const generateMonthlyData = (year: number, month: number, activeStaff: any[] = MOCK_EMPLOYEES) => {
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const data: Record<string, any> = {};
-
-  for (let day = 1; day <= daysInMonth; day++) {
-    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const isWeekend = [0, 6].includes(new Date(year, month, day).getDay());
-
-    if (!activeStaff || activeStaff.length === 0) {
-      data[dateStr] = {
-        present: 0,
-        absent: 0,
-        halfDay: 0,
-        paidLeave: 0,
-        presentEmployees: [],
-        absentEmployees: [],
-        halfDayEmployees: [],
-        paidLeaveEmployees: [],
-        isWeekend,
-        isHoliday: false,
-      };
-      continue;
-    }
-
-    const seed = year * 10000 + (month + 1) * 100 + day;
-    const shuffled = seededShuffle(activeStaff, seed);
-
-    const presentCount = Math.min(activeStaff.length, Math.floor(Math.abs(Math.sin(seed) * 1000) % 5) + 8);
-    const remainingAfterPresent = shuffled.slice(presentCount);
-    const absentCount = Math.min(remainingAfterPresent.length, Math.floor(Math.abs(Math.cos(seed) * 100) % 2));
-    const remainingAfterAbsent = remainingAfterPresent.slice(absentCount);
-    const halfDayCount = Math.min(remainingAfterAbsent.length, Math.floor(Math.abs(Math.sin(seed + 1) * 100) % 2));
-    const remainingAfterHalf = remainingAfterAbsent.slice(halfDayCount);
-    const paidLeaveCount = Math.min(remainingAfterHalf.length, Math.floor(Math.abs(Math.cos(seed + 1) * 100) % 2));
-
-    const presentEmployees = shuffled.slice(0, presentCount);
-    const absentEmployees = remainingAfterPresent.slice(0, absentCount);
-    const halfDayEmployees = remainingAfterAbsent.slice(0, halfDayCount);
-    const paidLeaveEmployees = remainingAfterHalf.slice(0, paidLeaveCount);
-
-    data[dateStr] = {
-      present: presentCount,
-      absent: absentCount,
-      halfDay: halfDayCount,
-      paidLeave: paidLeaveCount,
-      presentEmployees,
-      absentEmployees,
-      halfDayEmployees,
-      paidLeaveEmployees,
-      isWeekend,
-      isHoliday: false,
-    };
-  }
-
-  return data;
-};
 
 const formatTimeStr = (isoString: string | null | undefined) => {
   if (!isoString) return '';
@@ -300,7 +215,7 @@ const AttendanceSummaryPage = () => {
   const [rawMonthlyData, setMonthlyData] = useState<Record<string, any>>({});
   const [selectedStaff, setSelectedStaff] = useState<string | null>(null);
   const [staffFilterInitialized, setStaffFilterInitialized] = useState(false);
-  const [staffCount, setStaffCount] = useState(12);
+  const [staffCount, setStaffCount] = useState(0);
   const [activeStaffList, setActiveStaffList] = useState<any[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
   const [leaveRequestsError, setLeaveRequestsError] = useState('');
@@ -561,25 +476,6 @@ const AttendanceSummaryPage = () => {
 
   const openApplyLeaveModal = (staffId?: string) => {
     navigate('/leave', { state: { apply: true, staffId: staffId || '' } });
-    return;
-    const initialStaffId = staffId || (activeStaffList.length > 0 ? String(activeStaffList[0].id) : '');
-    setApplyLeaveStaffId(initialStaffId);
-
-    const contract = contractsList.find(
-      (c: any) => String(c.employeeId) === String(initialStaffId) && String(c.status).toLowerCase() === 'active'
-    );
-    const firstAlloc = contract?.leaveAllocations?.[0];
-    const initialTypeId = firstAlloc ? String(firstAlloc.id || firstAlloc.leaveTypeId) : '';
-    setApplyLeaveTypeId(initialTypeId);
-
-    const todayStr = new Date().toISOString().split('T')[0];
-    setApplyLeaveStartDate(todayStr);
-    setApplyLeaveEndDate(todayStr);
-    setApplyLeaveMode('single');
-    setApplyLeaveDuration('full');
-    setApplyLeaveReason('');
-    setLeaveValidationError(null);
-    setShowApplyLeaveModal(true);
   };
 
   const handleStaffSelectChange = (newStaffId: string) => {
@@ -784,7 +680,7 @@ const AttendanceSummaryPage = () => {
     monthlyData,
   ]);
 
-  const handleApplyLeaveSubmit = async (e: React.FormEvent) => {
+  const handleApplyLeaveSubmit = async (e: FormEvent) => {
     e.preventDefault();
     navigate('/leave');
   };

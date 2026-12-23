@@ -105,20 +105,28 @@ const create = async (req, res) => {
       return res.status(400).json({ message: 'At least one payment detail is required.' });
     }
 
-    // Calculate total from details
-    let totalAmount = 0;
     const validModes = ['cash', 'card', 'upi', 'bank_transfer', 'cheque'];
-    const detailRows = details.map((d) => {
-      const amount = Math.max(0, Number(d.amount) || 0);
-      totalAmount += amount;
-      if (!validModes.includes(d.paymentMode)) {
-        throw new Error(`Invalid payment mode: ${d.paymentMode}. Must be one of: ${validModes.join(', ')}`);
+    let cents = 0;
+    const detailRows = [];
+    if (status != null && !['pending', 'completed', 'failed', 'refunded'].includes(status)) {
+      await t.rollback();
+      return res.status(400).json({ message: 'Invalid payment status.' });
+    }
+    for (const detail of details) {
+      const value = detail?.amount;
+      if (!validModes.includes(detail?.paymentMode) || !['number', 'string'].includes(typeof value)
+        || !/^\d+(?:\.\d{1,2})?$/.test(String(value)) || Number(value) <= 0) {
+        await t.rollback();
+        return res.status(400).json({ message: 'Choose a payment method and enter a positive amount with up to two decimal places.' });
       }
-      return {
-        amount,
-        payment_mode: d.paymentMode,
-      };
-    });
+      cents += Math.round(Number(value) * 100);
+      if (cents > 999999999999) {
+        await t.rollback();
+        return res.status(400).json({ message: 'Payment exceeds the supported total.' });
+      }
+      detailRows.push({ amount: Number(value), payment_mode: detail.paymentMode });
+    }
+    const totalAmount = cents / 100;
 
     const payment = await Payment.create({
       purchase_order_id: purchaseOrderId || null,
@@ -136,17 +144,18 @@ const create = async (req, res) => {
       { transaction: t }
     );
 
-    await t.commit();
-
     const created = await Payment.findByPk(payment.id, {
+      transaction: t,
       include: [
         { model: PaymentDetail, as: 'details' },
         { model: PurchaseOrder, required: false },
       ],
     });
-    return res.status(201).json(toResponse(created));
+    const response = toResponse(created);
+    await t.commit();
+    return res.status(201).json(response);
   } catch (err) {
-    await t.rollback();
+    if (!t.finished) await t.rollback();
     console.error(err);
     return res.status(500).json({ message: err.message || 'Server error.' });
   }

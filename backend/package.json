@@ -24,6 +24,7 @@
     "escpos-usb": "^3.0.0-alpha.4",
     "express": "^4.19.2",
     "express-validator": "^7.1.0",
+    "firebase-admin": "^13.10.0",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "msnodesqlv8": "^5.1.1",
