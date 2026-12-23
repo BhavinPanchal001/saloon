@@ -1,3 +1,4 @@
+const { receiptContacts, thermalAddressLines, thermalMetadata, wrapText } = require('../../../shared/receipt.js');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -134,28 +135,6 @@ const padLine = (left, right, lineWidth = currentConfig.paperWidth || 48) => {
   const truncLeft = left.length > maxLeft ? left.substring(0, maxLeft) : left;
   const spaces = lineWidth - truncLeft.length - right.length;
   return truncLeft + ' '.repeat(Math.max(spaces, 1)) + right;
-};
-
-/**
- * Format date for receipt
- */
-const formatDate = (iso) => {
-  if (!iso) return '--';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '--';
-  return d.toLocaleDateString('en-IN', {
-    day: '2-digit', month: 'short', year: 'numeric',
-  });
-};
-
-/**
- * Format time for receipt
- */
-const formatTime = (iso) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 };
 
 /**
@@ -343,10 +322,6 @@ const printReceipt = async (billData) => {
   const result = await executePrint(device, (printer, separator, dashLine, lineWidth) => {
     const brandName = biz.name || 'GLOWY';
     const tagline = biz.tagline || 'Glow to go with Glowy';
-    const address = billData.outlet?.address || billData.outlet_address || biz.address;
-    const phone = billData.outlet?.phone || billData.outlet_phone || biz.phone;
-    const taxNum = biz.taxNumber || '';
-
     printer
       .font('a')
       .align('ct')
@@ -359,32 +334,17 @@ const printReceipt = async (billData) => {
     if (tagline) printer.text(tagline);
     printer.text(separator).align('ct');
 
-    if (address) printer.text(address);
-    if (phone) printer.text(`Ph: ${phone}`);
-    if (taxNum) printer.text(`SST/Reg: ${taxNum}`);
-
-    const talents = [
-      ...new Set(
-        [
-          billData.servedBy,
-          billData.served_by,
-          billData.staffName,
-          ...(billData.lineItems || []).map((it) => it.staffAssigned || it.staff_assigned),
-        ].filter(Boolean)
-      ),
-    ];
-    const servedBy = talents.join(', ');
-
-    // Bill info
-    printer
-      .text(padLine(`Bill#: ${billData.billNumber}`, '', lineWidth))
-      .text(padLine(`Date : ${formatDate(billData.createdAt)}`, formatTime(billData.createdAt), lineWidth))
-      .text(padLine(`Outlet: ${billData.outletName || '--'}`, '', lineWidth))
-      .text(padLine(`Customer: ${billData.customer?.name || 'Walk-in'}`, '', lineWidth));
-
-    if (servedBy) {
-      printer.text(padLine(`Served by: ${servedBy}`, '', lineWidth));
+    const { address, lines } = receiptContacts(biz, billData);
+    if (address) {
+      printer.font('b');
+      thermalAddressLines(address, lineWidth).forEach(line => printer.text(line));
+      printer.font('a');
     }
+    for (const value of lines) {
+      wrapText(value, lineWidth).forEach(line => printer.text(line));
+    }
+    printer.align('lt').text(dashLine);
+    thermalMetadata(billData, lineWidth).forEach(line => printer.text(line));
     printer.text(dashLine);
 
     // Column header with fixed column alignment
@@ -401,11 +361,6 @@ const printReceipt = async (billData) => {
         const rowLines = formatTableRow(num + name, qty, amount, lineWidth);
         rowLines.forEach((l) => printer.text(l));
         if (item.barcode) printer.text(`   Code: ${item.barcode}`);
-
-        const talent = item.staffAssigned || item.staff_assigned;
-        if (talent) {
-          printer.text(`   Served by: ${talent}`);
-        }
       });
     }
 
@@ -432,22 +387,9 @@ const printReceipt = async (billData) => {
       .text(biz.receiptFooter || 'Thank you for visiting!');
 
     if (biz.terms) {
-      const termLines = String(biz.terms).split('\n');
-      termLines.forEach((tLine) => {
-        const trimmed = tLine.trim();
-        if (!trimmed) return;
-        const words = trimmed.split(' ');
-        let curLine = '';
-        words.forEach((w) => {
-          if ((curLine + ' ' + w).trim().length <= lineWidth) {
-            curLine = (curLine + ' ' + w).trim();
-          } else {
-            if (curLine) printer.text(curLine);
-            curLine = w;
-          }
-        });
-        if (curLine) printer.text(curLine);
-      });
+      printer.font('b');
+      wrapText(biz.terms, lineWidth).forEach(line => printer.text(line));
+      printer.font('a');
     } else {
       printer.text('See you soon!');
     }

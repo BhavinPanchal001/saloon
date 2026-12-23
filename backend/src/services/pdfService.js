@@ -18,6 +18,7 @@ function sanitizeText(str, maxLength = 0) {
     .replace(/\)/g, '\\)');
 }
 
+const { contactLines, receiptContacts, receiptDetails, receiptColumns, thermalMetadata, wrapText } = require('../../../shared/receipt.js');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
@@ -28,9 +29,9 @@ const getCompanyInfo = () => {
   return {
     name: biz.name || "Glowy",
     tagline: biz.tagline || "Glow to go with Glowy",
-    address: biz.address || "Kuala Lumpur, Malaysia",
-    phone: biz.phone || "+60 12-345 6789",
-    email: biz.email || "hello@glowy.my",
+    address: biz.address,
+    phone: biz.phone,
+    email: biz.email,
     gstin: biz.taxNumber || "",
     taxNumber: biz.taxNumber || "",
     logoUrl: biz.logoUrl || "",
@@ -194,15 +195,10 @@ function getCachedLogo(logoUrl) {
 
 function generateInvoicePDFBuffer(bill) {
   const COMPANY_INFO = getCompanyInfo();
-  const outletName = sanitizeText(bill.outletName || bill.Outlet?.name || 'Outlet 1', 30);
-  const billNumber = sanitizeText(bill.billNumber || bill.bill_number || 'GL-2026-OT1-0022', 30);
+  const { number, date, time, outlet, servedBy } = receiptDetails(bill);
   const customerName = sanitizeText(bill.customer?.name || bill.customer_name || 'Walk-in Guest', 30);
   const customerPhone = sanitizeText(bill.customer?.phone || bill.customer_phone || '', 20);
   
-  const createdDate = bill.createdAt ? new Date(bill.createdAt) : new Date();
-  const dateStr = sanitizeText(createdDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }));
-  const timeStr = sanitizeText(createdDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase());
-
   const statusRaw = (bill.status || 'paid').toLowerCase();
   const statusLabel = statusRaw === 'paid' ? 'PAID' : statusRaw === 'partially_paid' ? 'PARTIAL' : statusRaw === 'unpaid' ? 'UNPAID' : 'REFUNDED';
 
@@ -237,12 +233,17 @@ function generateInvoicePDFBuffer(bill) {
   commands.push('0.8 0.6 0.15 rg');
   commands.push(`BT /F1 9 Tf 40 766 Td (${sanitizeText(COMPANY_INFO.tagline)}) Tj ET`);
 
-  // Company Address Details (Right Aligned)
+  // Fixed-width contact lines share a right edge, including wrapped addresses.
+  const contacts = contactLines(COMPANY_INFO, bill).flatMap(value => wrapText(value, 66));
+  const contactTop = Math.min(810, Math.max(785, 762 + (contacts.length - 1) * 10));
   commands.push('0.4 0.45 0.55 rg');
-  commands.push(`BT /F1 8 Tf 320 785 Td (${sanitizeText(COMPANY_INFO.address)}) Tj ET`);
-  commands.push(`BT /F1 8 Tf 350 773 Td (${sanitizeText(COMPANY_INFO.phone)}  .  ${sanitizeText(COMPANY_INFO.email)}) Tj ET`);
-  commands.push(`BT /F1 8 Tf 435 761 Td (GSTIN: ${sanitizeText(COMPANY_INFO.gstin)}) Tj ET`);
+  contacts.forEach((line, index) => {
+    const x = 555 - line.length * 8 * 0.6;
+    commands.push(`BT /F3 8 Tf ${x.toFixed(1)} ${contactTop - index * 10} Td (${sanitizeText(line)}) Tj ET`);
+  });
 
+  const headerExtra = Math.max(0, 762 + (contacts.length - 1) * 10 - contactTop);
+  commands.push(`q 1 0 0 1 0 ${-headerExtra} cm`);
   // Gold Divider Line
   commands.push('0.85 0.65 0.13 RG 1.5 w');
   commands.push('40 750 m 555 750 l S');
@@ -269,37 +270,17 @@ function generateInvoicePDFBuffer(bill) {
     commands.push(`BT /F2 8 Tf 45 699 Td ([${statusLabel}]) Tj ET`);
   }
 
-  // Invoice Meta Items (Right Aligned Column)
-  commands.push('0.45 0.5 0.6 rg');
-  commands.push('BT /F1 8 Tf 380 722 Td (INVOICE #) Tj ET');
-  commands.push('BT /F1 8 Tf 400 708 Td (DATE) Tj ET');
-  commands.push('BT /F1 8 Tf 400 694 Td (TIME) Tj ET');
-  commands.push('BT /F1 8 Tf 388 680 Td (OUTLET) Tj ET');
-
-  commands.push('0.1 0.15 0.25 rg');
-  commands.push(`BT /F2 9 Tf 450 722 Td (${billNumber}) Tj ET`);
-  commands.push(`BT /F1 9 Tf 450 708 Td (${dateStr}) Tj ET`);
-  commands.push(`BT /F1 9 Tf 450 694 Td (${timeStr}) Tj ET`);
-  commands.push(`BT /F1 9 Tf 450 680 Td (${outletName}) Tj ET`);
-
-  const talents = [
-    ...new Set(
-      [
-        bill.servedBy,
-        bill.served_by,
-        bill.staffName,
-        ...lineItems.map((it) => it.staffAssigned || it.staff_assigned),
-      ].filter(Boolean)
-    ),
+  const metadata = [
+    ...receiptColumns(`Bill No: ${number}`, time && `Time: ${time}`, 68),
+    ...receiptColumns(`Date: ${date}`, `Outlet: ${outlet}`, 68),
+    ...(servedBy ? wrapText(`Served by: ${servedBy}`, 68) : []),
   ];
-  const servedBy = talents.join(', ');
-
-  if (servedBy) {
-    commands.push('0.55 0.6 0.7 rg');
-    commands.push('BT /F1 8 Tf 375 666 Td (SERVED BY) Tj ET');
-    commands.push('0.1 0.15 0.25 rg');
-    commands.push(`BT /F2 8.5 Tf 450 666 Td (${sanitizeText(servedBy, 25)}) Tj ET`);
-  }
+  commands.push('0.1 0.15 0.25 rg');
+  metadata.forEach((line, index) => {
+    commands.push(`BT /F3 9 Tf 187.8 ${722 - index * 13} Td (${sanitizeText(line)}) Tj ET`);
+  });
+  const extraRows = Math.max(0, metadata.length - 4);
+  commands.push(`1 0 0 1 0 ${-extraRows * 13} cm`);
 
   // --- BILL TO BOX ---
   commands.push('0.97 0.98 0.99 rg');
@@ -318,7 +299,8 @@ function generateInvoicePDFBuffer(bill) {
   }
 
   // --- TABLE HEADER ---
-  const tableTopY = 570;
+  commands.push('Q');
+  const tableTopY = 570 - headerExtra - extraRows * 13;
   commands.push('0.85 0.65 0.13 RG 1.5 w');
   commands.push(`40 ${tableTopY} m 555 ${tableTopY} l S`);
 
@@ -343,19 +325,10 @@ function generateInvoicePDFBuffer(bill) {
     const qty = item.qty || 1;
     const priceStr = sanitizeText(formatCur(item.price));
     const amountStr = sanitizeText(formatCur((Number(item.price) || 0) * qty));
-    const talent = item.staffAssigned || item.staff_assigned;
-
     commands.push('0.2 0.25 0.35 rg');
     commands.push(`BT /F1 9 Tf 45 ${rowY} Td (${idx + 1}) Tj ET`);
 
-    if (talent) {
-      commands.push(`BT /F2 9 Tf 70 ${rowY + 3} Td (${name}) Tj ET`);
-      commands.push('0.5 0.55 0.65 rg');
-      commands.push(`BT /F1 7.5 Tf 70 ${rowY - 7} Td (Served by: ${sanitizeText(talent, 24)}) Tj ET`);
-      commands.push('0.2 0.25 0.35 rg');
-    } else {
-      commands.push(`BT /F2 9 Tf 70 ${rowY} Td (${name}) Tj ET`);
-    }
+    commands.push(`BT /F2 9 Tf 70 ${rowY} Td (${name}) Tj ET`);
 
     // Type Badge
     commands.push('0.5 0.55 0.65 rg');
@@ -369,11 +342,11 @@ function generateInvoicePDFBuffer(bill) {
     commands.push('0.93 0.94 0.96 RG 0.5 w');
     commands.push(`40 ${rowY - 8} m 555 ${rowY - 8} l S`);
 
-    rowY -= 26;
+    rowY -= 19;
   });
 
   // --- TOTALS SECTION ---
-  const totalsY = Math.max(rowY - 15, 340);
+  const totalsY = rowY - 15;
 
   // Subtotal
   commands.push('0.4 0.45 0.55 rg');
@@ -480,9 +453,11 @@ function generateInvoicePDFBuffer(bill) {
   commands.push('0.4 0.45 0.55 rg');
   commands.push(`BT /F1 9 Tf 215 ${footerY + 5} Td (We hope you leave glowing. See you soon!) Tj ET`);
 
-  commands.push('0.6 0.65 0.7 rg');
-  commands.push(`BT /F1 7.5 Tf 205 ${footerY - 12} Td (All services are non-refundable once rendered.) Tj ET`);
-  commands.push(`BT /F1 7.5 Tf 175 ${footerY - 24} Td (This is a computer-generated invoice and does not require a signature.) Tj ET`);
+  commands.push('0.34 0.39 0.48 rg');
+  wrapText(COMPANY_INFO.terms, 120).forEach((line, index) => {
+    const x = (595 - line.length * 6.5 * 0.6) / 2;
+    commands.push(`BT /F3 6.5 Tf ${x.toFixed(1)} ${footerY - 12 - index * 8} Td (${sanitizeText(line)}) Tj ET`);
+  });
 
   const streamContent = commands.join('\n');
   const streamLength = Buffer.byteLength(streamContent);
@@ -501,7 +476,7 @@ function generateInvoicePDFBuffer(bill) {
   addObj('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
   addObj('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
   addObj(
-    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>\nendobj\n'
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R /F3 << /Type /Font /Subtype /Type1 /BaseFont /Courier >> >> >> /Contents 6 0 R >>\nendobj\n'
   );
   addObj('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n');
   addObj('5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n');
@@ -529,15 +504,6 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
   const rightX = pageWidth - 10;
   const contentWidth = rightX - leftX;
 
-  const outletName = sanitizeText(bill.outletName || bill.outlet_name || bill.Outlet?.name || 'Outlet 1');
-  const billNumber = sanitizeText(bill.billNumber || bill.bill_number || 'N/A');
-  const customerName = sanitizeText(bill.customer?.name || bill.customer_name || 'Walk-in Guest');
-  const customerPhone = sanitizeText(bill.customer?.phone || bill.customer_phone || '');
-
-  const createdDate = bill.createdAt ? new Date(bill.createdAt) : new Date();
-  const dateStr = sanitizeText(createdDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }));
-  const timeStr = sanitizeText(createdDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase());
-
   let curSymbol = sanitizeText(bill.currency || 'RM ');
   if (!curSymbol.trim()) curSymbol = 'RM ';
   if (!curSymbol.endsWith(' ')) curSymbol += ' ';
@@ -548,18 +514,6 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
   };
 
   const lineItems = bill.lineItems || bill.line_items || [];
-  const talents = [
-    ...new Set(
-      [
-        bill.servedBy,
-        bill.served_by,
-        bill.staffName,
-        ...lineItems.map((it) => it.staffAssigned || it.staff_assigned || it.staffName),
-      ].filter(Boolean)
-    ),
-  ];
-  const servedBy = talents.join(', ');
-
   const voucherCode = bill.awardedVoucherCode || bill.awarded_voucher_code || bill.awardedVoucher?.code || (bill.awardedVoucher && bill.awardedVoucher.code);
   const voucherAmt = Number(bill.awardedVoucherAmount || bill.awarded_voucher_amount || bill.awardedVoucher?.amount || (bill.awardedVoucher && bill.awardedVoucher.amount) || 0);
 
@@ -569,46 +523,18 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
   const logoDisplayW = is58mm ? 36 : 42;
   const logoDisplayH = logoInfo ? (logoDisplayW * (logoInfo.height / logoInfo.width)) : 0;
 
-  // Split string into wrapped lines respecting word boundaries
-  const wrapText = (text, maxChars) => {
-    if (!text) return [];
-    const words = String(text).split(' ');
-    const lines = [];
-    let currentLine = '';
-    words.forEach((w) => {
-      if (!currentLine) {
-        currentLine = w;
-      } else if ((currentLine + ' ' + w).length <= maxChars) {
-        currentLine += ' ' + w;
-      } else {
-        lines.push(currentLine);
-        currentLine = w;
-      }
-    });
-    if (currentLine) lines.push(currentLine);
-    return lines;
-  };
-
-  // Pre-calculate items lines for height
+  // Wrap item names for the available column width
   const itemColChars = is58mm ? 12 : 16;
-  let itemsHeight = 0;
   const processedItems = lineItems.map((item, idx) => {
     const rawName = (item.itemName || item.item_name || 'Item') + (item.barcode ? ` [${item.barcode}]` : '');
     const nameLines = wrapText(rawName, itemColChars);
     const qty = String(item.qty || 1);
     const price = Number(item.price) || 0;
     const amount = qty * price;
-    const talent = item.staffAssigned || item.staff_assigned || item.staffName;
-
     let unitAbbr = item.productConsumption?.abbr || item.product_consumption?.abbr || '';
     if (!unitAbbr && item.itemType === 'product') {
       unitAbbr = 'PC';
     }
-
-    let h = Math.max(1, nameLines.length) * 9.5;
-    if (unitAbbr) h += 8.5;
-    if (talent) h += 8.5;
-    itemsHeight += h + 3;
 
     return {
       index: idx + 1,
@@ -617,27 +543,11 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
       price,
       amount,
       unitAbbr,
-      talent,
     };
   });
 
-  // Calculate dynamic page height
-  let estimatedHeight = 20;
-  if (showLogo) estimatedHeight += logoDisplayH + 22;
-  estimatedHeight += 70; // Header text
-  estimatedHeight += 50; // Metadata
-  if (servedBy) estimatedHeight += 10;
-  estimatedHeight += 20; // Table header
-  estimatedHeight += itemsHeight;
-  estimatedHeight += 55; // Subtotals
-  estimatedHeight += 30; // Grand total
-  estimatedHeight += 25; // Payment info
-  if (voucherCode && voucherAmt > 0) estimatedHeight += 84; // Next visit voucher box
-  estimatedHeight += 45; // Footer
-  estimatedHeight += 25; // Bottom padding
-
-  const pageHeight = Math.ceil(estimatedHeight);
-  let currentY = pageHeight - 16;
+  // Lay out downwards from zero, then translate to the actual roll length.
+  let currentY = -16;
 
   const commands = [];
   commands.push('0 0 0 rg 0 0 0 RG');
@@ -646,7 +556,7 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
     const text = sanitizeText(str);
     if (!text) return;
     const font = bold ? '/F2' : '/F1';
-    const approxWidth = text.length * size * 0.6;
+    const approxWidth = String(str).replace(/[^\x20-\x7E]/g, '').length * size * 0.6;
     const x = Math.max(leftX, (pageWidth - approxWidth) / 2);
     commands.push(`BT ${font} ${size} Tf ${x.toFixed(1)} ${y.toFixed(1)} Td (${text}) Tj ET`);
   };
@@ -674,23 +584,15 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
     currentY -= 9.5;
   }
 
-  if (COMPANY_INFO.address) {
-    centerText(COMPANY_INFO.address, currentY, 7, false);
-    currentY -= 9;
-  }
-
-  if (COMPANY_INFO.phone) {
-    centerText(`Ph: ${COMPANY_INFO.phone}`, currentY, 7, false);
-    currentY -= 9;
-  }
-
-  if (COMPANY_INFO.taxNumber || COMPANY_INFO.gstin) {
-    centerText(`SST/Reg: ${COMPANY_INFO.taxNumber || COMPANY_INFO.gstin}`, currentY, 7, false);
-    currentY -= 9;
-  }
-
-  centerText(`OUTLET: ${outletName.toUpperCase()}`, currentY, 7.5, true);
-  currentY -= 11;
+  const centeredLines = (value, size, bold = false) => {
+    for (const line of wrapText(value, Math.floor(contentWidth / (size * 0.6)))) {
+      centerText(line, currentY, size, bold);
+      currentY -= size + 2;
+    }
+  };
+  const { address, lines: contactRows } = receiptContacts(COMPANY_INFO, bill);
+  if (address) centeredLines(address, 6.5);
+  for (const value of contactRows) centeredLines(value, 7);
 
   // Divider
   drawDashed(currentY);
@@ -707,11 +609,11 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
     currentY -= 9.5;
   };
 
-  metaRow('Bill No:', billNumber, true);
-  metaRow('Date & Time:', `${dateStr} ${timeStr}`);
-  metaRow('Customer:', customerName, true);
-  if (customerPhone) metaRow('Phone:', customerPhone);
-  if (servedBy) metaRow('Served by:', servedBy, true);
+  const columns = Math.floor(contentWidth / (7.5 * 0.6));
+  for (const line of thermalMetadata(bill, columns)) {
+    commands.push(`BT /F1 7.5 Tf ${leftX} ${currentY.toFixed(1)} Td (${sanitizeText(line)}) Tj ET`);
+    currentY -= 9.5;
+  }
 
   // Divider
   drawDashed(currentY);
@@ -751,12 +653,6 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
     for (let i = 1; i < item.nameLines.length; i++) {
       commands.push(`BT /F2 7.5 Tf ${colItemX} ${currentY.toFixed(1)} Td (${sanitizeText(item.nameLines[i])}) Tj ET`);
       currentY -= 9;
-    }
-
-    // Talent note
-    if (item.talent) {
-      commands.push(`BT /F1 6.5 Tf ${colItemX} ${currentY.toFixed(1)} Td (Served by: ${sanitizeText(item.talent)}) Tj ET`);
-      currentY -= 8;
     }
 
     // Unit rate
@@ -892,12 +788,10 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
   drawDashed(currentY);
   currentY -= 11;
 
-  centerText('THANK YOU FOR VISITING! GLOW TO GO WITH GLOWY', currentY, 7.5, true);
-  currentY -= 9;
-
-  centerText('Services and products once rendered/sold are non-refundable.', currentY, 6, false);
-  currentY -= 8;
-  centerText('Computer generated invoice.', currentY, 6, false);
+  centeredLines(COMPANY_INFO.receiptFooter, 7.5, true);
+  centeredLines(COMPANY_INFO.terms, 5.5);
+  const pageHeight = Math.ceil(10 - currentY);
+  commands.unshift(`1 0 0 1 0 ${pageHeight} cm`);
 
   const streamContent = commands.join('\n');
   const streamBuf = Buffer.from(streamContent);

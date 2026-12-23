@@ -1,3 +1,6 @@
+const { receiptDetails, contactLines } = require('../../../../shared/receipt.js');
+const { getRuntimeBusinessInfo } = require('../../controllers/businessSettingsController');
+
 /**
  * Base Abstract WhatsApp Provider
  */
@@ -94,30 +97,14 @@ class BaseWhatsAppProvider {
    * Shared format across both Meta WhatsApp API and Baileys
    */
   buildBillReceiptText(bill) {
-    const outletName = bill.outletName || bill.Outlet?.name || 'Glowy Saloon';
-    const billNumber = bill.billNumber || bill.bill_number || 'N/A';
+    const { number: billNumber, date, time, outlet, servedBy } = receiptDetails(bill);
+    const business = getRuntimeBusinessInfo();
+    const contacts = contactLines(business, bill).join('\n');
     const customerName = bill.customer?.name || bill.customer_name || 'Valued Customer';
-    const dateStr = bill.createdAt ? new Date(bill.createdAt).toLocaleString('en-IN', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }) : new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
-
     const curSymbol = bill.currency || 'RM';
     const fmt = (num) => this.formatAmount(num, curSymbol);
 
     const lineItems = bill.lineItems || bill.line_items || [];
-    const talents = [
-      ...new Set(
-        [
-          bill.servedBy,
-          bill.served_by,
-          bill.staffName,
-          ...lineItems.map((it) => it.staffAssigned || it.staff_assigned),
-        ].filter(Boolean)
-      ),
-    ];
-    const servedBy = talents.join(', ');
-
     let itemsText = '';
     if (lineItems.length > 0) {
       itemsText = lineItems.map((item, index) => {
@@ -125,9 +112,7 @@ class BaseWhatsAppProvider {
         const qty = item.qty || 1;
         const price = Number(item.price) || 0;
         const totalItemPrice = price * qty;
-        const talent = item.staffAssigned || item.staff_assigned;
-        const talentLine = talent ? `\n   _Served by: ${talent}_` : '';
-        return `${index + 1}. *${name}* x${qty} - ${fmt(totalItemPrice)}${talentLine}`;
+        return `${index + 1}. *${name}* x${qty} - ${fmt(totalItemPrice)}`;
       }).join('\n');
     } else {
       itemsText = '_No items listed_';
@@ -161,12 +146,13 @@ class BaseWhatsAppProvider {
       voucherRewardSection = `\n\n🎉 *SPECIAL GIFT FOR YOUR NEXT VISIT!* 🎁\nYou have received a reward voucher of *${fmt(awardedAmt)} OFF*!\n🎫 *Voucher Code:* *${awardedCode}*\n_Present this code during your next appointment to redeem!_`;
     }
 
-    const message = `🧾 *INVOICE RECEIPT* - ${outletName}
+    const message = `🧾 *INVOICE RECEIPT* - ${business.name}
+${contacts}
 
-Hello *${customerName}*, thank you for choosing ${outletName}! Here is your bill details:
+Hello *${customerName}*, thank you for choosing ${business.name}! Here are your bill details:
 
-📌 *Bill No:* ${billNumber}
-📅 *Date:* ${dateStr}${servedBy ? `\n✂️ *Served by:* ${servedBy}` : ''}
+📌 *Bill No:* ${billNumber}    ${time}
+📅 *Date:* ${date}    *Outlet:* ${outlet}${servedBy ? `\n✂️ *Served by:* ${servedBy}` : ''}
 
 🛍️ *SERVICES & PRODUCTS:*
 ${itemsText}
@@ -178,7 +164,7 @@ ${discountAmount > 0 ? `*Discount:* -${fmt(discountAmount)}\n` : ''}${voucherDis
 💳 *Payment Mode:* ${paymentMethod}${loyaltySection}${voucherRewardSection}
 
 ✨ Thank you for visiting us! We hope to see you again soon.
-For any queries, please contact ${outletName}.`;
+For any queries, please contact ${business.name}.`;
 
     return message;
   }

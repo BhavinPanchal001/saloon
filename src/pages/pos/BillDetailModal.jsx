@@ -1,26 +1,11 @@
+import { ReceiptDetails } from "../../components/pos/ReceiptDetails";
 import { useEffect, useState } from "react";
-import { X, Calendar, User, MapPin, Package, Scissors, CreditCard, Info, MessageCircle } from "lucide-react";
+import { X, User, Package, Scissors, CreditCard, MessageCircle } from "lucide-react";
 import { formatCurrency } from "../../utils/format";
 import { createPortal } from "react-dom";
 import { getUnitAbbr } from "../../utils/unitConversion";
 import { fetchProductsFromAPI, sendWhatsAppBillAPI } from "../../services/api";
 import { useToastStore } from "../../stores/toastStore";
-
-const formatDate = (iso) => {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-IN", {
-    day: "2-digit", month: "short", year: "numeric",
-  });
-};
-
-const formatTime = (iso) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-};
 
 export function BillDetailModal({ bill, onClose }) {
   const [productMasters, setProductMasters] = useState([]);
@@ -89,35 +74,10 @@ export function BillDetailModal({ bill, onClose }) {
 
         <div className="mt-6 flex-1 overflow-y-auto pr-2 custom-scrollbar">
           {/* Info Grid */}
-          <div className="grid grid-cols-2 gap-4 mb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
             <div className="glass-card !p-4 bg-navy-50/30">
               <p className="text-[10px] font-black uppercase tracking-widest text-navy-400 mb-3">Transaction Info</p>
-              <div className="space-y-2.5">
-                <div className="flex items-center gap-3 text-sm">
-                  <Info size={14} className="text-navy-400" />
-                  <span className="font-bold text-navy-900">#{bill.billNumber}</span>
-                </div>
-                <div className="flex items-center gap-3 text-sm">
-                  <Calendar size={14} className="text-navy-400" />
-                  <span className="text-navy-700">{formatDate(bill.createdAt)} at {formatTime(bill.createdAt)}</span>
-                </div>
-                <div className="flex items-center gap-3 text-sm">
-                  <MapPin size={14} className="text-navy-400" />
-                  <span className="text-navy-700">{bill.outletName}</span>
-                </div>
-                {(() => {
-                  const servedBy = bill.servedBy || bill.served_by || bill.staffName || [
-                    ...new Set((bill.lineItems || []).map((it) => it.staffAssigned || it.staff_assigned).filter(Boolean)),
-                  ].join(', ');
-                  if (!servedBy) return null;
-                  return (
-                    <div className="flex items-center gap-3 text-sm">
-                      <Sparkles size={14} className="text-amber-500" />
-                      <span className="text-navy-700">Served by <strong className="text-navy-900">{servedBy}</strong></span>
-                    </div>
-                  );
-                })()}
-              </div>
+              <div className="text-sm"><ReceiptDetails bill={bill} /></div>
             </div>
             <div className="glass-card !p-4 bg-navy-50/30">
               <p className="text-[10px] font-black uppercase tracking-widest text-navy-400 mb-3">Customer Info</p>
@@ -159,7 +119,6 @@ export function BillDetailModal({ bill, onClose }) {
                 <thead>
                   <tr className="bg-navy-50/50 border-b border-navy-100">
                     <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-navy-600">Item</th>
-                    <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-navy-600">Served By</th>
                     <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-navy-600 text-center">Qty</th>
                     <th className="px-4 py-3 text-[10px] font-black uppercase tracking-widest text-navy-600 text-right">Price</th>
                   </tr>
@@ -174,23 +133,8 @@ export function BillDetailModal({ bill, onClose }) {
                           </div>
                           <div>
                             <p className="text-sm font-bold text-navy-900">{item.itemName}</p>
-                            {item.staffAssigned && (
-                              <p className="text-xs text-slate-500 font-medium sm:hidden">
-                                Served by: {item.staffAssigned}
-                              </p>
-                            )}
                           </div>
                         </div>
-                      </td>
-                      <td className="px-4 py-4">
-                        {item.staffAssigned ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-100">
-                            <span className="h-1.5 w-1.5 rounded-full bg-indigo-500" />
-                            {item.staffAssigned}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-slate-400">—</span>
-                        )}
                       </td>
                       <td className="px-4 py-4 text-center">
                         <span className="text-sm font-bold text-navy-900">

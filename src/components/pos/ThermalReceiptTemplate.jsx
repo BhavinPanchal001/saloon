@@ -1,23 +1,5 @@
-import React, { useMemo } from "react";
 import { COMPANY_INFO, getFullImageUrl } from "../../utils/companyInfo";
-
-const formatDate = (iso) => {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
-};
-
-const formatTime = (iso) => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
-};
+import { ReceiptContacts, ReceiptDetails } from "./ReceiptDetails";
 
 const formatAmt = (val) => {
   const num = Number(val) || 0;
@@ -28,24 +10,13 @@ const formatAmt = (val) => {
  * Clean, high-contrast POS Thermal Receipt Template with RM (Malaysian Ringgit)
  * Perfectly scaled for 80mm (48 chars / ~300px) and 58mm (32 chars / ~220px) thermal printers.
  */
-export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters = [], logoUrl = null }) {
+export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters = [], logoUrl = null, business = COMPANY_INFO }) {
   if (!bill) return null;
 
   const is58mm = Number(paperWidth) === 32 || String(paperWidth).includes("58");
   const lineItems = bill.lineItems || bill.line_items || [];
-  const effectiveLogoUrl = logoUrl || COMPANY_INFO.logoUrl;
-  const showLogo = COMPANY_INFO.showLogoOnReceipt !== false;
-
-  const servedBy = useMemo(() => {
-    if (bill.servedBy || bill.served_by || bill.staffName) {
-      return bill.servedBy || bill.served_by || bill.staffName;
-    }
-    const talents = lineItems
-      .map((item) => item.staffAssigned || item.staff_assigned || item.staffName)
-      .filter(Boolean);
-    const unique = [...new Set(talents)];
-    return unique.length > 0 ? unique.join(", ") : null;
-  }, [bill, lineItems]);
+  const effectiveLogoUrl = logoUrl || business.logoUrl;
+  const showLogo = business.showLogoOnReceipt !== false;
 
   return (
     <div
@@ -54,7 +25,7 @@ export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters =
         is58mm ? "w-[58mm] max-w-[58mm] text-[10px] p-2 leading-tight" : "w-[80mm] max-w-[80mm] text-[11px] p-3 leading-snug"
       }`}
       style={{
-        fontFamily: "'Courier New', Courier, 'Lucida Console', Monaco, monospace",
+        fontFamily: "'Courier New', 'Liberation Mono', 'DejaVu Sans Mono', Courier, 'Lucida Console', Monaco, monospace",
         color: "#000000",
         backgroundColor: "#ffffff",
       }}
@@ -65,7 +36,7 @@ export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters =
           <div className="flex justify-center pb-1">
             <img
               src={getFullImageUrl(effectiveLogoUrl)}
-              alt={COMPANY_INFO.name || "Salon Logo"}
+              alt={business.name || "Salon Logo"}
               className={`object-contain filter grayscale contrast-125 mx-auto ${
                 is58mm ? "max-h-12 max-w-[120px]" : "max-h-14 max-w-[150px]"
               }`}
@@ -73,31 +44,14 @@ export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters =
           </div>
         )}
         <h1 className={`${is58mm ? "text-sm" : "text-base"} font-black tracking-widest uppercase`}>
-          {COMPANY_INFO.name || "GLOWY"}
+          {business.name || "GLOWY"}
         </h1>
-        {COMPANY_INFO.tagline && (
-          <p className="text-[9px] text-black/80 font-normal italic">{COMPANY_INFO.tagline}</p>
+        {business.tagline && (
+          <p className="text-[9px] text-black/80 font-normal italic">{business.tagline}</p>
         )}
-        {(bill.outlet?.address || bill.outletAddress || COMPANY_INFO.address) && (
-          <p className="text-[9px] text-black/90 mt-0.5">
-            {bill.outlet?.address || bill.outletAddress || COMPANY_INFO.address}
-          </p>
-        )}
-        {(bill.outlet?.phone || bill.outletPhone || COMPANY_INFO.phone) && (
-          <p className="text-[9px] text-black/90">
-            Ph: {bill.outlet?.phone || bill.outletPhone || COMPANY_INFO.phone}
-          </p>
-        )}
-        {(COMPANY_INFO.taxNumber || COMPANY_INFO.gstin) && (
-          <p className="text-[9px] text-black/90">
-            SST/Reg: {COMPANY_INFO.taxNumber || COMPANY_INFO.gstin}
-          </p>
-        )}
-        {bill.outletName && (
-          <p className="text-[9px] font-bold text-black uppercase mt-0.5">
-            Outlet: {bill.outletName || bill.outlet_name}
-          </p>
-        )}
+        <div className="text-[9px] text-black/90">
+          <ReceiptContacts business={business} bill={bill} addressClassName={is58mm ? "text-[8px]" : ""} />
+        </div>
       </div>
 
       {/* ─── Dashed Separator ─── */}
@@ -105,15 +59,8 @@ export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters =
 
       {/* ─── Receipt Metadata ─── */}
       <div className="space-y-0.5 text-[10px]">
-        <div className="flex justify-between">
-          <span>Bill No:</span>
-          <span className="font-bold">{bill.billNumber || bill.bill_number}</span>
-        </div>
-        <div className="flex justify-between">
-          <span>Date & Time:</span>
-          <span>
-            {formatDate(bill.createdAt || bill.created_at)} {formatTime(bill.createdAt || bill.created_at)}
-          </span>
+        <div className={is58mm ? "text-[8.5px]" : ""}>
+          <ReceiptDetails bill={bill} compact />
         </div>
         <div className="flex justify-between">
           <span>Customer:</span>
@@ -125,12 +72,6 @@ export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters =
             <span>{bill.customer?.phone || bill.customer_phone}</span>
           </div>
         )}
-        {servedBy && (
-          <div className="flex justify-between">
-            <span>Served by:</span>
-            <span className="font-bold">{servedBy}</span>
-          </div>
-        )}
       </div>
 
       {/* ─── Dashed Separator ─── */}
@@ -138,10 +79,10 @@ export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters =
 
       {/* ─── Line Items Header ─── */}
       <div className="flex justify-between font-bold text-[10px] pb-0.5">
-        <span className="w-5">#</span>
+        <span className="w-4">#</span>
         <span className="flex-1 text-left">ITEM</span>
-        <span className="w-10 text-right pr-2">QTY</span>
-        <span className="w-24 text-right">AMOUNT</span>
+        <span className="w-6 text-right pr-1">QTY</span>
+        <span className="w-[68px] text-right">AMOUNT</span>
       </div>
       <div className="border-t border-dashed border-black mb-1" />
 
@@ -152,8 +93,6 @@ export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters =
           const qty = Number(item.qty || 1);
           const price = Number(item.price || 0);
           const amount = qty * price;
-          const talent = item.staffAssigned || item.staff_assigned || item.staffName;
-
           // Unit abbr for products if available
           let unitAbbr = item.productConsumption?.abbr || "";
           if (!unitAbbr && item.itemType === "product" && productMasters?.length) {
@@ -165,23 +104,18 @@ export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters =
 
           return (
             <div key={idx} className="flex justify-between items-start text-[10px]">
-              <span className="w-5 text-black/70">{idx + 1}.</span>
-              <div className="flex-1 pr-1">
+              <span className="w-4 text-black/70">{idx + 1}.</span>
+              <div className="flex-1 min-w-0 pr-1 [overflow-wrap:anywhere]">
                 <span className="font-semibold">{name}</span>
                 {item.barcode && <div className="text-[9px] text-black/70">Code: {item.barcode}</div>}
-                {talent && (
-                  <div className="text-[9px] text-black/80 font-medium">
-                    Served by: {talent}
-                  </div>
-                )}
                 {unitAbbr && (
                   <div className="text-[9px] text-black/70">
                     @ {formatAmt(price)}/{unitAbbr}
                   </div>
                 )}
               </div>
-              <span className="w-10 text-right pr-2">{qty}</span>
-              <span className="w-24 text-right font-bold">{formatAmt(amount)}</span>
+              <span className="w-6 text-right pr-1">{qty}</span>
+              <span className="w-[68px] text-right font-bold">{formatAmt(amount)}</span>
             </div>
           );
         })}
@@ -305,10 +239,10 @@ export function ThermalReceiptTemplate({ bill, paperWidth = 48, productMasters =
       {/* ─── Footer & Barcode/Thank You ─── */}
       <div className="border-t border-dashed border-black my-1.5 pt-1 text-center space-y-1">
         <p className="font-bold text-[10px] uppercase">
-          {COMPANY_INFO.receiptFooter || "THANK YOU FOR YOUR VISIT!"}
+          {business.receiptFooter || "THANK YOU FOR YOUR VISIT!"}
         </p>
-        <p className="text-[8px] text-black/60 pt-0.5">
-          {COMPANY_INFO.terms || "Services and products once rendered/sold are non-refundable. Computer generated invoice."}
+        <p className="text-[7.5px] text-black/80 pt-0.5 whitespace-pre-line [overflow-wrap:anywhere]">
+          {business.terms || "Services and products once rendered/sold are non-refundable. Computer generated invoice."}
         </p>
       </div>
     </div>
