@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { PayrollRecords } from './PayrollRecords';
+import { useAuthStore } from '../../../stores/authStore';
 import { Link } from 'react-router-dom';
 import { Calculator, CalendarDays, CheckCircle2, ChevronLeft, ClipboardList, Download, FileCheck2, Info, Loader2, Plus, Save, Search, Settings2, ShieldCheck, Trash2, Users, Wallet, X } from 'lucide-react';
 import { fetchPayroll, fetchSalaryCalculation, previewSalary, saveSalaryCalculation, fetchOutletsFromAPI } from '../../../services/api';
@@ -12,7 +14,7 @@ const previousMonth = () => { const parts = new Intl.DateTimeFormat('en-CA', { t
 const monthLabel = month => new Date(`${month}-01T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'Asia/Kolkata' });
 const titles = { present: 'Present', half_day: 'Half day', absent: 'Absent', not_marked: 'Unmarked', paid_leave: 'Paid leave', unpaid_leave: 'Unpaid leave', holiday: 'Holiday', weekly_off: 'Weekly off', no_contract: 'No contract' };
 const colors = { present: 'border-emerald-100 bg-emerald-50 text-emerald-800', half_day: 'border-amber-100 bg-amber-50 text-amber-800', absent: 'border-rose-100 bg-rose-50 text-rose-800', not_marked: 'border-orange-200 bg-orange-50 text-orange-800', paid_leave: 'border-blue-100 bg-blue-50 text-blue-800', unpaid_leave: 'border-rose-100 bg-rose-50 text-rose-800', holiday: 'border-violet-100 bg-violet-50 text-violet-800', weekly_off: 'border-slate-100 bg-slate-50 text-slate-500', no_contract: 'border-slate-100 bg-white text-slate-400' };
-function Badge({ status }) { return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${status === 'finalized' ? 'bg-emerald-50 text-emerald-800' : status === 'draft' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{status === 'not_calculated' ? 'Not calculated' : status === 'finalized' ? 'Finalized' : status === 'preview' ? 'Preview' : 'Draft'}</span>; }
+function Badge({ status }) { return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${status === 'finalized' ? 'bg-emerald-50 text-emerald-800' : status === 'draft' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{status === 'not_calculated' ? 'Not calculated' : status === 'paid' ? 'Paid' : status === 'finalized' ? 'Approved' : status === 'preview' ? 'Preview' : 'Draft'}</span>; }
 function Stat({ icon: Icon, label, value, color = 'text-navy-800', accent = 'bg-navy-50' }) { return <div className="rounded-2xl border border-slate-100 bg-white p-4 shadow-sm"><div className="flex items-center justify-between gap-2"><span className="text-sm text-slate-500">{label}</span><span className={`rounded-lg p-2 ${accent}`}><Icon className={`h-4 w-4 ${color}`} /></span></div><p className={`mt-2 text-xl font-bold tabular-nums ${color}`}>{value}</p></div>; }
 function EmployeeCalculation({ entry, busy, onRecalculate, onSave }) {
   const c = entry.calculation;
@@ -32,14 +34,16 @@ function EmployeeCalculation({ entry, busy, onRecalculate, onSave }) {
   const summary = [['Calendar days', c.summary.calendarDays], ['Contract-covered days', c.summary.coveredDays], ['Present', c.summary.counts.present || 0], ['Half days', c.summary.counts.half_day || 0], ['Paid leave', c.summary.counts.paid_leave || 0], ['Unpaid leave', c.summary.counts.unpaid_leave || 0], ['Absent', c.summary.counts.absent || 0], ['Weekly offs', c.summary.counts.weekly_off || 0], ['Holidays', c.summary.counts.holiday || 0], ['Payable units', c.summary.payableUnits], ['Worked hours', c.summary.workedHours], ['Scheduled hours', c.summary.scheduledHours]];
   const locked = entry.status === 'finalized';
   return <article className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-4"><div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-100 font-bold text-navy-800">{c.employee.name.split(' ').map(n => n[0]).slice(0, 2).join('')}</div><div><h2 className="font-bold text-navy-900">{c.employee.name}</h2><p className="text-xs text-slate-500">{c.employee.code} · {monthLabel(c.month)}</p></div><Badge status={entry.status || 'preview'} /></div><div className="flex flex-wrap gap-2">{!locked && <><button className={secondary} disabled={busy} onClick={() => setAdjusting(v => !v)}><Settings2 className="h-4 w-4" /> Adjust</button><button className={secondary} disabled={busy || adjustmentsDirty} title={adjustmentsDirty ? "Recalculate adjustments before saving" : undefined} onClick={() => onSave(false)}><Save className="h-4 w-4" /> Save draft</button><button className={primary} disabled={busy || adjustmentsDirty || !!c.issues.length} title={adjustmentsDirty ? "Recalculate adjustments before finalizing" : undefined} onClick={() => onSave(true)}><ShieldCheck className="h-4 w-4" /> Finalize</button></>}</div></header>
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60 px-5 py-4"><div className="flex items-center gap-3"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-navy-100 font-bold text-navy-800">{c.employee.name.split(' ').map(n => n[0]).slice(0, 2).join('')}</div><div><h2 className="font-bold text-navy-900">{c.employee.name}</h2><p className="text-xs text-slate-500">{c.employee.code} · {monthLabel(c.month)}</p></div><Badge status={entry.payment ? 'paid' : entry.status || 'preview'} /></div><div className="flex flex-wrap gap-2">{!locked && <><button className={secondary} disabled={busy} onClick={() => setAdjusting(v => !v)}><Settings2 className="h-4 w-4" /> Adjust</button><button className={secondary} disabled={busy || adjustmentsDirty} title={adjustmentsDirty ? "Recalculate adjustments before saving" : undefined} onClick={() => onSave(false)}><Save className="h-4 w-4" /> Save draft</button><button className={primary} disabled={busy || adjustmentsDirty || !!c.issues.length} title={adjustmentsDirty ? "Recalculate adjustments before finalizing" : undefined} onClick={() => onSave(true)}><ShieldCheck className="h-4 w-4" /> Finalize</button></>}</div></header>
     <div className="space-y-5 p-5">
       <div className="grid gap-6 lg:grid-cols-3"><section><h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-navy-900"><CalendarDays className="h-4 w-4" /> Attendance summary</h3><dl className="space-y-2">{summary.map(([name, value]) => <div key={name} className="flex justify-between gap-3 text-sm"><dt className="text-slate-500">{name}</dt><dd className="font-semibold tabular-nums text-navy-900">{value}</dd></div>)}</dl></section>
-      {[['Earnings breakdown', c.earnings, c.totals.earnings, false], ['Deductions breakdown', c.deductions, c.totals.deductions, true]].map(([title, lines, total, deduct]) => <section key={title} className="flex flex-col"><h3 className="mb-3 text-sm font-bold text-navy-900">{title}</h3><div className="flex-1 space-y-3">{lines.length ? lines.map((line, i) => <div key={i} className={`rounded-lg p-2 ${line.adjustment ? 'bg-blue-50/60' : deduct ? 'bg-rose-50/40' : 'bg-slate-50/60'}`}><div className="flex items-start justify-between gap-3 text-sm"><span className="font-medium text-navy-900">{line.name}</span><span className={`shrink-0 font-semibold tabular-nums ${deduct ? 'text-rose-600' : 'text-emerald-700'}`}>{deduct ? '−' : '+'}{formatCurrency(line.amount)}</span></div></div>) : <p className="text-sm text-slate-500">No components</p>}</div><div className={`mt-4 flex justify-between border-t pt-3 text-sm font-bold ${deduct ? 'text-rose-600' : 'text-emerald-700'}`}><span>Total {deduct ? 'deductions' : 'earnings'}</span><span>{formatCurrency(total)}</span></div></section>)}</div>
+      {[['Earnings breakdown', c.earnings, c.totals.earnings, false], ['Deductions breakdown', c.deductions, c.totals.deductions, true]].map(([title, lines, total, deduct]) => <section key={title} className="flex flex-col"><h3 className="mb-3 text-sm font-bold text-navy-900">{title}</h3><div className="flex-1 space-y-3">{lines.length ? lines.map((line, i) => <div key={i} className={`rounded-lg p-2 ${line.adjustment ? 'bg-blue-50/60' : deduct ? 'bg-rose-50/40' : 'bg-slate-50/60'}`}><div className="flex items-start justify-between gap-3 text-sm"><span className="font-medium text-navy-900">{line.name}<small className="block text-slate-500">{line.basis}</small></span><span className={`shrink-0 font-semibold tabular-nums ${deduct ? 'text-rose-600' : 'text-emerald-700'}`}>{deduct ? '−' : '+'}{formatCurrency(line.amount)}</span></div></div>) : <p className="text-sm text-slate-500">No components</p>}</div><div className={`mt-4 flex justify-between border-t pt-3 text-sm font-bold ${deduct ? 'text-rose-600' : 'text-emerald-700'}`}><span>Total {deduct ? 'deductions' : 'earnings'}</span><span>{formatCurrency(total)}</span></div></section>)}</div>
       {adjustmentsDirty && !locked && <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">Recalculate your adjustments before saving or finalizing this salary.</p>}
       {adjusting && !locked && <section className="space-y-3 rounded-xl border border-blue-100 bg-blue-50/40 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold text-navy-900">Bonus and extra deductions</h3><div className="flex flex-wrap gap-2"><button className={secondary} disabled={busy || adjustments.length >= 30} onClick={() => setAdjustments(a => [...a, { type: 'earning', name: 'Bonus', amount: '', reason: '' }])}><Plus className="h-4 w-4" /> Add bonus</button><button className={secondary} disabled={busy || adjustments.length >= 30} onClick={() => setAdjustments(a => [...a, { type: 'deduction', name: 'Extra deduction', amount: '', reason: '' }])}><Plus className="h-4 w-4" /> Add extra deduction</button></div></div><p className="text-sm text-slate-500">Enter verified amounts and a reason for each adjustment. Recalculate to apply them to the salary preview.</p>{adjustmentError && <p role="alert" className="text-sm text-rose-700">{adjustmentError}</p>}{adjustments.map((a, i) => <div key={i} className="grid gap-2 md:grid-cols-[150px_1fr_120px_1.5fr_36px]">{[['type', 'select'], ['name', 'Name'], ['amount', 'Amount'], ['reason', 'Reason / reference']].map(([key, hint]) => key === 'type' ? <select key={key} aria-label="Adjustment type" className={control} value={a.type} onChange={e => setAdjustments(rows => rows.map((r, k) => k === i ? { ...r, type: e.target.value, name: ['Bonus', 'Extra deduction'].includes(r.name) ? (e.target.value === 'earning' ? 'Bonus' : 'Extra deduction') : r.name } : r))}><option value="earning">Bonus / earning</option><option value="deduction">Extra deduction</option></select> : <input key={key} aria-label={hint} placeholder={hint} type={key === 'amount' ? 'number' : 'text'} min={key === 'amount' ? '0.01' : undefined} step={key === 'amount' ? '.01' : undefined} maxLength={key === 'name' ? 150 : key === 'reason' ? 1000 : undefined} className={control + ' min-w-0'} value={a[key]} onChange={e => setAdjustments(rows => rows.map((r, k) => k === i ? { ...r, [key]: e.target.value } : r))} />)}<button aria-label="Remove adjustment" className="text-rose-600" onClick={() => setAdjustments(rows => rows.filter((_, k) => k !== i))}><Trash2 className="h-4 w-4" /></button></div>)}<button className={primary} disabled={busy} onClick={applyAdjustments}>Recalculate with adjustments</button></section>}
       <section className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4"><h3 className="mb-3 text-sm font-bold text-navy-900">Final calculation</h3><div className="space-y-2 text-sm"><div className="flex justify-between"><span className="text-slate-600">Total earnings</span><span className="font-semibold text-emerald-700">{formatCurrency(c.totals.earnings)}</span></div><div className="flex justify-between"><span className="text-slate-600">Total deductions</span><span className="font-semibold text-rose-600">−{formatCurrency(c.totals.deductions)}</span></div><div className="flex justify-between border-t border-emerald-200 pt-3 text-base font-bold text-navy-900"><span>Net salary {locked ? '' : '(preview)'}</span><span>{formatCurrency(c.totals.net)}</span></div></div></section>
       <section><h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-navy-900"><CalendarDays className="h-4 w-4" /> Daily attendance breakdown</h3><div className="overflow-x-auto"><div className="min-w-[580px]"><div className="mb-2 grid grid-cols-7 gap-1.5 text-center text-xs font-semibold text-slate-500">{['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d => <div key={d}>{d}</div>)}</div><div className="grid grid-cols-7 gap-1.5">{Array.from({ length: firstDay }, (_, i) => <div key={`empty${i}`} />)}{c.ledger.map(d => <div key={d.date} title={`${d.date} · ${d.contractCode || 'No contract'} · ${d.workedMinutes} / ${d.scheduledMinutes} minutes · unpaid deduction ${formatCurrency(d.loss)}`} className={`min-h-[80px] rounded-lg border p-2 text-center ${colors[d.status] || colors.not_marked}`}><div className="text-xs font-semibold">{Number(d.date.slice(-2))}</div><div className="mt-1 text-xs font-semibold">{titles[d.status] || d.status}</div>{d.scheduledMinutes > 0 && <div className="mt-1 text-[11px] opacity-80">{Math.floor(d.workedMinutes / 60)}h {Math.round(d.workedMinutes % 60)}m</div>}{d.leaveName && <div className="text-[11px]">{d.leaveName}</div>}</div>)}</div></div></div><div className="mt-3 flex flex-wrap gap-3 text-xs text-slate-500">{Object.keys(c.summary.counts).map(key => <span key={key} className="inline-flex items-center gap-1"><span className={`h-2.5 w-2.5 rounded border ${colors[key]}`} />{titles[key] || key}</span>)}</div><button className="mt-4 text-sm font-semibold text-navy-700 hover:underline" onClick={() => setDaily(v => !v)}>{daily ? 'Hide' : 'Show'} daily calculation details</button>{daily && <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr>{['Date','Contract','Status','Paid fraction','Minutes worked / scheduled','Contract earnings','Unpaid deduction'].map(v => <th className="p-2" key={v}>{v}</th>)}</tr></thead><tbody>{c.ledger.map(d => <tr key={d.date} className="border-b border-slate-100"><td className="whitespace-nowrap p-2">{d.date}</td><td className="p-2 text-xs">{d.contractCode || '—'}</td><td className="p-2">{titles[d.status]}</td><td className="p-2">{d.factor}</td><td className="p-2">{Math.round(d.workedMinutes)} / {d.scheduledMinutes}</td><td className="p-2">{formatCurrency(d.earnings)}</td><td className="p-2 text-rose-600">{formatCurrency(d.loss)}</td></tr>)}</tbody></table></div>}</section>
+      {c.commissions?.length > 0 && <details className="rounded-xl border p-3 text-sm"><summary>Service commission details</summary>
+        {c.commissions.map(item => <p key={item.lineId}>Bill #{item.billId} · {item.service} · {item.share}% share · {formatCurrency(item.amount)}</p>)}</details>}
       <details className="rounded-xl border border-slate-100 p-3"><summary className="cursor-pointer text-sm font-semibold text-navy-900">Contract sources and calculation notes</summary><div className="mt-3 space-y-2 text-sm text-slate-500">{c.segments.map(s => <p key={s.contractId}>{s.code}, version {s.version}: {s.from} to {s.to}. Divisor: {s.divisor}; {s.days} covered calendar days.</p>)}<p>Salary divisor: {c.policy.divisor} · Attendance method: {c.policy.shortHours} · Percentage deductions: attendance-adjusted {c.policy.deductionBase} · Fixed deductions: {c.policy.prorateFixedDeductions ? c.policy.divisor : 'calendar'} divisor.</p>{c.warnings.map((w, i) => <p key={i}>{w}</p>)}</div></details>
     </div></article>;
 }
@@ -48,21 +52,23 @@ import { PageHeader } from '../../../components/ui/PageHeader';
 import { ListStatsBar, ListFilterBar } from '../../../components/ui/ListLayout';
 
 export default function SalaryPage() {
+  const owner = useAuthStore(state => state.user?.role === 'super_admin' && !state.user?.outlet_id);
   const [month, setMonth] = useState(previousMonth), [employees, setEmployees] = useState([]), [outlets, setOutlets] = useState([]), [outlet, setOutlet] = useState(''), [search, setSearch] = useState(''), [statusFilter, setStatusFilter] = useState(''), [selection, setSelection] = useState([]), [entries, setEntries] = useState([]), [details, setDetails] = useState(false), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState(''), [message, setMessage] = useState('');
   const load = useCallback(async () => { const rows = await fetchPayroll(month); setEmployees(rows); return rows; }, [month]);
   useEffect(() => { let active = true; setLoading(true); setEmployees([]); setMessage(''); setDetails(false); setEntries([]); setSelection([]); setError(''); fetchPayroll(month).then(rows => { if (active) setEmployees(rows); }).catch(e => { if (active) { setEmployees([]); setError(e.message); } }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [month]);
   useEffect(() => { fetchOutletsFromAPI().then(rows => setOutlets(Array.isArray(rows) ? rows : rows?.data || [])).catch(() => {}); }, []);
 
   const baseVisible = employees.filter(e => (!outlet || String(e.outletId) === outlet) && `${e.name} ${e.code}`.toLowerCase().includes(search.toLowerCase()));
-  const visible = baseVisible.filter(e => !statusFilter || e.status === statusFilter);
+  const visible = baseVisible.filter(e => !statusFilter || (e.payment ? 'paid' : e.status) === statusFilter);
   const totals = baseVisible.reduce((t, e) => ({
     gross: t.gross + Number(e.totals?.earnings || 0),
     deductions: t.deductions + Number(e.totals?.deductions || 0),
     net: t.net + Number(e.totals?.net || 0),
-    finalized: t.finalized + (e.status === 'finalized' ? 1 : 0),
+    paid: t.paid + (e.payment ? 1 : 0),
+    finalized: t.finalized + (e.status === 'finalized' && !e.payment ? 1 : 0),
     draft: t.draft + (e.status === 'draft' ? 1 : 0),
     notCalculated: t.notCalculated + (e.status === 'not_calculated' ? 1 : 0),
-  }), { gross: 0, deductions: 0, net: 0, finalized: 0, draft: 0, notCalculated: 0 });
+  }), { gross: 0, deductions: 0, net: 0, paid: 0, finalized: 0, draft: 0, notCalculated: 0 });
 
   const run = async targetIds => {
     setBusy(true); setError(''); setMessage('');
@@ -84,11 +90,11 @@ export default function SalaryPage() {
   const save = async (index, finalize) => {
     const entry = entries[index];
     if (!entry.sourceHash) { setError('Recalculate this saved draft before saving or finalizing it.'); return; }
-    if (finalize && !window.confirm(`Finalize ${entry.calculation.employee.name}'s salary for ${monthLabel(month)} at ${formatCurrency(entry.calculation.totals.net)}? This locks the result.`)) return;
+    if (finalize && !window.confirm(`Approve and finalize ${entry.calculation.employee.name}'s salary for ${monthLabel(month)} at ${formatCurrency(entry.calculation.totals.net)}? This locks the amount. Payment is recorded separately.`)) return;
     setBusy(true); setError(''); setMessage('');
     try { const saved = await saveSalaryCalculation(entry.calculation.employee.id, { month, adjustments: entry.calculation.adjustments, revision: entry.revision, sourceHash: entry.sourceHash, finalize }); setEntries(rows => rows.map((r, i) => i === index ? { ...saved, sourceHash: entry.sourceHash } : r)); setMessage(finalize ? 'Salary finalized. Payment has not been recorded.' : 'Calculation saved as a draft.'); await load(); } catch (err) { setError(err.message); } finally { setBusy(false); }
   };
-  const exportCsv = () => { const safe = v => `"${String(v ?? '').replace(/^[=+@-]/, "'$&").replaceAll('"', '""')}"`; const rows = [['Employee','Code','Month','Status','Earnings','Deductions','Net'], ...visible.map(e => [e.name,e.code,month,e.status,e.totals?.earnings || '',e.totals?.deductions || '',e.totals?.net || ''])]; const url = URL.createObjectURL(new Blob([rows.map(r => r.map(safe).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8;' })); const a = document.createElement('a'); a.href = url; a.download = `payroll-${month}.csv`; a.click(); URL.revokeObjectURL(url); };
+  const exportCsv = () => { const safe = v => `"${String(v ?? '').replace(/^[=+@-]/, "'$&").replaceAll('"', '""')}"`; const rows = [['Employee','Code','Month','Status','Earnings','Deductions','Net','Paid on','Method','Reference','Recorded by'], ...visible.map(e => [e.name,e.code,month,e.payment?'paid':e.status,e.totals?.earnings || '',e.totals?.deductions || '',e.totals?.net || '',e.payment?.paid_on,e.payment?.method,e.payment?.reference,e.payment?.recorded_name])]; const url = URL.createObjectURL(new Blob([rows.map(r => r.map(safe).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8;' })); const a = document.createElement('a'); a.href = url; a.download = `payroll-${month}.csv`; a.click(); URL.revokeObjectURL(url); };
 
   return (
     <div className="space-y-3 pb-6">
@@ -135,7 +141,8 @@ export default function SalaryPage() {
             searchPlaceholder="Search employees by name or code..."
             statusOptions={[
               { value: '', label: 'All', count: baseVisible.length },
-              { value: 'finalized', label: 'Finalized', count: totals.finalized },
+              { value: 'finalized', label: 'Approved', count: totals.finalized },
+              { value: 'paid', label: 'Paid', count: totals.paid },
               { value: 'draft', label: 'Draft', count: totals.draft },
               { value: 'not_calculated', label: 'Not Calculated', count: totals.notCalculated },
             ]}
@@ -150,7 +157,7 @@ export default function SalaryPage() {
                   onChange={e => setOutlet(e.target.value)}
                 >
                   <option value="">All outlets</option>
-                  {outlets.map(o => <option key={o.id} value={String(o.id).replace('outlet_', '')}>{o.name}</option>)}
+                  {outlets.filter(o => owner || employees.some(e=>String(e.outletId)===String(o.id).replace('outlet_',''))).map(o => <option key={o.id} value={String(o.id).replace('outlet_', '')}>{o.name}</option>)}
                 </select>
                 <input
                   disabled={busy} aria-label="Payroll month"
@@ -214,7 +221,8 @@ export default function SalaryPage() {
                       <td className="px-4 py-3 tabular-nums font-medium text-rose-600 dark:text-rose-400">{e.totals ? formatCurrency(e.totals.deductions) : '—'}</td>
                       <td className="px-4 py-3 font-bold tabular-nums text-[var(--ui-text)]">{e.totals ? formatCurrency(e.totals.net) : '—'}</td>
                       <td className="px-4 py-3">
-                        <Badge status={e.status} />
+                        <Badge status={e.payment ? 'paid' : e.status} />
+                        {e.payment && <p className="text-xs text-emerald-700">{e.payment.paid_on}</p>}
                         {e.issueCount > 0 && <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">{e.issueCount} review items</p>}
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -250,7 +258,7 @@ export default function SalaryPage() {
           {entries.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3">
               <p className="text-xs text-[var(--ui-text)]">Showing {entries.length} employee calculation{entries.length === 1 ? '' : 's'}. Every amount uses shared Salary Settings and the saved contract terms.</p>
-              <Link className="btn-premium-outline" to="/settings?tab=salary"><Settings2 className="h-4 w-4" /> Salary Settings</Link>
+              {owner && <Link className="btn-premium-outline" to="/settings?tab=salary"><Settings2 className="h-4 w-4" /> Salary Settings</Link>}
             </div>
           )}
           {entries.map((entry, i) => (
@@ -260,6 +268,14 @@ export default function SalaryPage() {
                   <Calculator className="h-4 w-4" /> Refresh saved calculation
                 </button>
               )}
+              <PayrollRecords entry={entry} busy={busy} setBusy={setBusy}
+                onPaid={payment => {
+                  setEntries(old => old.map((row,j)=>j===i ? {...row,payment} : row));
+                  setEmployees(old => old.map(e=>e.id===entry.calculation.employee.id ? {...e,payment} : e));
+                  setMessage('Payment recorded. No money was transferred.');
+                }}
+                onAdvance={() => setEntries(old => old.map((row,j)=>j===i && row.status!=='finalized' ? {...row,sourceHash:null} : row))}
+              />
               <EmployeeCalculation entry={entry} busy={busy} onRecalculate={a => recalc(i, a)} onSave={finalize => save(i, finalize)} />
             </div>
           ))}
@@ -269,9 +285,9 @@ export default function SalaryPage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] px-4 py-3 text-xs text-[var(--ui-text)]">
         <span className="text-[var(--ui-muted)]">Salary calculations use the shared rules saved in Settings → Salary Settings.</span>
-        <Link className="inline-flex items-center gap-1.5 font-semibold text-[var(--ui-accent)] hover:underline" to="/settings?tab=salary">
+        {owner && <Link className="inline-flex items-center gap-1.5 font-semibold text-[var(--ui-accent)] hover:underline" to="/settings?tab=salary">
           <Settings2 className="h-3.5 w-3.5" /> Salary Settings
-        </Link>
+        </Link>}
       </div>
     </div>
   );

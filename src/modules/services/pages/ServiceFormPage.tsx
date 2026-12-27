@@ -25,6 +25,8 @@ interface ServiceForm {
   serviceName: string;
   category: string;
   price: string;
+  commissionType: string;
+  commissionValue: string;
   duration: string;
   images: string[];
   productLinkages: ProductLinkage[];
@@ -40,7 +42,7 @@ const createInitialLinkage = (): ProductLinkage => ({
 const createInitialServiceForm = (): ServiceForm => ({
   serviceName: "",
   category: "hair",
-  price: "",
+  price: "", commissionType: "", commissionValue: "",
   duration: "",
   images: [],
   productLinkages: [createInitialLinkage()],
@@ -81,6 +83,8 @@ const ServiceFormPage: React.FC = () => {
         setForm({
           serviceName: duplicateId ? `${service.service_name || ''} (Copy)` : (service.service_name || ''),
           category: service.category_id ? String(service.category_id) : '',
+          commissionType: service.commission_type || '',
+          commissionValue: String(service.commission_value ?? ''),
           price: String(service.price || ''),
           duration: String(service.duration || ''),
           images: service.images || [],
@@ -152,6 +156,8 @@ const ServiceFormPage: React.FC = () => {
         service_name: form.serviceName,
         category_id: form.category ? Number(form.category) : null,
         price: Number(form.price),
+        commission_type: form.commissionType || null,
+        commission_value: form.commissionType ? form.commissionValue : null,
         duration: Number(form.duration),
         product_linkages: cleanedLinkages.map((l) => ({
           inventoryId: l.inventoryId,
@@ -168,7 +174,7 @@ const ServiceFormPage: React.FC = () => {
       }
       navigate('/services');
     } catch (error) {
-      console.error('Error saving service:', error);
+      window.alert(error instanceof Error ? error.message : 'Could not save service.');
     } finally {
       setLoading(false);
     }
@@ -274,6 +280,19 @@ const ServiceFormPage: React.FC = () => {
               </div>
             </div>
 
+            <div className="glass-card grid gap-3 sm:grid-cols-2">
+              <label className="premium-label">Service commission
+                <select className="premium-input" value={form.commissionType} onChange={e=>setForm({...form,commissionType:e.target.value,commissionValue:''})}>
+                  <option value="">None</option><option value="fixed">Fixed per service (RM)</option>
+                  <option value="percentage">Percentage after discount</option>
+                </select>
+              </label>
+              {form.commissionType && <label className="premium-label">Commission {form.commissionType==='fixed'?'(RM)':'(%)'}
+                <input className="premium-input" required type="number" step="0.01" min="0.01" max={form.commissionType==='percentage'?100:999999999}
+                  value={form.commissionValue} onChange={e=>setForm({...form,commissionValue:e.target.value})}/>
+              </label>}
+              <p className="text-xs sm:col-span-2">New sales use this rate for all employees. Set each employee’s share at checkout.</p>
+            </div>
             {/* Image Upload & Outlet Selection Row */}
             <div className="grid gap-3.5 md:grid-cols-2 pt-3 border-t border-[var(--ui-border)]">
               <ImageUpload

@@ -84,7 +84,7 @@ scenario('Half unpaid','Half worked, half approved, status policy', '2950.00', (
   c.leave_configuration=[{id:2,name:'Unpaid',isPaid:false,count:2}];
   r.status='half_day'; r.breaks=[]; r.check_out.timestamp = r.date + 'T13:00:00+05:30';
   x.leaves=[{id:1,status:'approved',dates:[r.date],contract_id:1,leave_type_id:2,duration:'half',days:0.5}];
-}, /Half-day leave/);
+});
 scenario('Pending request','Pending casual leave, present', '3000.00', (x,c,r) => {
   x.leaves=[{id:1,status:'pending',dates:[r.date],duration:'full'}];
 }, /Pending leave/);

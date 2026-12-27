@@ -3,7 +3,7 @@ const { termsFor } = require('../services/contractTerms');
 const { Op } = require('sequelize');
 const bcrypt = require('bcryptjs');
 const { toContractResponse } = require('../services/contractResponse');
-const { SalaryCalculation, Admin, sequelize, Staff, Role, Outlet, Contract, Shift, WorkWeek } = require('../models');
+const { SalaryAdvance, SalaryCalculation, Admin, sequelize, Staff, Role, Outlet, Contract, Shift, WorkWeek } = require('../models');
 
 // Helper to convert Staff model to the expected rich nested frontend response structure
 const toStaffResponse = (staff) => {
@@ -374,10 +374,6 @@ const resetPassword = async (req, res) => {
   }
 };
 
-const grantAdvance = (_req, res) => res.status(501).json({
-  message: 'Advances are not recorded automatically. Record the advance externally and enter only verified repayments as payroll adjustments.'
-});
-
 const remove = async (req, res) => {
   try {
     const staff = await Staff.findByPk(req.params.id);
@@ -387,7 +383,7 @@ const remove = async (req, res) => {
 
     await sequelize.transaction(async transaction => {
       await Staff.findByPk(staff.id, { transaction, lock: transaction.LOCK.UPDATE });
-      if (await SalaryCalculation.findOne({ where: { staff_id: staff.id }, transaction })) {
+      if (await SalaryCalculation.findOne({ where: { staff_id: staff.id }, transaction }) || await SalaryAdvance?.findOne({ where: { staff_id: staff.id }, transaction })) {
         const error = new Error('Preserve employees with saved payroll. Deactivate the employee instead.');
         error.status = 409;
         throw error;
@@ -412,6 +408,5 @@ module.exports = {
   updateStatus,
   updateServiceBonus,
   resetPassword,
-  grantAdvance,
   remove,
 };

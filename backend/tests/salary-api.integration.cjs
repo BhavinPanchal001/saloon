@@ -7,7 +7,7 @@ const { sequelize, Staff, Contract, Attendance, SalaryCalculation, SalarySetting
 const { createSalarySettingsStore } = require('../src/services/salarySettings');
 const { datesInMonth } = require('../src/services/salaryCalculation');
 let fixture, contract, server, settingsId, ownsSettings = false;
-const policy = { divisor: 'calendar', shortHours: 'status', deductionBase: 'basic', prorateFixedDeductions: true };
+const policy = { divisor: 'working', shortHours: 'status', deductionBase: 'basic', prorateFixedDeductions: true };
 async function main() {
   const reference = await Staff.findByPk(1);
   const existingContract = await Contract.findOne({ where: { employee_id: 1 } });
@@ -22,7 +22,7 @@ async function main() {
   const app = express(); app.use(express.json()); app.use('/payroll', require('../src/routes/payroll').createPayrollRouter(createSalarySettingsStore(settingsId))); app.use('/attendance', require('../src/routes/attendance'));
   server = await new Promise(resolve => { const running = app.listen(0, '127.0.0.1', () => resolve(running)); });
   const base = `http://127.0.0.1:${server.address().port}/payroll`;
-  const token = jwt.sign({ id: admin.id, role: 'admin', userType: 'admin' }, process.env.JWT_SECRET, { expiresIn: '5m' });
+  const token = jwt.sign({ id: admin.id, role: 'super_admin', userType: 'admin' }, process.env.JWT_SECRET, { expiresIn: '5m' });
   async function request(path, body, authorization = token, method) {
     const result = await fetch(base + path, { method: method || (body ? 'POST' : 'GET'), headers: { 'Content-Type': 'application/json', ...(authorization ? { Authorization: `Bearer ${authorization}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { status: result.status, data: await result.json() };

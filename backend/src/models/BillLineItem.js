@@ -28,6 +28,8 @@ const BillLineItem = sequelize.define('BillLineItem', {
     allowNull: false,
     defaultValue: 1,
   },
+  commission_type: { type: DataTypes.STRING(12), allowNull: true },
+  commission_value: { type: DataTypes.DECIMAL(12, 2), allowNull: true },
   price: {
     type: DataTypes.DECIMAL(18, 6),
     allowNull: false,

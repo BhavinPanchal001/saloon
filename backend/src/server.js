@@ -335,6 +335,7 @@ const startServer = async () => {
 
     }
 
+    await require('./migrations/20261227000000-payroll-records').up(queryInterface, require('sequelize').DataTypes);
     const server = http.createServer(app);
     initSocket(server, { corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:5173' });
 

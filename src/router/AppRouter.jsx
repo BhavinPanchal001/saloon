@@ -98,6 +98,10 @@ export const router = createBrowserRouter([
             index: true,
             element: <RoleHomeRedirect />,
           },
+          {
+            element: <ProtectedRoute allowedRoles={["admin", "super_admin", "manager"]} />,
+            children: [{ path: "/payroll", element: <SalaryPage /> }],
+          },
           { path: "/leave", element: <LeaveManagementPage /> },
           {
             element: <ProtectedRoute allowedRoles={["admin", "super_admin"]} />,
@@ -106,7 +110,7 @@ export const router = createBrowserRouter([
                 path: "/outlets",
                 element: <OutletsPage />,
               },
-              { path: "/payroll", element: <SalaryPage /> },
+
               {
                 path: "/outlets/transactions",
                 element: <OutletTransactionsPage />,

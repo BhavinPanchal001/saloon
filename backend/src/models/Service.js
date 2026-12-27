@@ -12,6 +12,8 @@ const Service = sequelize.define('Service', {
     type: DataTypes.STRING(200),
     allowNull: false,
   },
+  commission_type: { type: DataTypes.STRING(12), allowNull: true },
+  commission_value: { type: DataTypes.DECIMAL(12, 2), allowNull: true },
   price: {
     type: DataTypes.DECIMAL(10, 2),
     allowNull: false,

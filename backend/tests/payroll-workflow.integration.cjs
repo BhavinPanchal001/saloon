@@ -13,9 +13,9 @@ if (process.env.PAYROLL_UI) {
 }
 app.use(require('../src/app'));
 const actor = (role, userType) => jwt.sign({ id: 1, role, userType }, process.env.JWT_SECRET, { expiresIn: '10m' });
-const admin = actor('admin', 'admin'), manager = actor('manager', 'staff');
+const admin = actor('super_admin', 'admin'), manager = actor('manager', 'staff');
 const month = '2025-04';
-const policy = { divisor: 'calendar', shortHours: 'status', deductionBase: 'basic', prorateFixedDeductions: true };
+const policy = { divisor: 'working', shortHours: 'status', deductionBase: 'basic', prorateFixedDeductions: true };
 let server;
 async function api(path, status, body, token = admin, method = body ? 'POST' : 'GET') {
   const res = await fetch('http://127.0.0.1:' + server.address().port + '/api/' + path, {
@@ -42,7 +42,7 @@ async function run() {
   await api('contracts', 200);
   await api('staff', 401, null, null);
   assert.equal((await api('staff', 200, null, manager))[0].contractDetails, undefined);
-  await api('staff/1/advances', 501, { totalAdvanceAmount: 100, duration: 3 });
+  await api('staff/1/advances', 410, { totalAdvanceAmount: 100, duration: 3 });
   await api('staff/1/service-bonus', 400, { enabled: true, target: 90, percent: 1.005, basis: 'services' }, admin, 'PUT');
   const today = { date: localToday(), staffId: 1 };
   const punch = (event, status = 200, token = admin) => api('attendance/' + event, status, today, token);
@@ -104,9 +104,9 @@ async function run() {
   await api('payroll/1/save',400,{month,revision:0,sourceHash:boundary.sourceHash,finalize:true});
   await last.update({check_out:original});
   await adjacent.destroy();
-  assert.equal((await preview()).calculation.totals.net, '2900.00');
+  assert.equal((await preview()).calculation.totals.net, '2896.55');
   await mark('2025-04-04', 'half_day');
-  assert.equal((await preview()).calculation.totals.net, '2850.00');
+  assert.equal((await preview()).calculation.totals.net, '2844.83');
   await mark('2025-04-04', 'present');
   await api('staff/1/service-bonus', 200, { enabled: true, target: 90, percent: 10, basis: 'services' }, admin, 'PUT');
   for (const [i, timestamp] of ['2025-04-01T00:00:00','2025-04-30T23:59:59','2025-05-01T00:00:00','2025-04-15T10:00:00'].entries()) {
@@ -120,14 +120,14 @@ async function run() {
   await mismatched.update({staff_effort:[{staffId:1,percentage:100}]});
   const conflict = await preview();
   assert.ok(conflict.calculation.issues.some(i => i.includes('Invalid staff allocation')));
-  assert.equal(conflict.calculation.totals.net, '2900.00');
+  assert.equal(conflict.calculation.totals.net, '2896.55');
   await api('payroll/1/save',400,{month,revision:0,sourceHash:conflict.sourceHash,finalize:true});
   await mismatched.update({staff_effort:validEffort});
   const adjustments = [{ name: 'Advance', type: 'deduction', reason: 'Verified', amount: '20.01' }];
   const p = await preview(adjustments);
   assert.deepEqual(p.calculation.issues, []);
   assert.equal(p.calculation.serviceBonus.creditedServices, '90.00');
-  assert.equal(p.calculation.totals.net, '2888.99');
+  assert.equal(p.calculation.totals.net, '2885.54');
   const save = { month, revision: 0, adjustments, sourceHash: p.sourceHash, finalize: true };
   await api('payroll/1/save', 409, { ...save, adjustments: [] });
   await api('payroll/1/save', 200, save);
@@ -138,7 +138,7 @@ async function run() {
   const rows = await SalaryCalculation.findAll();
   assert.equal(rows.length, 1);
   const snapshot = JSON.parse(rows[0].snapshot);
-  assert.equal(snapshot.totals.net, '2888.99');
+  assert.equal(snapshot.totals.net, '2885.54');
   assert.equal(snapshot.sources.credits.length, 2);
   assert.deepEqual((await api('payroll?month=' + month, 200))[0].totals, snapshot.totals);
   assert.deepEqual((await api('payroll/1?month=' + month, 200)).calculation, snapshot);
@@ -147,15 +147,54 @@ async function run() {
   assert.equal(summary['2025-04-01'].paidLeave, 1);
   assert.equal(summary['2025-04-02'].absent, 1);
   await api('staff/1', 409, null, admin, 'DELETE');
-  // Admins currently have business-wide scope. Verify the contract explicitly
-  // and make sure a transfer cannot move the historical row to a different outlet.
+  // A transfer must not move the finalized payroll or its payment.
   const other = await Outlet.create({ name: 'Other', code: 'SECOND', city: 'Test' });
   const outletAdmin = jwt.sign({ id: 1, role: 'admin', userType: 'admin', outlet_id: other.id }, process.env.JWT_SECRET);
   const history = 'payroll/1?month=' + month;
   await api(history, 403, null, manager);
-  assert.equal((await api(history, 200, null, outletAdmin)).calculation.employee.outletId, 1);
+  await api(history, 403, null, outletAdmin);
+  const { Admin, SalaryPayment } = require('../src/models');
+  async function account(role, outlet_id) {
+    const a = await Admin.create({ role, outlet_id, name: role, email:role + outlet_id + '@example.invalid',password:'disabled' });
+    return jwt.sign({ id:a.id, role, userType:'admin', outlet_id }, process.env.JWT_SECRET);
+  }
+  const mine = await account('manager',1), theirs = await account('admin',other.id);
+  await api(history, 403, null, theirs);
+  await api(history, 200, null, mine);
+  assert.deepEqual(await api('payroll?month=' + month, 200, null, theirs), []);
+  await api('payroll/settings',403,{ policy,revision:1 },mine,'PUT');
+  await api('payroll/1/preview',403,{month:'2025-03'},theirs);
+  const pay = {month, revision:1, method:'bank_transfer', paidOn:'2025-05-06',reference:'EXT-1'};
+  await api('payroll/1/paid',403,pay,theirs);
+  await api('payroll/1/paid',409,{...pay,month:'2025-03'},mine);
+  await api('payroll/1/paid',400,{...pay,paidOn:'2099-05-06'},mine);
+  await api('payroll/1/paid',409,{...pay,revision:2},mine);
+  const markOnce = () => fetch('http://127.0.0.1:' + server.address().port + '/api/payroll/1/paid', {
+    method:'POST', headers:{Authorization:'Bearer '+mine,'Content-Type':'application/json'}, body: JSON.stringify({...pay,amount:1})
+  }).then(v=>v.status);
+  assert.deepEqual((await Promise.all([markOnce(),markOnce()])).sort(),[201,409]);
+  assert.equal(await SalaryPayment.count(),1);
+  assert.equal(Number((await api(history,200,null,mine)).payment.amount),2885.54);
+  await api('payroll/1/paid',409,pay,admin);
+  assert.deepEqual(await api('payroll/1/history',200,null,theirs),[]);
+  const advance = {firstMonth:'2025-05',amount:'100.01',installments:3,reference:'A1'};
+  await api('payroll/1/advances',403,advance,theirs);
+  await api('payroll/1/advances',409,{...advance,firstMonth:'2025-04'},mine);
+  const oldPreview = await api('payroll/1/preview',200,{month:'2025-05'},mine);
+  await api('payroll/1/advances',201,advance,mine);
+  await api('payroll/1/advances',409,advance,mine);
+  await api('payroll/1/save',409,{month:'2025-05',revision:0,sourceHash:oldPreview.sourceHash},mine);
+  const plans = await api('payroll/1/advances',200,null,mine);
+  assert.deepEqual(plans[0].items.map(i=>i.amount),['33.34','33.34','33.33']);
+  for (const [m, expected] of [['05','33.34'],['06','33.34'],['07','33.33'],['08',undefined]]) {
+    const result = await api('payroll/1/preview',200,{month:'2025-'+m},mine);
+    assert.equal(result.calculation.deductions.find(l=>l.advanceId)?.amount,expected);
+  }
+  console.log('Verified outlet access, payment race, amount, history, installment rounding and invalidated preview');
   await Staff.update({ assigned_outlet_id: other.id }, { where: { id: 1 } });
   assert.equal((await api('payroll?month=' + month, 200))[0].outletId, 1);
+  await api(history,403,null,theirs);
+  await api(history,200,null,mine);
   assert.equal((await api('payroll?month=2025-03', 200))[0].outletId, other.id);
   await Staff.update({ assigned_outlet_id: 1 }, { where: { id: 1 } });
   const future = await api('payroll/1/preview', 200, { month: '2099-01' });

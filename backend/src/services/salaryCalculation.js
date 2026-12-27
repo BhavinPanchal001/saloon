@@ -2,7 +2,7 @@ const Decimal = require('decimal.js');
 const { contractForDate, localToday, validDate } = require('./contractTimeline');
 const { termsFor } = require('./contractTerms');
 const { Fraction, money } = require('./payrollMoney');
-const VERSION = 'salary-v4';
+const VERSION = 'salary-v5';
 const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const fail = message => { const error = new Error(message); error.status = 400; throw error; };
 const finite = value => { try { if (!['string','number'].includes(typeof value) || !/^\d+(?:\.\d{1,2})?$/.test(String(value))) return false; const n = new Decimal(value); return n.isFinite() && n.gt(0) && n.lte('1000000000'); } catch { return false; } };
@@ -13,7 +13,10 @@ const datesInMonth = month => {
 };
 function validatePolicy(policy) {
   if (!policy || !['calendar', 'working'].includes(policy.divisor) || !['status', 'hours'].includes(policy.shortHours) || !['basic', 'gross'].includes(policy.deductionBase) || typeof policy.prorateFixedDeductions !== 'boolean') fail('Choose the salary divisor, attendance method, percentage deduction basis and fixed deduction policy.');
-  return { divisor: policy.divisor, shortHours: policy.shortHours, deductionBase: policy.deductionBase, prorateFixedDeductions: policy.prorateFixedDeductions };
+  const multiplier = policy.overtimeMultiplier;
+  if (multiplier != null && (!finite(multiplier) || Number(multiplier) < 1 || Number(multiplier) > 10))
+    fail('Select an overtime multiplier from 1 to 10 with at most two decimals.');
+  return { ...(multiplier != null && { overtimeMultiplier: Number(multiplier) }), divisor: policy.divisor, shortHours: policy.shortHours, deductionBase: policy.deductionBase, prorateFixedDeductions: policy.prorateFixedDeductions };
 }
 function workday(contract, date) {
   const days = termsFor(contract).workWeek?.operational_days;
@@ -52,7 +55,17 @@ function shiftMinutes(shift) {
   const rest = Number(shift?.break_duration ?? 0);
   return Number.isSafeInteger(rest) && rest >= 0 && rest < span ? span - rest : 0;
 }
-function calculateSalary({ month, staff, contracts, attendance = [], boundaryPunches = [], leaves = [], serviceRevenue = 0, creditIssues = [], policy: rawPolicy, adjustments = [], today = localToday() }) {
+// Only time beyond both the end of the shift and the required worked hours qualifies.
+function overtimeMillis(record, shift, worked, scheduled) {
+  const anchor = Date.parse(record.date + 'T00:00:00+05:30');
+  const minutes = value => Number(value.slice(0,2)) * 60 + Number(value.slice(3,5));
+  const start = minutes(shift.start_time), end = minutes(shift.end_time);
+  const cutoff = anchor + (end + (end < start ? 1440 : 0)) * 60000;
+  let extra = Date.parse(record.check_out.timestamp) - Math.max(cutoff, Date.parse(record.check_in.timestamp));
+  for (const rest of record.breaks || []) extra -= Math.max(0, Date.parse(rest.out) - Math.max(cutoff, Date.parse(rest.in)));
+  return Math.max(0, Math.min(extra, worked - scheduled * 60000));
+}
+function calculateSalary({ month, recoveries = [], commissions = [], commissionIssues = [], staff, contracts, attendance = [], boundaryPunches = [], leaves = [], serviceRevenue = 0, creditIssues = [], policy: rawPolicy, adjustments = [], today = localToday() }) {
   const dates = datesInMonth(month), policy = validatePolicy(rawPolicy), issues = [], warnings = [];
   const addIssue = value => { if (!issues.includes(value)) issues.push(value); };
   const addWarning = value => { if (!warnings.includes(value)) warnings.push(value); };
@@ -60,6 +73,7 @@ function calculateSalary({ month, staff, contracts, attendance = [], boundaryPun
   if (!Array.isArray(adjustments) || adjustments.length > 30) fail('Use at most 30 adjustment lines.');
   for (const item of adjustments) if (!item || !['earning', 'deduction'].includes(item.type) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 150 || typeof item.reason !== 'string' || !item.reason.trim() || item.reason.length > 1000 || !finite(item.amount) || new Decimal(item.amount).decimalPlaces() > 2) fail('Each adjustment needs a type, name, positive amount with at most two decimals and a reason.');
   const paidContracts = new Set();
+  let overtime = new Fraction(), extraMillis = 0;
   let loss = new Fraction(), payableUnits = new Fraction(), totalWorked = 0, previousExit = 0;
   for (const date of dates) {
     let contract;
@@ -105,12 +119,12 @@ function calculateSalary({ month, staff, contracts, attendance = [], boundaryPun
       const leave = approved[0], allocation = (contract.leave_configuration || []).find(a => Number(a.id) === Number(leave.leave_type_id));
       leaveName = allocation?.name || 'Leave';
       if (Number(leave.contract_id) !== Number(contract.id) || !allocation || typeof allocation.isPaid !== 'boolean') addIssue(`Leave on ${date} does not match its contract allocation.`);
-      if (leave.duration !== 'full') addIssue(`Half-day leave on ${date} needs attendance reconciliation before finalization.`);
+      if (leave.duration !== 'full' && (leave.duration !== 'half' || allocation?.isPaid)) addIssue(`Review unsupported leave on ${date}.`);
       status = allocation?.isPaid ? 'paid_leave' : 'unpaid_leave'; factor = allocation?.isPaid ? 1 : 0;
-      if (leave.duration === 'half' && allocation?.isPaid === false && record?.status === 'half_day') {
-        // A draft may credit the recorded worked portion. Preserve the reconciliation block.
+      if (leave.duration === 'half' && allocation?.isPaid === false) {
         status = 'half_day';
-        factor = policy.shortHours === 'status' ? 0.5 : hoursFactor(ms, scheduled);
+        factor = 0.5;
+        if (record?.status !== 'half_day') addIssue(`Half-day leave conflicts with attendance on ${date}.`);
         if (ms === null) addIssue(`Missing or invalid punches for the worked portion on ${date}.`);
       } else {
         const expected = allocation?.isPaid ? 'paid_leave' : 'absent';
@@ -160,14 +174,22 @@ function calculateSalary({ month, staff, contracts, attendance = [], boundaryPun
       if (!deductions.has(key)) deductions.set(key, { name: c.name, contractCode: contract.code, basis: c.calculationType === 'percentage' ? `${c.amount}% of attendance-adjusted ${policy.deductionBase.toUpperCase()}` : `Monthly ${money(c.amount)}; ${policy.prorateFixedDeductions ? policy.divisor + '-day' : 'calendar-day'} proration`, amount: new Fraction(0) });
       deductions.get(key).amount = deductions.get(key).amount.add(value);
     }
-    if (contract.overtime_enabled) addIssue(`Contract ${contract.code}: overtime is enabled but approved overtime inputs/rate basis must be reconciled before finalization.`);
-    ledger.push({ date, status, attendanceId: record?.id || null, contractId: contract.id, contractCode: contract.code, leaveName, leaveRequestIds: matches.map(l => l.id), factor: Number(new Fraction(factor).round(4)), workedMinutes: minutes || 0, scheduledMinutes: off ? 0 : scheduled || 0, earnings: money(dayGross), loss: money(dayLoss) });
+    let extra = 0;
+    if (contract.overtime_enabled) {
+      if (!policy.overtimeMultiplier) addIssue('Set the overtime multiplier in Salary Settings.');
+      else if (!off && ms && scheduled && status === 'present' && !approved.length) {
+        extra = overtimeMillis(record, terms.shift, ms, scheduled);
+        overtime = overtime.add(basic.mul(unit).mul(extra).div(scheduled * 60000).mul(String(policy.overtimeMultiplier)));
+        extraMillis += extra;
+      }
+    }
+    ledger.push({ overtimeMinutes: extra / 60000, date, status, attendanceId: record?.id || null, contractId: contract.id, contractCode: contract.code, leaveName, leaveRequestIds: matches.map(l => l.id), factor: Number(new Fraction(factor).round(4)), workedMinutes: minutes || 0, scheduledMinutes: off ? 0 : scheduled || 0, earnings: money(dayGross), loss: money(dayLoss) });
   }
   if (!segments.size) addIssue('No effective contract found for this period.');
   const covered = ledger.filter(day => day.contractId);
   if (covered.length && ledger.some(day => !day.contractId && day.date > covered[0].date && day.date < covered.at(-1).date)) addIssue('There is a contract gap inside the covered period.');
   addWarning('Tax and other deductions use contract amounts and the selected percentage basis; no statutory tax engine is applied.');
-  addWarning('Overtime, advances, loans and penalties are not inferred. Add only verified amounts as reasoned adjustments.');
+  if (recoveries.length || commissions.length) addWarning('Check manual adjustments for duplicate commissions or advance repayments.');
   const earningLines = [...earnings.values()].map(({ contractId, ...line }) => {
     const amount = money(line.amount);
     // Entirely unpaid segments must reverse their posted earnings exactly.
@@ -189,10 +211,19 @@ function calculateSalary({ month, staff, contracts, attendance = [], boundaryPun
   const bonusBasis = staff.service_bonus_basis === 'salary' ? earningLines.filter(line => !line.adjustment).reduce((n, line) => n.plus(line.amount), new Decimal(0)) : creditedServices;
   const bonusAmount = qualified ? bonusBasis.mul(bonusPercent).div(100) : new Decimal(0);
   if (bonusEnabled && bonusAmount.gt(0)) earningLines.push({ name: 'Service target bonus', basis: `${money(creditedServices)} credited services reached ${money(bonusTarget)} target; ${bonusPercent}% of ${staff.service_bonus_basis === 'salary' ? 'monthly gross salary' : 'credited service revenue'}`, amount: money(bonusAmount), bonus: true });
+  if (extraMillis) earningLines.push({ name: 'Overtime', basis: (extraMillis / 3600000).toFixed(2) + ' h × hourly BASIC × ' + policy.overtimeMultiplier, amount: money(overtime) });
+  commissionIssues.forEach(addIssue);
+  if (commissions.length) {
+    const commission = commissions.reduce((sum, i) => sum.plus(i.amount), new Decimal(0));
+    earningLines.push({name:'Service commission', basis: commissions.length + ' assigned service lines', amount: money(commission)});
+    if (bonusEnabled) addWarning('Service commissions and the existing service target bonus are separate. Review both before approval.');
+  }
+  for (const item of recoveries) deductionLines.push({ name: 'Advance #' + item.advanceId,
+    advanceId: item.advanceId, basis: 'Installment ' + item.installment + ' of ' + item.installments, amount: money(item.amount) });
   const sum = lines => lines.reduce((n, line) => n.plus(line.amount), new Decimal(0));
   const totalEarnings = sum(earningLines), totalDeductions = sum(deductionLines), net = totalEarnings.minus(totalDeductions);
   if (net.lt(0)) addIssue('Deductions exceed earnings; resolve the negative net amount.');
   const counts = ledger.reduce((out, day) => { out[day.status] = (out[day.status] || 0) + 1; return out; }, {});
-  return { version: VERSION, month, employee: { id: staff.id, name: `${staff.first_name} ${staff.last_name}`.trim(), code: staff.employee_code || String(staff.id), outletId: staff.assigned_outlet_id }, policy, adjustments, serviceBonus: { enabled: bonusEnabled, target: money(bonusTarget), percent: money(bonusPercent), basis: staff.service_bonus_basis || 'services', creditedServices: money(creditedServices), qualified, amount: money(bonusAmount) }, segments: [...segments.values()], ledger, earnings: earningLines, deductions: deductionLines, totals: { earnings: money(totalEarnings), deductions: money(totalDeductions), net: money(net) }, summary: { calendarDays: dates.length, coveredDays: ledger.filter(d => d.contractId).length, counts, payableUnits: Number(payableUnits.round(4)), workedHours: Number(new Decimal(totalWorked).div(60).toDecimalPlaces(2)), scheduledHours: Number(new Decimal(ledger.reduce((n, d) => n + d.scheduledMinutes, 0)).div(60).toDecimalPlaces(2)) }, issues, warnings };
+  return { version: VERSION, currency: 'MYR', commissions, month, employee: { id: staff.id, name: `${staff.first_name} ${staff.last_name}`.trim(), code: staff.employee_code || String(staff.id), outletId: staff.assigned_outlet_id }, policy, adjustments, serviceBonus: { enabled: bonusEnabled, target: money(bonusTarget), percent: money(bonusPercent), basis: staff.service_bonus_basis || 'services', creditedServices: money(creditedServices), qualified, amount: money(bonusAmount) }, segments: [...segments.values()], ledger, earnings: earningLines, deductions: deductionLines, totals: { earnings: money(totalEarnings), deductions: money(totalDeductions), net: money(net) }, summary: { overtimeHours: Number((extraMillis / 3600000).toFixed(2)), calendarDays: dates.length, coveredDays: ledger.filter(d => d.contractId).length, counts, payableUnits: Number(payableUnits.round(4)), workedHours: Number(new Decimal(totalWorked).div(60).toDecimalPlaces(2)), scheduledHours: Number(new Decimal(ledger.reduce((n, d) => n + d.scheduledMinutes, 0)).div(60).toDecimalPlaces(2)) }, issues, warnings };
 }
 module.exports = { calculateSalary, validatePolicy, datesInMonth, workedMinutes, VERSION };

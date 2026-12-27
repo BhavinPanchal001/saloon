@@ -3,6 +3,16 @@ const Service = require('../models/Service');
 const ServiceCategory = require('../models/ServiceCategory');
 const Product = require('../models/Product');
 
+function commissionFields(body) {
+  const { commission_type: type, commission_value: value } = body;
+  if (type === undefined && value === undefined) return {};
+  if (type === null && value == null) return {commission_type:null, commission_value:null};
+  if (!['fixed','percentage'].includes(type) || !['number','string'].includes(typeof value) ||
+      !/^\d{1,9}(\.\d{1,2})?$/.test(String(value)) || Number(value) <= 0 ||
+      (type === 'percentage' && Number(value) > 100)) return null;
+  return {commission_type:type, commission_value:value};
+}
+
 const getAll = async (req, res) => {
   try {
     const { search, status, category_id } = req.query;
@@ -75,7 +85,10 @@ const create = async (req, res) => {
       return res.status(400).json({ message: 'assigned_outlet_ids must be an array.' });
     }
 
+    const commission = commissionFields(req.body);
+    if (!commission) return res.status(400).json({message:'Invalid service commission.'});
     const service = await Service.create({
+      ...commission,
       service_name: service_name.trim(),
       price: parsedPrice,
       duration: Number(duration) || 30,
@@ -102,7 +115,8 @@ const update = async (req, res) => {
     if (!service) return res.status(404).json({ message: 'Service not found.' });
 
     const allowedFields = ['service_name', 'price', 'duration', 'category_id', 'product_linkages', 'images', 'status', 'assigned_outlet_ids'];
-    const updates = {};
+    const updates = commissionFields(req.body);
+    if (!updates) return res.status(400).json({message:'Invalid service commission.'});
     allowedFields.forEach((field) => {
       if (req.body[field] !== undefined) updates[field] = req.body[field];
     });

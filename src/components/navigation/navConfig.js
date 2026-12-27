@@ -149,7 +149,7 @@ export const staffNav = [
       { label: "Leave management", to: "/leave", icon: CalendarCheck },
       { label: "Contracts", to: "/contracts", icon: FileText, exact: true, permission: "contracts:view" },
       { label: "Contract Masters", to: "/contracts/masters", icon: BookOpen, permission: "contracts:view" },
-      { label: "Commission Rules", to: "/payroll/commission-masters", icon: Briefcase, permission: "payroll:view" },
+      { label: "Salary & Payroll", to: "/payroll", icon: Wallet, permission: "payroll:view" },
     ],
   },
   {

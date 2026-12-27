@@ -3,11 +3,12 @@ const { Transaction } = require('sequelize');
 const { validatePolicy } = require('./salaryCalculation');
 const fail = (message, status = 400) => { const error = new Error(message); error.status = status; throw error; };
 function createSalarySettingsStore(id = 1) {
-  const format = row => row ? { configured: true, policy: validatePolicy(JSON.parse(row.policy)), revision: row.revision, updatedAt: row.updatedAt, updatedBy: row.updated_by } : { configured: false, policy: null, revision: 0, updatedAt: null, updatedBy: null };
+  const format = row => row ? { configured: true, policy: { ...validatePolicy(JSON.parse(row.policy)), divisor: 'working' }, revision: row.revision, updatedAt: row.updatedAt, updatedBy: row.updated_by } : { configured: false, policy: null, revision: 0, updatedAt: null, updatedBy: null };
   return {
     async get(transaction) { return format(await SalarySetting.findByPk(id, { transaction })); },
     async save({ policy: input, revision }, userId) {
       const policy = validatePolicy(input);
+      if (policy.divisor !== 'working') fail('Use scheduled working days for proration.');
       if (!Number.isSafeInteger(revision) || revision < 0) fail('Reload Salary Settings before saving.');
       return sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE }, async transaction => {
         const row = await SalarySetting.findByPk(id, { transaction });

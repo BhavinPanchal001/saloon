@@ -1104,8 +1104,14 @@ export const resetStaffPassword = async (id) => {
   return handleResponse(res);
 };
 
+export const recordSalaryPayment = async (id, payload) => handleResponse(await fetch(`${API_BASE}/payroll/${id}/paid`, {
+  method: 'POST', headers: authHeaders(), body: JSON.stringify(payload),
+}));
+export const fetchPaymentHistory = async id => handleResponse(await fetch(`${API_BASE}/payroll/${id}/history`, { headers: authHeaders() }));
+export const fetchAdvances = async id => handleResponse(await fetch(`${API_BASE}/payroll/${id}/advances`, { headers: authHeaders() }));
+
 export const grantAdvance = async (id, payload) => {
-  const res = await fetch(`${API_BASE}/staff/${id}/advances`, {
+  const res = await fetch(`${API_BASE}/payroll/${id}/advances`, {
     method: "POST",
     headers: authHeaders(),
     body: JSON.stringify(payload),

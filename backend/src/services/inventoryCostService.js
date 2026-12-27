@@ -1,6 +1,6 @@
 const Decimal = require('decimal.js');
 const { Op } = require('sequelize');
-const { Product, UnitMaster, OutletInventory, InventoryLot, InventoryMovement, BillLineItem } = require('../models');
+const { Product, UnitMaster, OutletInventory, InventoryLot, InventoryMovement, Service, Staff, BillLineItem } = require('../models');
 const updateLock = require('../utils/updateLock');
 const D = (value = 0) => new Decimal(value ?? 0);
 const qty = (value) => D(value).toDecimalPlaces(4);
@@ -281,10 +281,21 @@ async function applyBillLines(bill, items, oldLines, transaction, options = {}) 
     const known = allocations?.every((a) => a.unitCost !== null) ?? false;
     const totalCost = known ? money(allocations.reduce((sum, a) => sum.plus(D(a.qty).times(a.unitCost)), D(0))).toFixed(2) : null;
     const product = item.itemType === 'product' ? products.get(Number(item.itemId || item.id)) : null;
-    records.push({ bill_id: bill.id, item_id: item.itemId || item.id, item_type: item.itemType,
+    // Never accept rates from a POS payload. Preserve the rate on edited sales.
+    const rate = item.itemType !== 'service' ? null : plan.compatible ? plan.original :
+      await Service.findByPk(item.itemId || item.id, { attributes:['commission_type','commission_value'], transaction });
+    const ids = staffIds(item);
+    const effort = retainStaffEffort(item, plan.compatible && plan.original.staff_ids, plan.compatible && plan.original.staff_effort);
+    if (rate?.commission_type) {
+      if (!ids?.length || ids.some(id => !/^[1-9]\d*$/.test(id)) || (ids.length > 1 && !effort?.length))
+        invalid('Choose employees and enter their commission shares.');
+      validateStaffEffort({...item, staffEffort:effort});
+      if (await Staff.count({where:{id:ids, assigned_outlet_id:bill.outlet_id},transaction}) !== ids.length)
+        invalid('Commission employees must belong to this outlet.');
+    }
+    records.push({ commission_type:rate?.commission_type || null, commission_value:rate?.commission_value ?? null, bill_id: bill.id, item_id: item.itemId || item.id, item_type: item.itemType,
       item_name: item.itemName, qty: qty(item.qty).toFixed(4), price: numeric(item.price, 'Selling price').toFixed(6),
-      staff_assigned: item.staffAssigned || null, staff_ids: staffIds(item),
-      staff_effort: retainStaffEffort(item, plan.compatible && plan.original.staff_ids, plan.compatible && plan.original.staff_effort),
+      staff_assigned: item.staffAssigned || null, staff_ids: ids, staff_effort: effort,
       barcode: product ? plan.compatible ? plan.original.barcode : product.barcode : null,
       base_qty: product ? plan.reqs.reduce((sum, r) => sum.plus(r.baseQty), D(0)).toFixed(4) : null,
       cost_total: totalCost, cost_allocations: allocations, stock_requirements: plan.reqs, stock_signature: signature(item),

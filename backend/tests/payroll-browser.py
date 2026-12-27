@@ -10,7 +10,7 @@ with sync_playwright() as playwright:
     page = browser.new_page()
     page.set_default_timeout(15000)
     page.on('pageerror', lambda error: print('Page error', error))
-    session = {'state': {'isAuthenticated': True, 'user': {'id': 1, 'name': 'Test', 'role': 'admin',
+    session = {'state': {'isAuthenticated': True, 'user': {'id': 1, 'name': 'Test', 'role': 'super_admin',
                'permissions': ['*'], 'token': config['token']}}, 'version': 0}
     page.add_init_script("localStorage.setItem('glowy-auth', JSON.stringify(" + json.dumps(session) + "))")
     def button(name):
@@ -18,14 +18,14 @@ with sync_playwright() as playwright:
     try:
         page.goto(config['url'] + '/payroll')
         page.get_by_label('Payroll month').fill('2025-04')
-        page.locator('td', has_text='RM 2,888.99').wait_for()
+        page.locator('td', has_text='RM 2,885.54').wait_for()
         with page.expect_download() as download:
             button('Export summary').click()
         csv = download.value.path().read_text()
-        assert '"3009.00","120.01","2888.99"' in csv, csv
+        assert '"3009.00","123.46","2885.54"' in csv, csv
         button('View details').click()
         button('Payroll overview').wait_for()
-        assert 'RM 2,888.99' in page.locator('body').inner_text()
+        assert 'RM 2,885.54' in page.locator('body').inner_text()
         assert not button('Finalize').count()
         button('Payroll overview').click()
         page.get_by_label('Payroll month').fill('2025-03')
@@ -47,6 +47,38 @@ with sync_playwright() as playwright:
         page.on('dialog', lambda dialog: dialog.accept())
         button('Finalize').click()
         page.get_by_text('Salary finalized. Payment has not been recorded.').wait_for()
+        button('Mark as Paid').click()
+        page.get_by_label('Payment method').select_option('bank_transfer')
+        page.get_by_label('Payment date').fill('2025-03-02')
+        page.get_by_label('Reference (optional)').fill('QA-FEB')
+        button('Confirm payment record').click()
+        page.get_by_text('Payment recorded. No money was transferred.').wait_for()
+        assert not button('Mark as Paid').count()
+        button('Payment history').click()
+        page.get_by_text('Bank transfer · EXT-1').wait_for()
+        with page.expect_popup() as popup:
+            button('Print / Save payslip').click()
+        slip = popup.value
+        assert 'RM 3,012.34' in slip.locator('body').inner_text()
+        slip.close()
+        button('Payroll overview').click()
+        page.reload()
+        page.get_by_label('Payroll month').fill('2025-02')
+        page.locator('td',has_text='2025-03-02').wait_for()
+        button('View details').click()
+        page.get_by_text('Bank transfer · QA-FEB').wait_for()
+        assert not button('Mark as Paid').count()
+        button('Salary advances').click()
+        page.get_by_label('Advance amount (RM)').fill('100.00')
+        page.get_by_label('First deduction').fill('2025-09')
+        page.get_by_label('Monthly installments').fill('4')
+        page.get_by_label('Advance reference').fill('QA-ADV')
+        button('Record advance').click()
+        page.get_by_text('Advance recorded.',exact=False).wait_for()
+        button('Salary advances').click()
+        page.get_by_text('QA-ADV',exact=False).click()
+        page.get_by_text('2025-09 · RM 25.00 · Pending payment').wait_for()
+        print('Browser: external payment, persistent history, payslip and scheduled advance passed')
         page.clock.set_fixed_time(datetime.datetime(2025,4,22,12,tzinfo=datetime.timezone.utc))
         page.goto(config['url'] + '/attendance/summary')
         button('Contract balances').click()

@@ -271,6 +271,7 @@ module.exports = {
   LeaveRequest,
   SalaryCalculation,
   SalarySetting,
+  ...require('./PayrollRecords'),
   WorkWeek,
   ContractType,
   ContractTypeTemplate,
