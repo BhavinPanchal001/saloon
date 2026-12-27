@@ -14,6 +14,25 @@ with sync_playwright() as p:
         manager.get_by_label('Password', exact=True).fill(config['password'])
         manager.get_by_role('button', name='Sign in', exact=True).click()
         manager.wait_for_url('**/dashboard')
+        # Test actual manager URL bypass attempts; the POS roster API stays available.
+        for path in ['/staff', '/staff/add', '/staff/1', '/staff/edit/1', '/contracts/list',
+                     '/contracts/new', '/contracts/view/1', '/contracts/masters',
+                     '/attendance', '/attendance/summary']:
+            manager.goto(config['url'] + path)
+            manager.wait_for_url('**/dashboard')
+            expect(manager.get_by_role('link', name='Salary & Payroll', exact=True)).to_be_visible()
+        print('Browser: manager direct HR route bypass attempts redirected')
+        # Reproduce the disconnected outlet request observed on live Chrome.
+        errors = []
+        manager.on('pageerror', lambda error: errors.append(str(error)))
+        manager.route('**/api/outlets', lambda route: route.abort())
+        manager.reload()
+        expect(manager.get_by_text('Outlet #1', exact=True)).to_be_visible()
+        assert not any('replace is not a function' in error for error in errors), errors
+        manager.unroute('**/api/outlets')
+        manager.reload()
+        expect(manager.get_by_text('Outlet #1', exact=True)).not_to_be_visible()
+        print('Browser: numeric outlet fallback on failure and recovered outlet lookup passed')
         manager.get_by_role('link', name='Salary & Payroll', exact=True).click()
         manager.wait_for_url('**/payroll')
         manager.get_by_label('Payroll month').fill('2025-01')

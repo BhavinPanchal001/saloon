@@ -209,60 +209,80 @@ export const router = createBrowserRouter([
                 element: <PackageProfilePage />,
               },
               {
-                path: "/staff",
-                element: <EmployeeListPage />,
+                element: <ProtectedRoute permission="staff:view" />,
+                children: [
+                  {
+                    path: "/staff",
+                    element: <EmployeeListPage />,
+                  },
+                  {
+                    path: "/staff/:id",
+                    element: <EmployeeDetailPage />,
+                  },
+                ],
               },
               {
-                path: "/staff/add",
-                element: <EmployeeFormPage />,
+                element: <ProtectedRoute permission="attendance:view" />,
+                children: [
+                  {
+                    path: "/attendance",
+                    element: <AttendancePage />,
+                  },
+                  {
+                    path: "/attendance/summary",
+                    element: <AttendanceSummaryPage />,
+                  },
+                ],
               },
               {
-                path: "/staff/edit/:id",
-                element: <EmployeeFormPage />,
+                element: <ProtectedRoute permission="contracts:view" />,
+                children: [
+                  {
+                    path: "/contracts",
+                    element: <ContractListPage />,
+                  },
+                  {
+                    path: "/contracts/list",
+                    element: <ContractListPage />,
+                  },
+                  {
+                    path: "/contracts/view/:id",
+                    element: <ContractDetailPage />,
+                  },
+                  {
+                    path: "/contracts/groups",
+                    element: <Navigate to="/contracts/list" replace />,
+                  },
+                  {
+                    path: "/contracts/groups/:id",
+                    element: <Navigate to="/contracts/list" replace />,
+                  },
+                  {
+                    path: "/contracts/masters",
+                    element: <ContractMastersPage />,
+                  },
+                  {
+                    path: "/contracts/masters/:type",
+                    element: <ContractMastersPage />,
+                  },
+                ],
               },
               {
-                path: "/staff/:id",
-                element: <EmployeeDetailPage />,
-              },
-              {
-                path: "/attendance",
-                element: <AttendancePage />,
-              },
-              {
-                path: "/attendance/summary",
-                element: <AttendanceSummaryPage />,
-              },
-              {
-                path: "/contracts",
-                element: <ContractListPage />,
-              },
-              {
-                path: "/contracts/list",
-                element: <ContractListPage />,
-              },
-              {
-                path: "/contracts/view/:id",
-                element: <ContractDetailPage />,
-              },
-              {
-                path: "/contracts/new",
-                element: <ContractFormPage />,
-              },
-              {
-                path: "/contracts/groups",
-                element: <Navigate to="/contracts/list" replace />,
-              },
-              {
-                path: "/contracts/groups/:id",
-                element: <Navigate to="/contracts/list" replace />,
-              },
-              {
-                path: "/contracts/masters",
-                element: <ContractMastersPage />,
-              },
-              {
-                path: "/contracts/masters/:type",
-                element: <ContractMastersPage />,
+                element: <ProtectedRoute allowedRoles={["admin", "super_admin"]} />,
+                children: [
+                  {
+                    path: "/staff/add",
+                    element: <EmployeeFormPage />,
+                  },
+                  {
+                    path: "/staff/edit/:id",
+                    element: <EmployeeFormPage />,
+                  },
+                  {
+                    path: "/contracts/new",
+                    element: <ContractFormPage />,
+                  },
+                ],
               },
               {
                 path: "/payroll/commission-masters",

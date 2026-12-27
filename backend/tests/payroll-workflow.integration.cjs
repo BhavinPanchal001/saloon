@@ -9,7 +9,7 @@ assert.equal(sequelize.config.host, '127.0.0.1');
 const app = require('express')();
 if (process.env.PAYROLL_UI) {
   app.use(require('express').static(process.env.PAYROLL_UI));
-  app.get(['/payroll','/attendance/summary','/payroll/commission-masters','/login','/dashboard','/pos','/pos/bills','/contracts/list'], (_req, res) => res.sendFile('index.html', { root: process.env.PAYROLL_UI }));
+  app.get(['/payroll','/attendance/summary','/payroll/commission-masters','/login','/dashboard','/pos','/pos/bills','/contracts/list','/staff','/staff/add','/staff/edit/:id','/staff/:id','/contracts','/contracts/new','/contracts/view/:id','/contracts/masters','/attendance'], (_req, res) => res.sendFile('index.html', { root: process.env.PAYROLL_UI }));
 }
 app.use(require('../src/app'));
 const actor = (role, userType) => jwt.sign({ id: 1, role, userType }, process.env.JWT_SECRET, { expiresIn: '10m' });

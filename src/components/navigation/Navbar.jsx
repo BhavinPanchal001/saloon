@@ -42,20 +42,25 @@ export function Navbar({ onOpenSidebar }) {
   }, []);
 
   useEffect(() => {
+    const outletId = user?.outlet_id;
+    if (outletId == null || outletId === "") {
+      setOutletName("All Outlets");
+      return;
+    }
+    const id = String(outletId);
+    setOutletName(/^\d+$/.test(id) ? `Outlet #${id}` : id.replace(/^outlet_/, "").toUpperCase());
+    let cancelled = false;
     const loadOutletName = async () => {
-      if (user?.outlet_id) {
-        try {
-          const outlets = await fetchOutletsFromAPI();
-          const outlet = outlets.find((o) => o.id === user.outlet_id);
-          setOutletName(outlet?.name || user.outlet_id.replace("outlet_", "").toUpperCase());
-        } catch {
-          setOutletName(user.outlet_id.replace("outlet_", "").toUpperCase());
-        }
-      } else {
-        setOutletName("All Outlets");
+      try {
+        const outlets = await fetchOutletsFromAPI();
+        const outlet = outlets.find((o) => String(o.id) === id);
+        if (!cancelled && outlet?.name) setOutletName(outlet.name);
+      } catch {
+        // Retain the scoped fallback when the outlet request fails.
       }
     };
     loadOutletName();
+    return () => { cancelled = true; };
   }, [user?.outlet_id]);
 
   const confirmLogout = () => {
