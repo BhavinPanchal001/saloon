@@ -54,6 +54,7 @@ router.get('/', wrap(async (req, res) => {
 async function validate({ staffId, typeId, startDate, endDate, duration, transaction, excludeId, checkNotice }) {
   const staff = await Staff.findByPk(staffId, { transaction, lock: transaction.LOCK.UPDATE });
   if (!staff) fail('Employee not found.');
+  if (startDate < staff.joining_date) fail('Leave cannot begin before joining.');
   const contracts = await contractsFor(staffId, transaction);
   const leaveType = await LeaveType.findByPk(typeId, { transaction });
   if (!leaveType) fail('Leave type not found.');

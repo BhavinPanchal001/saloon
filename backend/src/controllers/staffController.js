@@ -3,7 +3,7 @@ const { termsFor } = require('../services/contractTerms');
 const { Op } = require('sequelize');
 const bcrypt = require('bcryptjs');
 const { toContractResponse } = require('../services/contractResponse');
-const { Admin, sequelize, Staff, Role, Outlet, Contract, Shift, WorkWeek } = require('../models');
+const { SalaryCalculation, Admin, sequelize, Staff, Role, Outlet, Contract, Shift, WorkWeek } = require('../models');
 
 // Helper to convert Staff model to the expected rich nested frontend response structure
 const toStaffResponse = (staff) => {
@@ -108,7 +108,8 @@ const updateServiceBonus = async (req, res) => {
   try {
     const { enabled, target, percent, basis } = req.body || {};
     const amount = Number(target), rate = Number(percent);
-    if (typeof enabled !== 'boolean' || !Number.isFinite(amount) || amount < 0 || amount > 1000000000 || !Number.isFinite(rate) || rate < 0 || rate > 100 || !['salary', 'services'].includes(basis)) {
+    const validAmount = value => ['number','string'].includes(typeof value) && /^\d+(?:\.\d{1,2})?$/.test(String(value));
+    if (!validAmount(target) || !validAmount(percent) || typeof enabled !== 'boolean' || !Number.isFinite(amount) || amount < 0 || amount > 1000000000 || !Number.isFinite(rate) || rate < 0 || rate > 100 || !['salary', 'services'].includes(basis)) {
       return res.status(400).json({ message: 'Enter a valid target, percentage, calculation basis, and enabled setting.' });
     }
     const staff = await Staff.findByPk(req.params.id);
@@ -165,6 +166,11 @@ const getAll = async (req, res) => {
       mapped = mapped.filter(s => s.hasActiveContract);
     }
 
+    if (!['admin','super_admin'].includes(req.user.role) && !req.user.permissions?.includes('staff:view')) {
+      // POS and appointment selectors need the roster, not the payroll or banking fields.
+      mapped = mapped.map(({ id, name, firstName, lastName, employeeCode, role, assignedOutletId, assignedOutletName, status, isActive, hasActiveContract }) =>
+        ({ id, name, firstName, lastName, employeeCode, role, assignedOutletId, assignedOutletName, status, isActive, hasActiveContract }));
+    }
     return res.json(mapped);
   } catch (err) {
     if (err.status) return res.status(err.status).json({ message: err.message });
@@ -368,33 +374,9 @@ const resetPassword = async (req, res) => {
   }
 };
 
-const grantAdvance = async (req, res) => {
-  try {
-    const staff = await Staff.findByPk(req.params.id);
-    if (!staff) {
-      return res.status(404).json({ message: 'Staff member not found.' });
-    }
-
-    // Since we mock advances on staff, let's just return a success payload matching frontend expectations
-    const payload = req.body;
-    const emi = Number(payload.totalAdvanceAmount) / Number(payload.duration || 1);
-
-    return res.json({
-      success: true,
-      advance: {
-        id: `adv_${Math.random().toString(36).slice(2, 10)}`,
-        totalAdvanceAmount: Number(payload.totalAdvanceAmount),
-        deductionStartMonth: payload.deductionStartMonth,
-        duration: Number(payload.duration),
-        emi: Number(emi.toFixed(2)),
-      },
-    });
-  } catch (err) {
-    if (err.status) return res.status(err.status).json({ message: err.message });
-    console.error(err);
-    return res.status(500).json({ message: 'Server error granting advance.' });
-  }
-};
+const grantAdvance = (_req, res) => res.status(501).json({
+  message: 'Advances are not recorded automatically. Record the advance externally and enter only verified repayments as payroll adjustments.'
+});
 
 const remove = async (req, res) => {
   try {
@@ -404,6 +386,12 @@ const remove = async (req, res) => {
     }
 
     await sequelize.transaction(async transaction => {
+      await Staff.findByPk(staff.id, { transaction, lock: transaction.LOCK.UPDATE });
+      if (await SalaryCalculation.findOne({ where: { staff_id: staff.id }, transaction })) {
+        const error = new Error('Preserve employees with saved payroll. Deactivate the employee instead.');
+        error.status = 409;
+        throw error;
+      }
       if (staff.user_id) {
         await Admin.update({ is_active: false }, { where: { id: staff.user_id }, transaction });
       }

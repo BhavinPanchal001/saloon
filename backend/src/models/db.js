@@ -32,4 +32,18 @@ if (sequelize.getDialect() === 'mssql') {
   });
 }
 
+// MariaDB exposes JSON columns through the MySQL driver as text. Keep array
+// and object attributes consistent with native MySQL while preserving scalar values.
+if (sequelize.getDialect() === 'mysql') {
+  sequelize.addHook('beforeDefine', attributes => {
+    for (const [name, field] of Object.entries(attributes)) {
+      if (field.get || (field.type !== Sequelize.DataTypes.JSON && field.type?.key !== 'JSON')) continue;
+      field.get = function () {
+        const raw = this.getDataValue(name);
+        return typeof raw === 'string' && /^\s*[\[{]/.test(raw) ? JSON.parse(raw) : raw;
+      };
+    }
+  });
+}
+
 module.exports = { sequelize, Sequelize };

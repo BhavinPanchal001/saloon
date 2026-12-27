@@ -126,7 +126,7 @@ const createOrUpdate = async (req, res) => {
 
     if (payload.salaryComponents !== undefined) {
       const rows = payload.salaryComponents;
-      const valid = Array.isArray(rows) && rows.length > 0 && rows.length <= 30 && rows.every(c => c && typeof c.name === 'string' && c.name.trim() && c.name.length <= 150 && ['earning', 'deduction'].includes(c.type) && ['fixed', 'percentage'].includes(c.calculationType) && /^(?:\d+)(?:\.\d{1,2})?$/.test(String(c.amount)) && Number(c.amount) > 0);
+      const valid = Array.isArray(rows) && rows.length > 0 && rows.length <= 30 && rows.every(c => c && typeof c.name === 'string' && c.name.trim() && c.name.length <= 150 && ['earning', 'deduction'].includes(c.type) && ['fixed', 'percentage'].includes(c.calculationType) && /^(?:\d+)(?:\.\d{1,2})?$/.test(String(c.amount)) && ['string','number'].includes(typeof c.amount) && Number(c.amount) > 0 && Number(c.amount) <= 1000000000);
       const basic = valid && rows.filter(c => c.type === 'earning' && c.calculationType === 'fixed' && String(c.code).toUpperCase() === 'BASIC');
       const keys = valid && rows.map(c => String(c.id || c.code || c.name).toLowerCase());
       if (!valid || basic.length !== 1 || new Set(keys).size !== keys.length) contractError('Enter one fixed basic salary and valid, uniquely named salary components with positive amounts and at most two decimal places.', 400);

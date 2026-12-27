@@ -8,6 +8,7 @@ let failStaffSave;
 const role = { id: 2, name: 'Stylist', is_active: true, permissions: ['pos:view'] };
 const instance = data => ({ ...data, async update(fields) { Object.assign(this, fields); return this; } });
 const models = {
+  SalaryCalculation: { findOne: async () => null },
   Role: { findByPk: async id => Number(id) === 2 ? role : null },
   Outlet: { findByPk: async id => Number(id) === 1 ? { id: 1, code: 'SAL', employee_code_prefix: 'SAL' } : null },
   Admin: {

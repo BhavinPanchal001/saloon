@@ -278,7 +278,7 @@ const AttendanceSummaryPage = () => {
   const toast = useToastStore();
   const user = useAuthStore((state) => state.user);
   const [currentDate, setCurrentDate] = useState(new Date());
-  const [viewMode] = useState<'calendar' | 'list' | 'employee' | 'leaves'>('calendar');
+  const [viewMode, setViewMode] = useState<'calendar' | 'list' | 'employee' | 'leaves'>('calendar');
   const [contractsList, setContractsList] = useState<any[]>([]);
 
   // Apply Leave Modal State
@@ -300,7 +300,7 @@ const AttendanceSummaryPage = () => {
   const [rawMonthlyData, setMonthlyData] = useState<Record<string, any>>({});
   const [selectedStaff, setSelectedStaff] = useState<string | null>(null);
   const [staffFilterInitialized, setStaffFilterInitialized] = useState(false);
-  const [staffCount, setStaffCount] = useState(12);
+
   const [activeStaffList, setActiveStaffList] = useState<any[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<any[]>([]);
   const [leaveRequestsError, setLeaveRequestsError] = useState('');
@@ -374,18 +374,15 @@ const AttendanceSummaryPage = () => {
         console.error("Failed to fetch staff list:", err);
       }
 
-      // Filter active employees: Only employees with an active contract
-      const activeStaff = fetchedStaff.filter((staff: any) => {
-        if (typeof staff.hasActiveContract === 'boolean') {
-          return staff.hasActiveContract;
-        }
-        return fetchedContracts.some(
-          (c: any) => String(c.employeeId) === String(staff.id) && String(c.status).toLowerCase() === 'active'
-        );
-      });
+      const first = `${year}-${String(month + 1).padStart(2, '0')}-01`;
+      const last = first.slice(0, 8) + new Date(year, month + 1, 0).getDate();
+      const activeStaff = fetchedStaff.filter(staff => (!staff.joiningDate || staff.joiningDate <= last) &&
+        fetchedContracts.some(c => String(c.employeeId) === String(staff.id) && c.status === 'active' &&
+          c.startDate <= last && (!c.endDate || c.endDate >= first)));
 
-      setStaffCount(activeStaff.length);
+
       setActiveStaffList(activeStaff);
+      if (selectedStaff && !activeStaff.some(s => String(s.id) === selectedStaff)) setSelectedStaff(null);
       if (!staffFilterInitialized && activeStaff.length > 0) {
         setSelectedStaff(String(activeStaff[0].id));
         setStaffFilterInitialized(true);
@@ -414,14 +411,15 @@ const AttendanceSummaryPage = () => {
   const monthlyData = useMemo(() => Object.fromEntries(
     Object.entries(rawMonthlyData).map(([date, data]) => {
       const holidayEmployees: any[] = [];
-      const weeklyOffEmployees: any[] = [...(data.weeklyOffEmployees || [])];
+      const weeklyOffEmployees: any[] = [];
+      const scheduledIds: string[] = [];
       activeStaffList.forEach(staff => {
         const contract = contractsList
           .filter(c => String(c.employeeId) === String(staff.id) &&
             ['active', 'expired', 'completed'].includes(String(c.status).toLowerCase()) &&
             c.startDate <= date && (!c.endDate || c.endDate >= date))
           .sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
-        if (!contract) return;
+        if (!contract || staff.joiningDate > date) return;
         const holidays = (contract.holidays || []).filter((holiday: any) =>
           holiday.startDate && holiday.startDate <= date && (holiday.endDate || holiday.startDate) >= date);
         if (holidays.length) {
@@ -432,15 +430,17 @@ const AttendanceSummaryPage = () => {
           });
         }
         const weekday = new Date(`${date}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long' });
+        if (holidays.length) return;
+        if (!contract.weeklyOffPattern?.includes(weekday)) scheduledIds.push(String(staff.id));
         if (contract.weeklyOffPattern?.includes(weekday) &&
           !weeklyOffEmployees.some((employee: any) => String(employee.id) === String(staff.id))) {
-          weeklyOffEmployees.push({ id: String(staff.id) });
+          weeklyOffEmployees.push({ id: String(staff.id), name: staff.name });
         }
       });
       const absentEmployees = (data.absentEmployees || []).filter((employee: any) =>
-        !holidayEmployees.some(holiday => holiday.id === String(employee.id)));
+        scheduledIds.includes(String(employee.id)));
       return [date, { ...data, absentEmployees, absent: absentEmployees.length,
-        holidayEmployees, holiday: holidayEmployees.length, weeklyOffEmployees }];
+        holidayEmployees, holiday: holidayEmployees.length, weeklyOffEmployees, weeklyOff: weeklyOffEmployees.length, scheduledIds }];
     })
   ), [rawMonthlyData, activeStaffList, contractsList]);
 
@@ -458,7 +458,7 @@ const AttendanceSummaryPage = () => {
     }>();
 
     activeStaffList.forEach(staff => {
-      summaryMap.set(staff.id, {
+      summaryMap.set(String(staff.id), {
         id: staff.id,
         name: staff.name || `${staff.firstName} ${staff.lastName}`,
         role: staff.role?.name || staff.role || "Staff",
@@ -472,48 +472,46 @@ const AttendanceSummaryPage = () => {
     Object.entries(monthlyData).forEach(([dateStr, dayData]) => {
 
       dayData.presentEmployees?.forEach((emp: any) => {
-        const stats = summaryMap.get(emp.id);
-        if (stats) stats.present++;
+        const stats = summaryMap.get(String(emp.id));
+        if (stats && dayData.scheduledIds.includes(String(emp.id))) stats.present++;
       });
 
       dayData.absentEmployees?.forEach((emp: any) => {
-        const stats = summaryMap.get(emp.id);
+        const stats = summaryMap.get(String(emp.id));
         if (stats) stats.absent++;
       });
 
       dayData.halfDayEmployees?.forEach((emp: any) => {
-        const stats = summaryMap.get(emp.id);
-        if (stats) stats.halfDay++;
+        const stats = summaryMap.get(String(emp.id));
+        if (stats && dayData.scheduledIds.includes(String(emp.id))) stats.halfDay++;
       });
 
       dayData.paidLeaveEmployees?.forEach((emp: any) => {
-        const stats = summaryMap.get(emp.id);
+        const stats = summaryMap.get(String(emp.id));
         if (stats) stats.paidLeave++;
       });
     });
 
     return Array.from(summaryMap.values()).map(stats => {
       const presentWeight = stats.present + (stats.halfDay * 0.5);
-      const employeeWorkingDays = Object.values(monthlyData).filter(day =>
-        !day.holidayEmployees?.some((employee: any) => String(employee.id) === String(stats.id)) &&
-        !day.weeklyOffEmployees?.some((employee: any) => String(employee.id) === String(stats.id))
-      ).length;
+      const employeeWorkingDays = Object.values(monthlyData).filter(day => day.scheduledIds.includes(String(stats.id))).length;
       const rate = employeeWorkingDays > 0 ? Math.min(100, Math.round((presentWeight / employeeWorkingDays) * 100)) : 0;
 
       return {
         ...stats,
+        employeeWorkingDays,
         rate
       };
     });
-  }, [activeStaffList, monthlyData]);
+  }, [activeStaffList, monthlyData, contractsList]);
 
   // Calculate each employee's contract leave entitlements and usage
   const employeeContractLeaveStats = useMemo(() => {
-    return activeStaffList.map((staff) => {
-      const contract = contractsList.find(
-        (c: any) => String(c.employeeId) === String(staff.id) && String(c.status).toLowerCase() === 'active'
-      );
-
+    if (leaveRequestsError || !['admin','super_admin'].includes(user?.role || '')) return [];
+    const period = `${year}-${String(month + 1).padStart(2, '0')}`;
+    return activeStaffList.flatMap(staff => contractsList.filter(c => String(c.employeeId) === String(staff.id) &&
+      c.status === 'active' && c.startDate.slice(0, 7) <= period && (!c.endDate || c.endDate.slice(0, 7) >= period)
+    ).map(contract => {
       const rawAllocations: any[] = contract?.leaveAllocations || [];
       const allocations = rawAllocations.map((alloc) => ({
         id: alloc.id || alloc.leaveTypeId,
@@ -522,17 +520,13 @@ const AttendanceSummaryPage = () => {
         isPaid: alloc.isPaid !== false,
       }));
 
-      // Count leaves taken in this month for this staff
-      let leavesTakenThisMonth = 0;
-      Object.values(monthlyData).forEach((day: any) => {
-        const isLeave = day.paidLeaveEmployees?.some(
-          (e: any) => String(e.id) === String(staff.id)
-        );
-        if (isLeave) leavesTakenThisMonth++;
-      });
-
+      const approved = leaveRequests.filter(r => r.status === 'approved' && String(r.contract_id) === String(contract.id)
+        && String(r.staff_id) === String(staff.id));
+      const leavesTakenThisMonth = approved.reduce((n, r) => n + r.workingDates.filter((d: string) =>
+        d.startsWith(period)).length * (r.duration === 'half' ? 0.5 : 1), 0);
       const totalAllocated = allocations.reduce((sum, a) => sum + a.count, 0);
-      const totalRemaining = Math.max(0, totalAllocated - leavesTakenThisMonth);
+      const totalRemaining = allocations.reduce((sum, a) => sum + Math.max(0, a.count - approved
+        .filter(r => String(r.leave_type_id) === String(a.id)).reduce((n, r) => n + Number(r.days), 0)), 0);
 
       return {
         staffId: staff.id,
@@ -549,8 +543,8 @@ const AttendanceSummaryPage = () => {
         totalRemaining,
         hasContract: Boolean(contract),
       };
-    });
-  }, [activeStaffList, contractsList, monthlyData]);
+    }));
+  }, [activeStaffList, contractsList, year, month, leaveRequests, leaveRequestsError, user?.role]);
 
   const selectedStaffContract = useMemo(() => {
     if (!applyLeaveStaffId) return null;
@@ -797,31 +791,27 @@ const AttendanceSummaryPage = () => {
     setCurrentDate(new Date(year, month + 1, 1));
   };
 
+  const reportRows = employeeSummary.filter(r => !selectedStaff || String(r.id) === selectedStaff);
   const handleExport = () => {
-    toast.success(`Attendance report for ${monthName} exported`);
+    const rows = [['Employee', 'Scheduled days', 'Present', 'Half day', 'Absent', 'Paid leave', 'Attendance %'],
+      ...reportRows.map(r => [r.name, r.employeeWorkingDays, r.present, r.halfDay, r.absent, r.paidLeave, r.rate])];
+    const quote = (value: unknown) => `"${String(value).replace(/^\s*[=+@-]/, "'$&").replaceAll('"', '""')}"`;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([rows.map(row => row.map(quote).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    link.download = `attendance-${year}-${String(month + 1).padStart(2, '0')}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
   };
+  const stats = {
+    totalDays: Object.keys(monthlyData).length,
+    workingDays: Object.values(monthlyData).filter(day => selectedStaff ? day.scheduledIds.includes(selectedStaff) : day.scheduledIds.length > 0).length,
+    totalPresent: reportRows.reduce((n, row) => n + row.present, 0),
+    totalHalfDay: reportRows.reduce((n, row) => n + row.halfDay, 0),
+    totalAbsent: reportRows.reduce((n, row) => n + row.absent, 0),
+  };
+  const scheduledDays = reportRows.reduce((n, row) => n + row.employeeWorkingDays, 0);
+  const attendanceRate = scheduledDays ? Math.round(100 * (stats.totalPresent + stats.totalHalfDay / 2) / scheduledDays) : 0;
 
-  // Calculate summary stats
-  const stats = Object.values(monthlyData).reduce(
-    (acc, day) => ({
-      totalDays: acc.totalDays + 1,
-      workingDays: acc.workingDays + (activeStaffList.some(staff =>
-        !day.holidayEmployees.some((employee: any) => String(employee.id) === String(staff.id)) &&
-        !day.weeklyOffEmployees.some((employee: any) => String(employee.id) === String(staff.id))
-      ) ? 1 : 0),
-      totalPresent: acc.totalPresent + day.present,
-      totalAbsent: acc.totalAbsent + day.absent,
-      totalHalfDay: acc.totalHalfDay + day.halfDay,
-      totalPaidLeave: acc.totalPaidLeave + day.paidLeave,
-    }),
-    { totalDays: 0, workingDays: 0, totalPresent: 0, totalAbsent: 0, totalHalfDay: 0, totalPaidLeave: 0 }
-  );
-
-  const attendanceRate = stats.workingDays > 0 && staffCount > 0
-    ? Math.round((stats.totalPresent / (stats.workingDays * staffCount)) * 100)
-    : 0;
-
-  // Generate calendar grid
   const firstDayOfMonth = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const calendarDays: (number | null)[] = [];
@@ -886,7 +876,7 @@ const AttendanceSummaryPage = () => {
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/attendance" className="btn-premium-outline flex items-center gap-2"><ArrowLeft className="h-3.5 w-3.5" /> Attendance</Link>
             <button onClick={() => openApplyLeaveModal()} className="btn-premium flex items-center gap-2"><Plus className="h-4 w-4" /> Apply Leave</button>
-            <button onClick={handleExport} className="btn-premium-outline flex items-center gap-2"><Download className="h-4 w-4" /> Export Report</button>
+            <button disabled={!reportRows.length} onClick={handleExport} className="btn-premium-outline flex items-center gap-2"><Download className="h-4 w-4" /> Export Report</button>
           </div>
         }
       />
@@ -919,6 +909,11 @@ const AttendanceSummaryPage = () => {
         { label: "Total Present", value: stats.totalPresent, tone: "success" },
         { label: "Absent / Half Day", value: stats.totalAbsent + stats.totalHalfDay, tone: "danger" },
       ]} />
+      {['admin','super_admin'].includes(user?.role || '') && !leaveRequestsError && (
+        <button className="btn-premium-outline" onClick={() => setViewMode(viewMode === 'calendar' ? 'leaves' : 'calendar')}>
+          {viewMode === 'calendar' ? 'Contract balances' : 'Attendance calendar'}
+        </button>
+      )}
       {/* Calendar View */}
       {viewMode === 'calendar' && (
         <div className="glass-card !p-3 sm:!p-6 min-w-0">
@@ -937,7 +932,7 @@ const AttendanceSummaryPage = () => {
 
               const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
               const dayData = monthlyData[dateStr];
-              const requestsOnDay = monthLeaveRequests.filter((request: any) => request.start_date <= dateStr && request.end_date >= dateStr && ['approved', 'rejected', 'cancelled'].includes(request.status));
+              const requestsOnDay = monthLeaveRequests.filter((request: any) => request.workingDates?.includes(dateStr) && ['approved', 'rejected', 'cancelled'].includes(request.status));
               const staffHoliday = dayData?.holidayEmployees?.find((employee: any) => String(employee.id) === selectedStaff);
               const isWeekend = selectedStaff
                 ? dayData?.weeklyOffEmployees?.some((employee: any) => String(employee.id) === selectedStaff)
@@ -1171,7 +1166,7 @@ const AttendanceSummaryPage = () => {
                 {Object.entries(monthlyData)
                   .map(([dateStr, data]) => {
                     const date = new Date(dateStr);
-                    const rate = staffCount > 0 ? Math.round((data.present / staffCount) * 100) : 0;
+                    const rate = data.scheduledIds.length ? Math.round((data.present / data.scheduledIds.length) * 100) : 0;
                     return (
                       <tr key={dateStr} className="hover:bg-slate-50/50">
                         <td className="px-4 py-3 text-sm font-medium text-navy-900">
@@ -1284,9 +1279,11 @@ const AttendanceSummaryPage = () => {
                       </td>
                       <td className="px-4 py-3 text-sm">
                         {(() => {
-                          const stat = employeeContractLeaveStats.find((s) => String(s.staffId) === String(row.id));
+                          const matches = employeeContractLeaveStats.filter(s => String(s.staffId) === String(row.id));
+                          if (matches.length > 1) return <span>See contract balances</span>;
+                          const stat = matches[0];
                           if (!stat || !stat.hasContract) {
-                            return <span className="text-xs text-slate-400 italic">No Active Contract</span>;
+                            return <span className="text-xs text-slate-400 italic">Balance unavailable</span>;
                           }
                           return (
                             <div className="flex flex-col gap-1">
@@ -1341,7 +1338,7 @@ const AttendanceSummaryPage = () => {
       )}
 
       {/* Contract Leaves View */}
-      {viewMode === 'leaves' && (
+      {viewMode === 'leaves' && !leaveRequestsError && (
         <div className="space-y-6">
           {/* Summary Metric Ribbon */}
           <div className="grid gap-4 md:grid-cols-4">
@@ -1350,7 +1347,7 @@ const AttendanceSummaryPage = () => {
                 Staff With Active Contract
               </span>
               <p className="mt-1 text-2xl font-black text-navy-900">
-                {employeeContractLeaveStats.filter((s) => s.hasContract).length} / {activeStaffList.length}
+                {new Set(employeeContractLeaveStats.map(s => s.staffId)).size} / {activeStaffList.length}
               </p>
               <p className="text-xs text-slate-500">Contract-eligible for leaves</p>
             </div>
@@ -1418,7 +1415,7 @@ const AttendanceSummaryPage = () => {
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {employeeContractLeaveStats.map((staff) => (
-                    <tr key={staff.staffId} className="hover:bg-slate-50/50">
+                    <tr key={staff.contractCode} className="hover:bg-slate-50/50">
                       <td className="px-4 py-4 text-sm">
                         <div className="font-bold text-navy-900">{staff.staffName}</div>
                         <div className="text-xs text-slate-500">{staff.role}</div>

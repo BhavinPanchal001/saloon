@@ -1,3 +1,4 @@
+import { salaryEstimate } from '../../../../utils/salaryEstimate';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { 
@@ -768,13 +769,9 @@ const ContractFormPage: React.FC = () => {
 
           {/* STEP 3: FINANCIALS (Image 4) */}
           {currentStep === 3 && (() => {
-            const basicAmount = Number(formData.salaryComponents.find((c: any) => String(c.code).toUpperCase() === 'BASIC')?.amount || 0);
-            const rounded = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-            const totalEarnings = formData.salaryComponents.filter((c: any) => c.type === 'earning').reduce((sum: number, c: any) => sum + rounded(c.calculationType === 'percentage' ? basicAmount * Number(c.amount || 0) / 100 : Number(c.amount || 0)), 0);
-            const deductionBase = salaryBasis === 'basic' ? basicAmount : totalEarnings;
+            const { totalEarnings, deductions } = salaryEstimate(formData.salaryComponents, salaryBasis);
             const hasPercentageDeduction = formData.salaryComponents.some((c: any) => c.type === 'deduction' && c.calculationType === 'percentage');
             const canEstimate = !hasPercentageDeduction || ['basic', 'gross'].includes(salaryBasis);
-            const deductions = formData.salaryComponents.filter((c: any) => c.type === 'deduction').reduce((sum: number, c: any) => sum + rounded(c.calculationType === 'percentage' ? deductionBase * Number(c.amount || 0) / 100 : Number(c.amount || 0)), 0);
             return <div className="rounded-2xl border border-slate-100 bg-white p-6 space-y-4">
               <div><h3 className="text-base font-bold text-slate-900">Salary components</h3><p className="text-sm text-slate-500">Select components and enter the amounts for this contract.</p></div>
               {salaryMasterError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{salaryMasterError}</p>}

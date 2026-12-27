@@ -1,0 +1,161 @@
+// Called only by run-payroll-isolated.cjs, which owns the database lifecycle.
+const assert = require('node:assert/strict');
+const jwt = require('jsonwebtoken');
+const { sequelize, Outlet, Contract, Attendance, LeaveType, Staff, Bill, BillLineItem, SalaryCalculation } = require('../src/models');
+const { localToday } = require('../src/services/contractTimeline');
+assert.equal(process.env.NODE_ENV, 'test');
+assert.match(sequelize.config.database, /^glowy_audit_\d+_[a-f0-9]{8}$/);
+assert.equal(sequelize.config.host, '127.0.0.1');
+const app = require('express')();
+if (process.env.PAYROLL_UI) {
+  app.use(require('express').static(process.env.PAYROLL_UI));
+  app.get(['/payroll','/attendance/summary','/payroll/commission-masters'], (_req, res) => res.sendFile('index.html', { root: process.env.PAYROLL_UI }));
+}
+app.use(require('../src/app'));
+const actor = (role, userType) => jwt.sign({ id: 1, role, userType }, process.env.JWT_SECRET, { expiresIn: '10m' });
+const admin = actor('admin', 'admin'), manager = actor('manager', 'staff');
+const month = '2025-04';
+const policy = { divisor: 'calendar', shortHours: 'status', deductionBase: 'basic', prorateFixedDeductions: true };
+let server;
+async function api(path, status, body, token = admin, method = body ? 'POST' : 'GET') {
+  const res = await fetch('http://127.0.0.1:' + server.address().port + '/api/' + path, {
+    method, headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+    body: body && JSON.stringify(body)
+  });
+  const data = await res.json();
+  assert.equal(res.status, status, path + ' ' + JSON.stringify(data).slice(0, 200));
+  return data;
+}
+async function run() {
+  server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const terms = { shift: { start_time: '09:00', end_time: '18:00', break_duration: 60 },
+    workWeek: { operational_days: ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'] },
+    salaryComponents: [{ code: 'BASIC', name: 'Basic', type: 'earning', calculationType: 'fixed', amount: '3000.00' }] };
+  const sick = await LeaveType.create({ name: 'Sick', code: 'S', allow_anytime: true });
+  const unpaid = await LeaveType.create({ name: 'Unpaid', code: 'U', allow_anytime: true, is_paid: false });
+  await Contract.update({ terms_snapshot: terms, holiday_configuration: [{ startDate: '2025-04-03', name: 'Closed' }],
+    leave_configuration: [sick, unpaid].map(t => ({ id: t.id, name: t.name, count: 1, isPaid: t.is_paid })) }, { where: { id: 1 } });
+  await api('payroll/settings', 200, { policy, revision: 0 }, admin, 'PUT');
+  await api('payroll?month=' + month, 403, null, actor('admin', 'customer'));
+  await api('contracts', 401, null, null);
+  await api('contracts', 403, null, manager);
+  await api('contracts', 200);
+  await api('staff', 401, null, null);
+  assert.equal((await api('staff', 200, null, manager))[0].contractDetails, undefined);
+  await api('staff/1/advances', 501, { totalAdvanceAmount: 100, duration: 3 });
+  await api('staff/1/service-bonus', 400, { enabled: true, target: 90, percent: 1.005, basis: 'services' }, admin, 'PUT');
+  const today = { date: localToday(), staffId: 1 };
+  const punch = (event, status = 200, token = admin) => api('attendance/' + event, status, today, token);
+  await punch('check-in', 401, null);
+  await punch('check-in', 403, manager);
+  await punch('check-out', 409);
+  await punch('break-in', 409);
+  await punch('check-in');
+  await punch('check-in', 409);
+  await punch('break-in');
+  await punch('break-in', 409);
+  await punch('check-out', 409);
+  await punch('break-out');
+  await punch('break-out', 409);
+  await punch('break-in');
+  await punch('break-out');
+  await punch('check-out');
+  await punch('check-out', 409);
+  const record = await Attendance.findOne({ where: { staff_id: 1, date: today.date } });
+  assert.equal(record.breaks.length, 2);
+  assert.ok(record.breaks.every(b => b.out && b.in < b.out));
+  const leave = (date, type = sick, status = 201, duration = 'full') => api('leave-requests', status,
+    { staffId: 1, leaveTypeId: type.id, startDate: date, endDate: date, duration, reason: 'Test' });
+  const preview = (adjustments = []) => api('payroll/1/preview', 200, { month, adjustments });
+  const review = (r, decision) => api('leave-requests/' + r.id + '/review', 200, { decision });
+  await leave('2025-04-03', sick, 400);
+  await leave('2025-04-01', sick, 400, 'half');
+  await review(await leave('2025-04-01'), 'rejected');
+  const cancelled = await leave('2025-04-01');
+  await api('leave-requests/' + cancelled.id + '/cancel', 200, {});
+  const pending = await leave('2025-04-01');
+  assert.ok((await preview()).calculation.issues.some(i => i.includes('Pending leave')));
+  await leave('2025-04-01', unpaid, 400);
+  await review(pending, 'approved');
+  await leave('2025-04-02', sick, 400);
+  await review(await leave('2025-04-02', unpaid), 'approved');
+  assert.deepEqual((await api('leave-requests/context?staffId=1&date=2025-04-02', 200)).balances.map(b => b.remaining), [0,0]);
+  const mark = (date, status, code = 200) => api('attendance/mark', code, { staffId: 1, date, status });
+  await mark('2025-04-01', 'absent', 409);
+  for (let i = 4; i <= 30; i++) {
+    const date = month + '-' + String(i).padStart(2, '0');
+    await Attendance.create({ staff_id: 1, date, status: 'present', breaks: [],
+      check_in: { timestamp: date + 'T09:00:00+05:30' }, check_out: { timestamp: date + 'T17:00:00+05:30' } });
+  }
+  assert.equal((await preview()).calculation.totals.net, '2900.00');
+  await mark('2025-04-04', 'half_day');
+  assert.equal((await preview()).calculation.totals.net, '2850.00');
+  await mark('2025-04-04', 'present');
+  await api('staff/1/service-bonus', 200, { enabled: true, target: 90, percent: 10, basis: 'services' }, admin, 'PUT');
+  for (const [i, timestamp] of ['2025-04-01T00:00:00','2025-04-30T23:59:59','2025-05-01T00:00:00','2025-04-15T10:00:00'].entries()) {
+    const bill = await Bill.create({ bill_number: 'TEST' + i, outlet_id: 1, subtotal: 100, discount_amount: 10,
+      createdAt: new Date(timestamp + '+05:30'), status: i === 3 ? 'unpaid' : 'paid' });
+    await BillLineItem.create({ bill_id: bill.id, item_id: 1, item_type: 'service', item_name: 'Cut',
+      price: 100, qty: 1, staff_ids: [1,2], staff_effort: i ? null : [{ staffId: 1, percentage: 50 }, { staffId: 2, percentage: 50 }] });
+  }
+  const adjustments = [{ name: 'Advance', type: 'deduction', reason: 'Verified', amount: '20.01' }];
+  const p = await preview(adjustments);
+  assert.deepEqual(p.calculation.issues, []);
+  assert.equal(p.calculation.serviceBonus.creditedServices, '90.00');
+  assert.equal(p.calculation.totals.net, '2888.99');
+  const save = { month, revision: 0, adjustments, sourceHash: p.sourceHash, finalize: true };
+  await api('payroll/1/save', 409, { ...save, adjustments: [] });
+  await api('payroll/1/save', 200, save);
+  await api('payroll/1/save', 409, save);
+  await mark('2025-04-04', 'half_day', 409);
+  await api('leave-requests/' + pending.id + '/cancel', 409, { reason: 'Test' });
+  await Staff.update({ service_bonus_percent: 99 }, { where: { id: 1 } });
+  const rows = await SalaryCalculation.findAll();
+  assert.equal(rows.length, 1);
+  const snapshot = JSON.parse(rows[0].snapshot);
+  assert.equal(snapshot.totals.net, '2888.99');
+  assert.equal(snapshot.sources.credits.length, 2);
+  assert.deepEqual((await api('payroll?month=' + month, 200))[0].totals, snapshot.totals);
+  assert.deepEqual((await api('payroll/1?month=' + month, 200)).calculation, snapshot);
+  const summary = await api('attendance/summary?year=2025&month=4', 200);
+  assert.equal(summary['2025-04-03'].absent, 0);
+  assert.equal(summary['2025-04-01'].paidLeave, 1);
+  assert.equal(summary['2025-04-02'].absent, 1);
+  await api('staff/1', 409, null, admin, 'DELETE');
+  // Admins currently have business-wide scope. Verify the contract explicitly
+  // and make sure a transfer cannot move the historical row to a different outlet.
+  const other = await Outlet.create({ name: 'Other', code: 'SECOND', city: 'Test' });
+  const outletAdmin = jwt.sign({ id: 1, role: 'admin', userType: 'admin', outlet_id: other.id }, process.env.JWT_SECRET);
+  const history = 'payroll/1?month=' + month;
+  await api(history, 403, null, manager);
+  assert.equal((await api(history, 200, null, outletAdmin)).calculation.employee.outletId, 1);
+  await Staff.update({ assigned_outlet_id: other.id }, { where: { id: 1 } });
+  assert.equal((await api('payroll?month=' + month, 200))[0].outletId, 1);
+  assert.equal((await api('payroll?month=2025-03', 200))[0].outletId, other.id);
+  await Staff.update({ assigned_outlet_id: 1 }, { where: { id: 1 } });
+  const future = await api('payroll/1/preview', 200, { month: '2099-01' });
+  await api('payroll/1/save', 400, { month: '2099-01', sourceHash: future.sourceHash, revision: 0, finalize: true });
+  const incomplete = await api('payroll/1/preview', 200, { month: '2025-03' });
+  await api('payroll/1/save', 400, { month: '2025-03', sourceHash: incomplete.sourceHash, revision: 0, finalize: true });
+  assert.equal(await SalaryCalculation.count(), 1);
+  console.log('Payroll SQL workflow passed');
+  if (process.env.PAYROLL_UI) {
+    await Attendance.bulkCreate(Array.from({ length: 28 }, (_, i) => {
+      const date = '2025-02-' + String(i + 1).padStart(2, '0');
+      return { date, staff_id: 1, status: 'present', check_in: { timestamp: date + 'T09:00:00+05:30' },
+        check_out: { timestamp: date + 'T17:00:00+05:30' }, breaks: [] };
+    }));
+    const child = require('node:child_process').spawn('python', [require.resolve('./payroll-browser.py')], { stdio: ['pipe','inherit','inherit'] });
+    child.stdin.end(JSON.stringify({ token: admin, browser: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
+      url: 'http://127.0.0.1:' + server.address().port }));
+    assert.equal(await new Promise(resolve => child.on('exit', resolve)), 0);
+    const finalized = await SalaryCalculation.findOne({where: {staff_id:1, month_key:'2025-02'}});
+    assert.equal(finalized.status,'finalized');
+    assert.equal(JSON.parse(finalized.snapshot).totals.net,'3012.34');
+  }
+}
+run().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => {
+  if (server) server.close();
+  await sequelize.close();
+  process.exit(process.exitCode || 0);
+});

@@ -50,7 +50,7 @@ import { ListStatsBar, ListFilterBar } from '../../../components/ui/ListLayout';
 export default function SalaryPage() {
   const [month, setMonth] = useState(previousMonth), [employees, setEmployees] = useState([]), [outlets, setOutlets] = useState([]), [outlet, setOutlet] = useState(''), [search, setSearch] = useState(''), [statusFilter, setStatusFilter] = useState(''), [selection, setSelection] = useState([]), [entries, setEntries] = useState([]), [details, setDetails] = useState(false), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [error, setError] = useState(''), [message, setMessage] = useState('');
   const load = useCallback(async () => { const rows = await fetchPayroll(month); setEmployees(rows); return rows; }, [month]);
-  useEffect(() => { let active = true; setLoading(true); setDetails(false); setEntries([]); setSelection([]); setError(''); fetchPayroll(month).then(rows => { if (active) setEmployees(rows); }).catch(e => { if (active) { setEmployees([]); setError(e.message); } }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [month]);
+  useEffect(() => { let active = true; setLoading(true); setEmployees([]); setMessage(''); setDetails(false); setEntries([]); setSelection([]); setError(''); fetchPayroll(month).then(rows => { if (active) setEmployees(rows); }).catch(e => { if (active) { setEmployees([]); setError(e.message); } }).finally(() => { if (active) setLoading(false); }); return () => { active = false; }; }, [month]);
   useEffect(() => { fetchOutletsFromAPI().then(rows => setOutlets(Array.isArray(rows) ? rows : rows?.data || [])).catch(() => {}); }, []);
 
   const baseVisible = employees.filter(e => (!outlet || String(e.outletId) === outlet) && `${e.name} ${e.code}`.toLowerCase().includes(search.toLowerCase()));
@@ -103,10 +103,10 @@ export default function SalaryPage() {
             </button>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className="btn-premium-outline" disabled={!visible.length} onClick={exportCsv}>
+              <button type="button" className="btn-premium-outline" disabled={busy || loading || !visible.length} onClick={exportCsv}>
                 <Download className="h-4 w-4" /> Export summary
               </button>
-              <button type="button" disabled={busy || !visible.length} className="btn-premium-primary" onClick={() => run()}>
+              <button type="button" disabled={busy || loading || !visible.length} className="btn-premium-primary" onClick={() => run()}>
                 {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Calculator className="h-4 w-4" />}
                 Run calculation{selection.length ? ` (${visible.filter(e => selection.includes(e.id)).length})` : ''}
               </button>
@@ -153,7 +153,7 @@ export default function SalaryPage() {
                   {outlets.map(o => <option key={o.id} value={String(o.id).replace('outlet_', '')}>{o.name}</option>)}
                 </select>
                 <input
-                  aria-label="Payroll month"
+                  disabled={busy} aria-label="Payroll month"
                   type="month"
                   className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text)] focus:outline-none focus:border-[var(--ui-accent)]"
                   value={month}

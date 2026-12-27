@@ -17,13 +17,14 @@ function calculateLeave({ contracts, leaveType, startDate, endDate, duration, to
   if (!allocation) fail('This leave type is not included in the contract.');
   if (checkNotice && Number(leaveType.advance_notice_days) > 0 && !leaveType.allow_anytime && (Date.parse(startDate) - Date.parse(today)) / 86400000 < Number(leaveType.advance_notice_days)) fail(`This leave type requires ${leaveType.advance_notice_days} days advance notice.`);
   const workDays = termsFor(contract).workWeek?.operational_days;
+  if (!Array.isArray(workDays) || !workDays.length || workDays.some(day => !names.includes(day))) fail('Verify the contract work week before requesting leave.');
   const holidays = contract.holiday_configuration || [];
   const dates = [];
   for (let time = Date.parse(startDate); time <= Date.parse(endDate); time += 86400000) {
     const date = new Date(time).toISOString().slice(0, 10);
     if (contractForDate(contracts, date)?.id !== contract.id) fail('The request must be within one active contract.');
     const day = new Date(time).getUTCDay();
-    const working = Array.isArray(workDays) && workDays.length ? workDays.includes(names[day]) : ![0, 6].includes(day);
+    const working = workDays.includes(names[day]);
     if (working && !holidays.some(h => h.startDate <= date && (h.endDate || h.startDate) >= date)) dates.push(date);
   }
   if (!dates.length) fail('The selected dates contain no scheduled working days.');

@@ -1,7 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { 
   Award, 
-  Save, 
   ArrowLeft,
   Info,
   TrendingUp,
@@ -9,7 +8,7 @@ import {
   Target
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useToastStore } from '../../../stores/toastStore';
+import { formatCurrency } from '../../../utils/format';
 import { PageHeader } from '../../../components/ui/PageHeader';
 
 interface CommissionBadgeConfig {
@@ -68,41 +67,7 @@ const defaultConfig: CommissionBadgeConfig = {
 
 const CommissionMastersPage: React.FC = () => {
   const navigate = useNavigate();
-  const toast = useToastStore();
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
   const [config, setConfig] = useState<CommissionBadgeConfig>(defaultConfig);
-
-  // Load commission badge configuration
-  useEffect(() => {
-    const loadConfig = async () => {
-      setIsLoading(true);
-      try {
-        // In a real app, this would call an API
-        // For now, we'll use the default config
-        setConfig(defaultConfig);
-      } catch (err) {
-        toast.error('Failed to load commission configuration');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadConfig();
-  }, []);
-
-  const handleSave = async () => {
-    setIsSaving(true);
-    try {
-      // In a real app, this would call an API to save
-      await new Promise(resolve => setTimeout(resolve, 800));
-      toast.success('Commission badge configuration saved successfully');
-    } catch (err) {
-      toast.error('Failed to save configuration');
-    } finally {
-      setIsSaving(false);
-    }
-  };
 
   const handleInputChange = (
     tier: keyof CommissionBadgeConfig,
@@ -134,23 +99,15 @@ const CommissionMastersPage: React.FC = () => {
     <div>
       <PageHeader
         eyebrow="Settings"
-        title="Commission Badge Configuration"
+        title="Commission examples"
         action={
           <div className="flex items-center gap-3">
             <button
               className="btn-premium-outline flex items-center gap-2"
-              onClick={() => navigate('/employees')}
+              onClick={() => navigate('/staff')}
             >
               <ArrowLeft size={16} />
               Back to Employees
-            </button>
-            <button
-              className="btn-premium-primary flex items-center gap-2"
-              onClick={handleSave}
-              disabled={isSaving}
-            >
-              <Save size={16} />
-              {isSaving ? 'Saving...' : 'Save Configuration'}
             </button>
           </div>
         }
@@ -163,10 +120,9 @@ const CommissionMastersPage: React.FC = () => {
             <Info size={20} />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-navy-900">How Commission Badges Work</h3>
+            <h3 className="text-sm font-bold text-navy-900">Preview only</h3>
             <p className="text-xs text-navy-500 mt-1">
-              Employees earn commission based on their monthly sales performance. Each badge tier has a minimum sales threshold and a corresponding commission percentage. 
-              Commission is calculated as a percentage of the total sales amount for the month.
+              Changes here are temporary. Payroll does not apply these tiers. Enter verified commissions as earning adjustments and check for any service bonus already included.
             </p>
           </div>
         </div>
@@ -325,14 +281,5 @@ const CommissionMastersPage: React.FC = () => {
     </div>
   );
 };
-
-// Helper function for formatting currency
-function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
 
 export default CommissionMastersPage;

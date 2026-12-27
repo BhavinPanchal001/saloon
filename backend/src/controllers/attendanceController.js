@@ -1,5 +1,5 @@
-const { Staff, Attendance, Role, Contract, Outlet, Shift, WorkWeek } = require('../models');
-const { Op } = require('sequelize');
+const { sequelize, LeaveRequest, Staff, Attendance, Role, Contract, Outlet, Shift, WorkWeek } = require('../models');
+const { Op, Transaction } = require('sequelize');
 
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -11,13 +11,13 @@ const formatTime = (isoString) => {
 };
 
 // Helper to find the active contract for a staff member on a specific date
-const { contractForDate, localToday } = require('../services/contractTimeline');
+const { contractForDate, localToday, validDate, error } = require('../services/contractTimeline');
 const { termsFor } = require('../services/contractTerms');
 const getActiveContractForDate = (staff, dateStr) => contractForDate(staff?.contracts || [], dateStr || localToday());
 
 // Helper to extract full contract details, shift, work week and working day status
 const getStaffContractDetails = (staff, dateStr) => {
-  const activeContract = getActiveContractForDate(staff, dateStr);
+  const activeContract = staff.joining_date > dateStr ? null : getActiveContractForDate(staff, dateStr);
   if (!activeContract) {
     return {
       hasActiveContract: false,
@@ -36,28 +36,30 @@ const getStaffContractDetails = (staff, dateStr) => {
   // Determine if dateStr is scheduled working day or weekly off
   let isWorkingDay = true;
   if (dateStr) {
-    const dayOfWeek = dayNames[new Date(dateStr).getDay()];
+    const dayOfWeek = dayNames[new Date(dateStr).getUTCDay()];
     if (workWeek && Array.isArray(workWeek.operational_days) && workWeek.operational_days.length > 0) {
       isWorkingDay = workWeek.operational_days.includes(dayOfWeek);
     } else {
-      isWorkingDay = ![0, 6].includes(new Date(dateStr).getDay());
+      isWorkingDay = ![0, 6].includes(new Date(dateStr).getUTCDay());
     }
   }
 
+  const isHoliday = !!activeContract.holiday_configuration?.some(h => h.startDate <= dateStr && (h.endDate || h.startDate) >= dateStr);
   return {
     hasActiveContract: true,
     activeContract,
     shift,
     workWeek,
-    isWorkingDay,
-    isWeeklyOff: !isWorkingDay,
+    isWorkingDay: isWorkingDay && !isHoliday,
+    isHoliday,
+    isWeeklyOff: !isWorkingDay && !isHoliday,
     contractStatus: 'active',
   };
 };
 
 // Helper to check active contract in database for staff
-const checkStaffContract = async (staffId, dateStr) => {
-  const staff = await Staff.findByPk(staffId, {
+const checkStaffContract = async (staffId, dateStr, transaction) => {
+  const staff = await Staff.findByPk(staffId, { transaction,
     include: [
       {
         model: Contract,
@@ -73,10 +75,19 @@ const checkStaffContract = async (staffId, dateStr) => {
   return getStaffContractDetails(staff, dateStr);
 };
 
+const { assertSalaryPeriodOpen } = require('../services/salaryPeriodLock');
+function shiftDelta(date, timestamp, shift, checkout) {
+  const time = checkout ? shift?.end_time : shift?.start_time;
+  if (!time) return 0;
+  const overnight = checkout && shift.end_time < shift.start_time;
+  const target = Date.parse(`${date}T${time.slice(0, 5)}:00+05:30`) + (overnight ? 86400000 : 0);
+  return Math.floor((Date.parse(timestamp) - target) / 60000);
+}
+
 module.exports = {
   async fetchAttendance(req, res) {
     try {
-      const dateStr = req.query.date || new Date().toISOString().split('T')[0];
+      const dateStr = req.query.date || localToday();
       const outletId = req.query.outletId;
       const activeOnly = req.query.activeContractOnly === 'true';
 
@@ -144,6 +155,7 @@ module.exports = {
           workWeekName: workWeek ? workWeek.name : null,
           operationalDays: workWeek ? workWeek.operational_days : [],
           isWorkingDay,
+          isHoliday: !!contractDetails.isHoliday,
           isWeeklyOff,
         };
       });
@@ -168,7 +180,7 @@ module.exports = {
       const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
       const lastDay = new Date(year, month, 0).getDate();
       const endDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-      const todayDateStr = new Date().toISOString().split('T')[0];
+      const todayDateStr = localToday();
 
       // Fetch staff with contracts, shifts, and work weeks
       const staffQuery = {};
@@ -270,7 +282,7 @@ module.exports = {
             // According to contract:
             if (contractDetails.isWeeklyOff) {
               weeklyOffEmployees.push(staffObj);
-            } else if (isPastOrToday) {
+            } else if (isPastOrToday && !contractDetails.isHoliday) {
               // Working day on contract and past date without record -> absent
               absentEmployees.push(staffObj);
             }
@@ -300,241 +312,74 @@ module.exports = {
     }
   },
 
-  async markAttendance(req, res) {
-    try {
-      const { staffId, date, status } = req.body;
-
-      if (!staffId || !date || !status) {
-        return res.status(400).json({ message: 'Missing required fields' });
+  writeAttendance(action) {
+    return async (req, res) => {
+      try {
+        const { staffId, date, status, photoData } = req.body || {};
+        if (!validDate(date) || !Number.isSafeInteger(Number(staffId)) || Number(staffId) <= 0) error('Invalid employee or date.', 400);
+        const result = await sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE }, async transaction => {
+          const employee = await Staff.findByPk(staffId, { transaction, transaction, lock: transaction.LOCK.UPDATE });
+          if (!employee || date < employee.joining_date) error('Employee has not joined on this date.', 400);
+          await assertSalaryPeriodOpen(staffId, [date], transaction);
+          const { hasActiveContract, shift } = await checkStaffContract(staffId, date, transaction);
+          if (!hasActiveContract) error('Attendance requires an active contract.', 400);
+          const approved = await LeaveRequest.findAll({ where: { staff_id: staffId, start_date: { [Op.lte]: date },
+            end_date: { [Op.gte]: date }, status: 'approved', duration: 'full' }, transaction });
+          if (approved.some(r => JSON.parse(r.dates).includes(date))) error('Reconcile approved leave before changing attendance.');
+          const where = { staff_id: staffId, date };
+          const record = await Attendance.findOne({ where, transaction, lock: transaction.LOCK.UPDATE }) ||
+            Attendance.build({ ...where, breaks: [] });
+          const response = { success: true, record };
+          if (action === 'mark') {
+            if (!Attendance.rawAttributes.status.values.includes(status)) error('Invalid attendance status.', 400);
+            if ((record.check_in || record.check_out) && !['present','half_day'].includes(status)) error('Status conflicts with existing punches.');
+            record.status = status;
+          } else {
+            const timestamp = new Date().toISOString();
+            response.timestamp = timestamp;
+            const photo = photoData || null;
+            const breaks = record.breaks || [];
+            const onBreak = breaks.length && !breaks.at(-1).out;
+            if (record.check_out) error('Attendance already closed.');
+            if (action === 'check-in') {
+              if (record.check_in) error('Already checked in.');
+              if (date !== localToday()) error('Check in on the current business date.', 400);
+              const late = shiftDelta(date, timestamp, shift, false);
+              const isLate = late > Number(shift?.grace_period || 0);
+              const lateMinutes = isLate ? late : 0;
+              record.check_in = { timestamp, photo, shiftName: shift?.name || null, shiftStartTime: shift?.start_time || null, isLate, lateMinutes };
+              if (record.status !== 'half_day') record.status = 'present';
+              Object.assign(response, { isLate, lateMinutes });
+            } else {
+              if (!record.check_in) error('Check in first.');
+              const last = breaks.at(-1);
+              const previous = last?.out || last?.in || record.check_in.timestamp;
+              if (!(Date.parse(timestamp) > Date.parse(previous)) ||
+                  Date.parse(timestamp) - Date.parse(record.check_in.timestamp) > 48 * 3600000) error('Invalid punch interval.');
+              if (action === 'break-out') {
+                if (!onBreak) error('No open break.');
+                record.breaks = [...breaks.slice(0, -1), { ...last, out: timestamp, outPhoto: photo }];
+              } else if (onBreak) error('End the open break first.');
+              else if (action === 'break-in') record.breaks = [...breaks, { in: timestamp, out: null, photo }];
+              else {
+                const earlyMinutes = Math.max(0, -shiftDelta(date, timestamp, shift, true));
+                const isEarlyCheckout = earlyMinutes > 0;
+                record.check_out = { timestamp, photo, shiftName: shift?.name || null, shiftEndTime: shift?.end_time || null, isEarlyCheckout, earlyMinutes };
+                Object.assign(response, { isEarlyCheckout, earlyMinutes });
+              }
+            }
+          }
+          await record.save({ transaction });
+          return response;
+        });
+        return res.json(result);
+      } catch (err) {
+        if (err.status) return res.status(err.status).json({ message: err.message });
+        if (err.name === 'SequelizeUniqueConstraintError' || [1020,1205,1213].includes(err.original?.errno) || err.original?.number === 1205)
+          return res.status(409).json({ message: 'Attendance changed. Reload before retrying.' });
+        console.error('Attendance update failed:', err.message);
+        return res.status(500).json({ message: 'Unable to update attendance.' });
       }
-
-      const contractDetails = await checkStaffContract(staffId, date);
-      if (!contractDetails.hasActiveContract) {
-        return res.status(400).json({ message: 'Attendance can only be recorded for staff with an active contract.' });
-      }
-
-      const [record, created] = await Attendance.findOrCreate({
-        where: { staff_id: staffId, date },
-        defaults: {
-          status,
-          check_in: null,
-          check_out: null,
-          breaks: []
-        }
-      });
-
-      if (!created) {
-        record.status = status;
-        await record.save();
-      }
-
-      return res.json({ success: true, record });
-    } catch (err) {
-      console.error('Error marking attendance:', err);
-      return res.status(500).json({ message: 'Internal Server Error' });
-    }
-  },
-
-  async checkIn(req, res) {
-    try {
-      const { staffId, date, photoData } = req.body;
-
-      if (!staffId || !date) {
-        return res.status(400).json({ message: 'Missing required fields' });
-      }
-
-      const contractDetails = await checkStaffContract(staffId, date);
-      if (!contractDetails.hasActiveContract) {
-        return res.status(400).json({ message: 'Attendance can only be recorded for staff with an active contract.' });
-      }
-
-      const timestamp = new Date().toISOString();
-      const shift = contractDetails.shift;
-
-      // Punctuality check according to contract shift
-      let isLate = false;
-      let lateMinutes = 0;
-      if (shift && shift.start_time) {
-        const [shiftHour, shiftMin] = shift.start_time.split(':').map(Number);
-        const shiftStartMins = shiftHour * 60 + shiftMin;
-        const gracePeriod = Number(shift.grace_period || 0);
-
-        const checkInDate = new Date();
-        const checkInMins = checkInDate.getHours() * 60 + checkInDate.getMinutes();
-
-        if (checkInMins > shiftStartMins + gracePeriod) {
-          isLate = true;
-          lateMinutes = checkInMins - shiftStartMins;
-        }
-      }
-
-      const checkInPayload = {
-        timestamp,
-        photo: photoData || null,
-        shiftName: shift?.name || null,
-        shiftStartTime: shift?.start_time || null,
-        isLate,
-        lateMinutes,
-      };
-
-      const [record, created] = await Attendance.findOrCreate({
-        where: { staff_id: staffId, date },
-        defaults: {
-          status: 'present',
-          check_in: checkInPayload,
-          check_out: null,
-          breaks: []
-        }
-      });
-
-      if (!created) {
-        record.check_in = checkInPayload;
-        record.status = 'present';
-        await record.save();
-      }
-
-      return res.json({ success: true, timestamp, record, isLate, lateMinutes });
-    } catch (err) {
-      console.error('Error checking in:', err);
-      return res.status(500).json({ message: 'Internal Server Error' });
-    }
-  },
-
-  async checkOut(req, res) {
-    try {
-      const { staffId, date, photoData } = req.body;
-
-      if (!staffId || !date) {
-        return res.status(400).json({ message: 'Missing required fields' });
-      }
-
-      const contractDetails = await checkStaffContract(staffId, date);
-      if (!contractDetails.hasActiveContract) {
-        return res.status(400).json({ message: 'Attendance can only be recorded for staff with an active contract.' });
-      }
-
-      const timestamp = new Date().toISOString();
-      const shift = contractDetails.shift;
-
-      // Early departure check according to contract shift
-      let isEarlyCheckout = false;
-      let earlyMinutes = 0;
-      if (shift && shift.end_time) {
-        const [shiftHour, shiftMin] = shift.end_time.split(':').map(Number);
-        const shiftEndMins = shiftHour * 60 + shiftMin;
-
-        const checkOutDate = new Date();
-        const checkOutMins = checkOutDate.getHours() * 60 + checkOutDate.getMinutes();
-
-        if (checkOutMins < shiftEndMins) {
-          isEarlyCheckout = true;
-          earlyMinutes = shiftEndMins - checkOutMins;
-        }
-      }
-
-      const checkOutPayload = {
-        timestamp,
-        photo: photoData || null,
-        shiftName: shift?.name || null,
-        shiftEndTime: shift?.end_time || null,
-        isEarlyCheckout,
-        earlyMinutes,
-      };
-
-      const [record, created] = await Attendance.findOrCreate({
-        where: { staff_id: staffId, date },
-        defaults: {
-          status: 'present',
-          check_in: null,
-          check_out: checkOutPayload,
-          breaks: []
-        }
-      });
-
-      if (!created) {
-        record.check_out = checkOutPayload;
-        await record.save();
-      }
-
-      return res.json({ success: true, timestamp, record, isEarlyCheckout, earlyMinutes });
-    } catch (err) {
-      console.error('Error checking out:', err);
-      return res.status(500).json({ message: 'Internal Server Error' });
-    }
-  },
-
-  async breakIn(req, res) {
-    try {
-      const { staffId, date, photoData } = req.body;
-
-      if (!staffId || !date) {
-        return res.status(400).json({ message: 'Missing required fields' });
-      }
-
-      const contractDetails = await checkStaffContract(staffId, date);
-      if (!contractDetails.hasActiveContract) {
-        return res.status(400).json({ message: 'Attendance can only be recorded for staff with an active contract.' });
-      }
-
-      const timestamp = new Date().toISOString();
-
-      const [record, created] = await Attendance.findOrCreate({
-        where: { staff_id: staffId, date },
-        defaults: {
-          status: 'present',
-          check_in: null,
-          check_out: null,
-          breaks: [{ in: timestamp, out: null, photo: photoData || null }]
-        }
-      });
-
-      if (!created) {
-        const breaks = record.breaks || [];
-        breaks.push({ in: timestamp, out: null, photo: photoData || null });
-        record.breaks = breaks;
-        await record.save();
-      }
-
-      return res.json({ success: true, timestamp, record });
-    } catch (err) {
-      console.error('Error registering break in:', err);
-      return res.status(500).json({ message: 'Internal Server Error' });
-    }
-  },
-
-  async breakOut(req, res) {
-    try {
-      const { staffId, date, photoData } = req.body;
-
-      if (!staffId || !date) {
-        return res.status(400).json({ message: 'Missing required fields' });
-      }
-
-      const contractDetails = await checkStaffContract(staffId, date);
-      if (!contractDetails.hasActiveContract) {
-        return res.status(400).json({ message: 'Attendance can only be recorded for staff with an active contract.' });
-      }
-
-      const timestamp = new Date().toISOString();
-      const record = await Attendance.findOne({ where: { staff_id: staffId, date } });
-
-      if (!record) {
-        return res.status(404).json({ message: 'Attendance record not found.' });
-      }
-
-      const breaks = record.breaks || [];
-      const lastBreak = breaks[breaks.length - 1];
-      if (lastBreak && !lastBreak.out) {
-        lastBreak.out = timestamp;
-        lastBreak.outPhoto = photoData || null;
-        record.breaks = breaks;
-        await record.save();
-      }
-
-      return res.json({ success: true, timestamp, record });
-    } catch (err) {
-      console.error('Error registering break out:', err);
-      return res.status(500).json({ message: 'Internal Server Error' });
-    }
-  },
+    };
+  }
 };

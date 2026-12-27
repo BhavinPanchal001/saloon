@@ -64,7 +64,7 @@ async function main() {
   assert.equal(fetched.data.calculation.salarySettings.revision, 2);
   await request('/settings', { policy: { ...policy, shortHours: 'hours' }, revision: 2 }, token, 'PUT');
   assert.deepEqual((await request(`/${fixture.id}?month=2025-02`)).data.calculation.policy, policy, 'Finalized payroll keeps its historical policy.');
-  const lockedAttendance = await fetch(`http://127.0.0.1:${server.address().port}/attendance/mark`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ staffId: fixture.id, date: '2025-02-01', status: 'present' }) });
+  const lockedAttendance = await fetch(`http://127.0.0.1:${server.address().port}/attendance/mark`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ staffId: fixture.id, date: '2025-02-01', status: 'present' }) });
   assert.equal(lockedAttendance.status, 409);
   const realPreview = await request('/1/preview', { month: '2026-10', policy });
   assert.equal(realPreview.status, 200);

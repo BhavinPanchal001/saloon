@@ -1,20 +1,13 @@
 const express = require('express');
 const router = express.Router();
-const attendanceController = require('../controllers/attendanceController');
-const { assertSalaryPeriodOpen } = require('../services/salaryPeriodLock');
+const attendance = require('../controllers/attendanceController');
+const { authenticate, requirePermission } = require('../middleware/auth');
 
-router.use(async (req, res, next) => {
-  if (req.method !== 'POST' || !req.body.staffId || !req.body.date) return next();
-  try { await assertSalaryPeriodOpen(req.body.staffId, [req.body.date]); next(); }
-  catch (error) { res.status(error.status || 500).json({ message: error.status ? error.message : 'Unable to verify payroll period.' }); }
-});
-
-router.get('/', attendanceController.fetchAttendance);
-router.get('/summary', attendanceController.fetchAttendanceSummary);
-router.post('/mark', attendanceController.markAttendance);
-router.post('/check-in', attendanceController.checkIn);
-router.post('/check-out', attendanceController.checkOut);
-router.post('/break-in', attendanceController.breakIn);
-router.post('/break-out', attendanceController.breakOut);
-
+router.use(authenticate, (req, res, next) => req.user.userType === 'customer' || req.user.customerId
+  ? res.status(403).json({ message: 'Staff access required.' }) : next());
+router.get('/', requirePermission('attendance:view'), attendance.fetchAttendance);
+router.get('/summary', requirePermission('attendance:view'), attendance.fetchAttendanceSummary);
+for (const action of ['mark', 'check-in', 'check-out', 'break-in', 'break-out']) {
+  router.post('/' + action, requirePermission('attendance:manage'), attendance.writeAttendance(action));
+}
 module.exports = router;

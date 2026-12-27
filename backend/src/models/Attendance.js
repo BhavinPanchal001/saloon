@@ -66,6 +66,7 @@ const Attendance = sequelize.define('Attendance', {
   },
 }, {
   tableName: 'attendances',
+  indexes: [{ unique: true, name: 'unique_staff_date_attendance', fields: ['staff_id', 'date'] }],
   underscored: true,
   timestamps: true,
 });

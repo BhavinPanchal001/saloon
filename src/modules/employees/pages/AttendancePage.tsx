@@ -408,6 +408,8 @@ export default function AttendancePage() {
           <div className="divide-y divide-navy-50/50">
             {displayedAttendance.map((member) => {
               const isContractActive = member.hasActiveContract !== false;
+              const elapsed = member.checkIn ? Date.now() - Date.parse(member.checkIn.timestamp) : Infinity;
+              const canFinishShift = member.checkIn && !member.checkOut && elapsed >= 0 && elapsed < 48 * 3600000;
 
               return (
                 <div
@@ -536,7 +538,7 @@ export default function AttendancePage() {
                         )}
 
                         {/* Check Out Button */}
-                        {isToday && member.checkIn && !member.checkOut && (
+                        {canFinishShift && (
                           <button
                             onClick={() => openCheckOutModal(member)}
                             className="flex items-center gap-1.5 rounded-xl bg-orange-600 px-3 py-2 text-xs font-bold text-white transition-all hover:bg-orange-700 active:scale-95 shadow-md shadow-orange-600/20"
@@ -547,7 +549,7 @@ export default function AttendancePage() {
                         )}
 
                         {/* Break In/Out Buttons */}
-                        {isToday && member.checkIn && !member.checkOut && (
+                        {canFinishShift && (
                           isOnBreak(member) ? (
                             <button
                               onClick={() => openBreakOutModal(member)}
