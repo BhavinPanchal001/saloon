@@ -153,6 +153,11 @@ export function POSPage() {
 
   const [editingBillId, setEditingBillId] = useState(null);
   const [editingBillNumber, setEditingBillNumber] = useState("");
+  const [editingOutletId, setEditingOutletId] = useState("");
+  const [editWhatsApp, setEditWhatsApp] = useState(false);
+  const requestedEditId = searchParams.get("editBillId") || location.state?.editBill?.id;
+  const pendingEdit = !!requestedEditId && String(editingBillId) !== String(requestedEditId);
+  const sendWhatsApp = requestedEditId ? editWhatsApp : autoSendWhatsAppOnPOS;
 
   // POS Terminal & Shift state
   const [posTerminals, setPosTerminals] = useState([]);
@@ -174,10 +179,15 @@ export function POSPage() {
     const targetOutletId = selectedOutlet || user?.outlet_id;
     if (!targetOutletId) return;
 
+    let cancelled = false;
+    setSelectedTerminal(null);
+    setActiveShift(null);
+    setPosTerminals([]);
     const loadShiftData = async () => {
       setShiftLoading(true);
       try {
         const res = await fetchTerminalsAPI(targetOutletId);
+        if (cancelled) return;
         if (res.success) {
           const list = res.terminals || [];
           setPosTerminals(list);
@@ -196,6 +206,7 @@ export function POSPage() {
 
           if (currentTerm) {
             const shiftRes = await fetchActiveShiftAPI(currentTerm.id);
+            if (cancelled) return;
             if (shiftRes.success && shiftRes.shift) {
               setActiveShift(shiftRes.shift);
             } else {
@@ -208,11 +219,12 @@ export function POSPage() {
       } catch (err) {
         console.error("Error loading terminal/shift data:", err);
       } finally {
-        setShiftLoading(false);
+        if (!cancelled) setShiftLoading(false);
       }
     };
 
     loadShiftData();
+    return () => { cancelled = true; };
   }, [selectedOutlet, user?.outlet_id]);
 
   // Pre-fill customer from Appointment if navigated via location.state
@@ -319,21 +331,22 @@ export function POSPage() {
     const editBillId = searchParams.get("editBillId");
     const stateBill = location.state?.editBill;
 
-    if (!editBillId && !stateBill) return;
+    const id = editBillId || stateBill?.id;
+    if (!id) return;
+    let cancelled = false;
+    setEditWhatsApp(false);
 
     const loadBillToEdit = async () => {
       try {
-        let billData = stateBill;
-        if (!billData && editBillId) {
-          billData = await fetchBillByIdFromAPI(editBillId);
-        }
-        if (!billData) return;
+        // Fetch the authorized persisted invoice, not the potentially stale list row.
+        const billData = await fetchBillByIdFromAPI(id);
+        if (cancelled) return;
+        if (!billData?.outletId) throw new Error("Invoice outlet is missing.");
 
         setEditingBillId(billData.id);
         setEditingBillNumber(billData.billNumber || "");
-        if (billData.outletId) {
-          setSelectedOutlet(billData.outletId);
-        }
+        setEditingOutletId(String(billData.outletId));
+        setSelectedOutlet(String(billData.outletId));
 
         // Predefine customer
         clearCustomerLookup();
@@ -396,6 +409,7 @@ export function POSPage() {
             name: li.itemName,
             price: Number(li.price) || 0,
             type: li.itemType || "service",
+            commissionType: li.commissionType,
             quantity: Number(li.qty) || 1,
             staffIds: li.staffIds,
             staffAssigned: li.staffAssigned,
@@ -431,17 +445,21 @@ export function POSPage() {
         setCart(loadedCart);
         toast.info(`Editing Bill #${billData.billNumber}`);
       } catch (err) {
+        if (cancelled) return;
         console.error("Failed to load bill for editing:", err);
         toast.error("Failed to load bill data for editing.");
       }
     };
 
     loadBillToEdit();
+    return () => { cancelled = true; };
   }, [searchParams, location.state]);
 
   const cancelEditingMode = () => {
     setEditingBillId(null);
     setEditingBillNumber("");
+    setEditingOutletId("");
+    setEditWhatsApp(false);
     setCart([]);
     resetCustomerFields();
     setDiscountValue("");
@@ -508,14 +526,16 @@ export function POSPage() {
   useEffect(() => {
     fetchOutletsFromAPI().then((outletList) => {
       setOutlets(outletList);
-      if (outletList.length > 0 && !selectedOutlet) {
+      if (outletList.length > 0) {
         const defaultId = user?.outlet_id || outletList[0].id;
-        setSelectedOutlet(defaultId);
+        // A late outlet response must not replace the invoice's persisted outlet.
+        setSelectedOutlet(current => current || String(defaultId));
       }
     }).catch(() => {});
   }, [user]);
 
   useEffect(() => {
+    let cancelled = false;
     const loadPos = async () => {
       try {
         const outletId = isAdmin ? (selectedOutlet || undefined) : user?.outlet_id;
@@ -525,6 +545,7 @@ export function POSPage() {
           fetchProductsFromAPI(),
         ]);
 
+        if (cancelled) return;
         const productMeasureMap = Object.fromEntries(
           products.map((p) => [p.id, p.productMeasureLabel])
         );
@@ -540,6 +561,7 @@ export function POSPage() {
         setStaffMembers(staffList);
         setProductMasters(products);
       } catch (err) {
+        if (cancelled) return;
         console.error("Failed to load POS catalog:", err);
         toast.error("Failed to load catalog: " + (err.message || "Server error"));
       }
@@ -548,6 +570,7 @@ export function POSPage() {
     if (user) {
       loadPos();
     }
+    return () => { cancelled = true; };
   }, [user, isAdmin, selectedOutlet]);
 
   const addToCart = (item) => {
@@ -576,6 +599,7 @@ export function POSPage() {
           name: item.name,
           price: item.price,
           type: item.type,
+          commissionType: item.commissionType,
           duration: item.duration,
           offerLabel: item.offerLabel,
           serviceCount: item.serviceCount,
@@ -971,6 +995,10 @@ export function POSPage() {
       (line.type === "service" && !getTalentEffort(line, staffMembers).length) ||
       (line.type === "package" && line.serviceItems?.some((svc) => svc.enabled && !getTalentEffort(svc, staffMembers).length))
   );
+  const hasUnconfiguredCommission = cart.some(line =>
+    line.type === "service" && !line.billLineId && !line.commissionType);
+  const hasMissingCommissionTalent = cart.some(line =>
+    line.type === "service" && line.commissionType && !getTalentEffort(line, staffMembers).length);
   const hasInvalidEffort = cart.some((line) =>
     [line, ...(line.serviceItems || []).filter((svc) => svc.enabled)]
       .some((item) => !isTalentEffortValid(getTalentEffort(item, staffMembers)))
@@ -1075,9 +1103,17 @@ export function POSPage() {
     ? (paymentDetails.length === 0 || Math.abs(total - totalEnteredInBreakdown) < 0.01)
     : true;
 
-  const canCheckout = cart.length > 0 && isSplitCovered && !nonCashNeedsBank && !hasInvalidEffort && (!hasStockErrors || allowOutOfStockCheckout);
+  const canCheckout = !pendingEdit && (!editingBillId || selectedOutlet === editingOutletId) && cart.length > 0 && isSplitCovered && !nonCashNeedsBank && !hasInvalidEffort && !hasUnconfiguredCommission && !hasMissingCommissionTalent && (!hasStockErrors || allowOutOfStockCheckout);
 
   const handleCheckout = async () => {
+    if (pendingEdit || (editingBillId && selectedOutlet !== editingOutletId)) {
+      toast.error("Load the original invoice outlet before updating the bill.");
+      return;
+    }
+    if (hasUnconfiguredCommission || hasMissingCommissionTalent) {
+      toast.error("Configure service commission and assign talent before checkout.");
+      return;
+    }
     if (hasInvalidEffort) {
       toast.error("Correct the talent effort percentages before saving the bill.");
       return;
@@ -1108,7 +1144,7 @@ export function POSPage() {
       return;
     }
 
-    if (!activeShift || activeShift.status !== "OPEN") {
+    if (shiftLoading || !activeShift || activeShift.status !== "OPEN" || !selectedTerminal || String(selectedTerminal.outlet_id) !== String(outletId)) {
       toast.error("Checkout blocked: An active POS Shift is required. Please select a terminal and open a shift.");
       if (!selectedTerminal) {
         setShowTerminalModal(true);
@@ -1121,7 +1157,7 @@ export function POSPage() {
     const payload = {
       customer,
       paymentMethod: paymentMethod || "Unpaid",
-      sendWhatsApp: autoSendWhatsAppOnPOS,
+      sendWhatsApp,
       printTemplate: localStorage.getItem("glowy_print_template") || "thermal",
       paperWidth: localStorage.getItem("glowy_printer_paper_width") ? parseInt(localStorage.getItem("glowy_printer_paper_width"), 10) : 48,
       bankId: primaryBankAccountId,
@@ -1206,6 +1242,8 @@ export function POSPage() {
         toast.success(`Bill #${editingBillNumber || result.billNumber} updated successfully!`);
         setEditingBillId(null);
         setEditingBillNumber("");
+        setEditingOutletId("");
+        setEditWhatsApp(false);
         setSearchParams({});
       } else {
         result = await checkoutBillAPI(payload);
@@ -1389,7 +1427,9 @@ export function POSPage() {
           {isAdmin && (
             <select
               className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)] px-2.5 py-1.5 text-xs font-medium text-[var(--ui-text)] focus:outline-none focus:border-[var(--ui-accent)]"
+              aria-label="Billing outlet"
               value={selectedOutlet}
+              disabled={!!requestedEditId}
               onChange={(e) => setSelectedOutlet(e.target.value)}
             >
               <option value="">All Outlets</option>
@@ -1454,12 +1494,12 @@ export function POSPage() {
         </div>
       </div>
 
-      {editingBillId && (
+      {requestedEditId && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 px-3.5 py-2 text-amber-900 dark:text-amber-200">
           <div className="flex items-center gap-2.5">
             <Edit className="h-4 w-4 text-amber-600 shrink-0" />
             <p className="text-xs font-semibold">
-              Bill Editing Mode: Updating Invoice <span className="font-mono font-bold">#{editingBillNumber}</span>
+              {pendingEdit ? "Loading invoice for editing…" : <>Bill Editing Mode: Updating Invoice <span className="font-mono font-bold">#{editingBillNumber}</span></>}
             </p>
           </div>
           <button
@@ -2206,14 +2246,14 @@ export function POSPage() {
                       </div>
                       {Number(selectedCrmCustomer.credit_balance || 0) > 0 ? (
                         <p className="text-[11px] font-semibold text-emerald-600">
-                          Store Credit: +₹{Number(selectedCrmCustomer.credit_balance).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                          Store Credit: +RM {Number(selectedCrmCustomer.credit_balance).toLocaleString("en-MY", { minimumFractionDigits: 2 })}
                         </p>
                       ) : Number(selectedCrmCustomer.credit_balance || 0) < 0 ? (
                         <p className="text-[11px] font-semibold text-rose-500">
-                          Outstanding Due: -₹{Math.abs(Number(selectedCrmCustomer.credit_balance)).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                          Outstanding Due: -RM {Math.abs(Number(selectedCrmCustomer.credit_balance)).toLocaleString("en-MY", { minimumFractionDigits: 2 })}
                         </p>
                       ) : (
-                        <p className="text-[11px] text-[var(--ui-muted)]">Store Credit: ₹0.00</p>
+                        <p className="text-[11px] text-[var(--ui-muted)]">Store Credit: RM 0.00</p>
                       )}
                     </div>
                     <button
@@ -2275,11 +2315,11 @@ export function POSPage() {
                         </span>
                         {Number(c.credit_balance || 0) > 0 ? (
                           <span className="text-[10px] font-semibold text-emerald-600">
-                            +₹{Number(c.credit_balance).toLocaleString("en-IN")}
+                            +RM {Number(c.credit_balance).toLocaleString("en-MY")}
                           </span>
                         ) : Number(c.credit_balance || 0) < 0 ? (
                           <span className="text-[10px] font-semibold text-rose-500">
-                            -₹{Math.abs(Number(c.credit_balance)).toLocaleString("en-IN")}
+                            -RM {Math.abs(Number(c.credit_balance)).toLocaleString("en-MY")}
                           </span>
                         ) : null}
                       </div>
@@ -2341,7 +2381,7 @@ export function POSPage() {
                           className="inline-flex items-center gap-1 rounded border border-amber-400/50 bg-[var(--ui-surface)] px-2 py-0.5 text-[11px] font-bold text-[var(--ui-text)] hover:border-amber-500"
                         >
                           <span>{cv.code}</span>
-                          <span className="text-emerald-600">(₹{Number(cv.balance_value || cv.initial_value).toFixed(0)})</span>
+                          <span className="text-emerald-600">(RM {Number(cv.balance_value || cv.initial_value).toFixed(0)})</span>
                         </button>
                       ))}
                     </div>
@@ -2429,7 +2469,7 @@ export function POSPage() {
                           : "border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)]"
                       }`}
                     >
-                      ₹
+                      RM
                     </button>
                     <input
                       type="number"
@@ -2505,10 +2545,10 @@ export function POSPage() {
               </div>
             )}
 
-            {hasUnassignedService && (
+            {(hasUnconfiguredCommission || hasMissingCommissionTalent || hasUnassignedService) && (
               <div className="flex items-center gap-2 rounded-lg bg-amber-500/10 px-2.5 py-2 text-xs font-semibold text-amber-700 dark:text-amber-400">
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                <span>Talent not assigned — you can still proceed</span>
+                <span>{hasUnconfiguredCommission ? "Configure service commission before checkout" : hasMissingCommissionTalent ? "Assign talent to commissioned services before checkout" : "Talent not assigned — you can still proceed"}</span>
               </div>
             )}
 
@@ -2632,8 +2672,8 @@ export function POSPage() {
                 <label className="flex items-center gap-2 cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    checked={autoSendWhatsAppOnPOS}
-                    onChange={(e) => setAutoSendWhatsAppOnPOS(e.target.checked)}
+                    checked={sendWhatsApp}
+                    onChange={(e) => requestedEditId ? setEditWhatsApp(e.target.checked) : setAutoSendWhatsAppOnPOS(e.target.checked)}
                     className="h-4 w-4 rounded accent-[var(--ui-accent)]"
                   />
                   <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />

@@ -1,14 +1,20 @@
 const express = require('express');
 const router = express.Router();
-const { authenticate, requireAdmin } = require('../middleware/auth');
+const { authenticate, requireAdmin, requirePermission } = require('../middleware/auth');
 const { getAll, getOne, create, update, toggleStatus, remove, getOutletFinancialSummary } = require('../controllers/outletController');
 
-router.get('/', authenticate, getAll);
-router.get('/:id/financial-summary', authenticate, getOutletFinancialSummary);
-router.get('/:id', authenticate, getOne);
-router.post('/', authenticate, requireAdmin, create);
-router.put('/:id', authenticate, requireAdmin, update);
-router.patch('/:id/toggle-status', authenticate, requireAdmin, toggleStatus);
-router.delete('/:id', authenticate, requireAdmin, remove);
+const { authenticateHR, checkOutlet, ownerOnly } = require('../services/hrAccess');
+router.use(authenticate, authenticateHR);
+const inOutlet = (req,res,next) => {
+  try { checkOutlet(req.hrActor,req.params.id); next(); }
+  catch (error) { res.status(error.status || 500).json({message:error.status ? error.message : 'Unable to verify outlet access.'}); }
+};
+router.get('/', getAll);
+router.get('/:id/financial-summary', inOutlet, requirePermission('expenses:view'), getOutletFinancialSummary);
+router.get('/:id', inOutlet, getOne);
+router.post('/', requireAdmin, ownerOnly, create);
+router.put('/:id', requireAdmin, inOutlet, update);
+router.patch('/:id/toggle-status', requireAdmin, inOutlet, toggleStatus);
+router.delete('/:id', requireAdmin, ownerOnly, remove);
 
 module.exports = router;

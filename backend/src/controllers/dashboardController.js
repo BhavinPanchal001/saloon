@@ -1,4 +1,7 @@
 const { Op } = require('sequelize');
+const { checkOutlet } = require('../services/hrAccess');
+const { businessDate } = require('../utils/reportDates');
+const { D, money } = require('../services/inventoryCostService');
 const {
   Outlet,
   Staff,
@@ -15,26 +18,33 @@ const getDashboardSummary = async (req, res) => {
   try {
     const { outletId } = req.query;
 
-    const isOutletFiltered = outletId && outletId !== 'all' && outletId !== 'undefined';
-    const targetOutletId = isOutletFiltered
-      ? (!isNaN(Number(outletId)) ? Number(outletId) : outletId)
-      : null;
+    const requested = outletId && !['all','undefined'].includes(outletId) ? outletId : null;
+    if (requested) checkOutlet(req.hrActor,requested);
+    const targetOutletId = req.hrActor.owner ? (requested ? Number(requested) : null) : req.hrActor.outlet;
+    const isOutletFiltered = targetOutletId != null;
 
     // 1. Stat Row Counts
     // Active Outlets is a global system metric showing total active outlets in the organization
-    const activeOutlets = await Outlet.count({ where: { status: 'active' } });
+    const activeOutlets = await Outlet.count({ where: { status: 'active', ...(!req.hrActor.owner ? {id:targetOutletId} : {}) } });
 
     // Staff count for target outlet (or total if 'all' selected)
     const staffWhere = isOutletFiltered ? { assigned_outlet_id: targetOutletId } : {};
     const staffCount = await Staff.count({ where: staffWhere });
 
     // Catalog live services and packages count
-    const serviceCount = await Service.count({ where: { status: 'active' } });
-    const packageCount = await Package.count({ where: { status: 'active' } });
+    const scopedCatalogCount = async Model => {
+      if (req.hrActor.owner) return Model.count({where:{status:'active'}});
+      const rows = await Model.findAll({where:{status:'active'},attributes:['assigned_outlet_ids']});
+      return rows.filter(row => !row.assigned_outlet_ids?.length ||
+        row.assigned_outlet_ids.map(Number).includes(Number(targetOutletId))).length;
+    };
+    const serviceCount = await scopedCatalogCount(Service);
+    const packageCount = await scopedCatalogCount(Package);
 
     // Monthly Budget for target outlet (or total if 'all' selected)
     const now = new Date();
-    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const today = businessDate(now);
+    const currentMonthKey = today.slice(0,7);
     const budgetWhere = { month_key: currentMonthKey };
     if (isOutletFiltered) {
       budgetWhere.outlet_id = targetOutletId;
@@ -59,13 +69,13 @@ const getDashboardSummary = async (req, res) => {
     // Summary Card Calculations for target outlet
     const totalRevenue = allBills.reduce((sum, b) => sum + Number(b.total || 0), 0);
     const totalBills = allBills.filter(bill => !bill.original_bill_id).length;
-    const avgBillValue = totalBills > 0 ? Math.round(totalRevenue / totalBills) : 0;
+    const avgBillValue = totalBills > 0 ? Number(money(D(totalRevenue).div(totalBills))) : 0;
 
     let totalServices = 0;
     allBills.forEach((b) => {
       (b.lineItems || []).forEach((item) => {
         if (item.item_type === 'service') {
-          totalServices += item.qty || 1;
+          totalServices += Number(item.qty || 1);
         }
       });
     });
@@ -81,20 +91,13 @@ const getDashboardSummary = async (req, res) => {
     const customerCount = customerSet.size;
 
     // Date boundaries for growth calculations
-    const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
-    const currentMonthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
-    const previousMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1, 0, 0, 0, 0);
-    const previousMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
-
-    const currentMonthBills = allBills.filter((b) => {
-      const d = new Date(b.createdAt || b.created_at);
-      return d >= currentMonthStart && d <= currentMonthEnd;
-    });
-
-    const previousMonthBills = allBills.filter((b) => {
-      const d = new Date(b.createdAt || b.created_at);
-      return d >= previousMonthStart && d <= previousMonthEnd;
-    });
+    const previousMonthDate = new Date(today+'T00:00:00Z');
+    previousMonthDate.setUTCDate(1);
+    previousMonthDate.setUTCMonth(previousMonthDate.getUTCMonth()-1);
+    const previousMonthKey = previousMonthDate.toISOString().slice(0,7);
+    const billDay = b => businessDate(new Date(b.createdAt || b.created_at));
+    const currentMonthBills = allBills.filter(b => billDay(b).slice(0,7) === currentMonthKey);
+    const previousMonthBills = allBills.filter(b => billDay(b).slice(0,7) === previousMonthKey);
 
     const currMonthRevenue = currentMonthBills.reduce((sum, b) => sum + Number(b.total || 0), 0);
     const prevMonthRevenue = previousMonthBills.reduce((sum, b) => sum + Number(b.total || 0), 0);
@@ -105,14 +108,14 @@ const getDashboardSummary = async (req, res) => {
     let currMonthServices = 0;
     currentMonthBills.forEach((b) => {
       (b.lineItems || []).forEach((item) => {
-        if (item.item_type === 'service') currMonthServices += item.qty || 1;
+        if (item.item_type === 'service') currMonthServices += Number(item.qty || 1);
       });
     });
 
     let prevMonthServices = 0;
     previousMonthBills.forEach((b) => {
       (b.lineItems || []).forEach((item) => {
-        if (item.item_type === 'service') prevMonthServices += item.qty || 1;
+        if (item.item_type === 'service') prevMonthServices += Number(item.qty || 1);
       });
     });
 
@@ -125,7 +128,7 @@ const getDashboardSummary = async (req, res) => {
       const hasPriorBill = allBills.some((b) => {
         const d = new Date(b.createdAt || b.created_at);
         const ident = (b.customer_phone || b.customer_name || '').trim().toLowerCase();
-        return ident === custIdent && d < currentMonthStart;
+        return ident === custIdent && businessDate(d).slice(0,7) < currentMonthKey;
       });
       if (!hasPriorBill) {
         newCustomers++;
@@ -134,39 +137,18 @@ const getDashboardSummary = async (req, res) => {
 
     // 3. Weekly Revenue Chart Data (Current Week Mon-Sun)
     const daysName = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const curr = new Date();
-    const dayOfWeek = curr.getDay();
-    const distanceToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    const monday = new Date(curr);
-    monday.setDate(curr.getDate() + distanceToMon);
-    monday.setHours(0, 0, 0, 0);
-
-    const weeklyChartData = daysName.map((dayName, index) => {
-      const dayStart = new Date(monday);
-      dayStart.setDate(monday.getDate() + index);
-      const dayEnd = new Date(dayStart);
-      dayEnd.setHours(23, 59, 59, 999);
-
-      const dayRevenue = allBills
-        .filter((b) => {
-          const d = new Date(b.createdAt || b.created_at);
-          return d >= dayStart && d <= dayEnd;
-        })
-        .reduce((sum, b) => sum + Number(b.total || 0), 0);
-
-      return { day: dayName, revenue: dayRevenue };
+    const monday = new Date(today+'T00:00:00Z');
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay()+6)%7));
+    const weeklyChartData = daysName.map((dayName,index) => {
+      const day = new Date(monday);
+      day.setUTCDate(day.getUTCDate()+index);
+      const key = day.toISOString().slice(0,10);
+      const dayRevenue = allBills.filter(b => billDay(b) === key).reduce((s,b)=>s+Number(b.total || 0),0);
+      return {day:dayName,revenue:dayRevenue};
     });
 
-    // 4. Today's Orders
-    const todayStart = new Date();
-    todayStart.setHours(0, 0, 0, 0);
-    const todayEnd = new Date();
-    todayEnd.setHours(23, 59, 59, 999);
-
-    const todayBills = allBills.filter((b) => {
-      const d = new Date(b.createdAt || b.created_at);
-      return d >= todayStart && d <= todayEnd;
-    });
+    // 4. Today's Orders (Malaysia business calendar)
+    const todayBills = allBills.filter(b => billDay(b) === today);
 
     const todayCount = todayBills.length;
     const todayRevenue = todayBills.reduce((sum, b) => sum + Number(b.total || 0), 0);
@@ -187,7 +169,7 @@ const getDashboardSummary = async (req, res) => {
     allBills.forEach((b) => {
       (b.lineItems || []).forEach((item) => {
         const itemRev = Number(item.price || 0) * (item.qty || 1);
-        const itemQty = item.qty || 1;
+        const itemQty = Number(item.qty || 1);
 
         if (item.item_type === 'service') {
           const name = item.item_name || 'Unknown Service';
@@ -250,7 +232,7 @@ const getDashboardSummary = async (req, res) => {
     });
   } catch (err) {
     console.error('Error fetching dashboard summary:', err);
-    return res.status(500).json({ message: 'Server error fetching dashboard summary.' });
+    return res.status(err.status || 500).json({ message: err.status ? err.message : 'Server error fetching dashboard summary.' });
   }
 };
 

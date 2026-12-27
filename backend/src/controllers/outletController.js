@@ -1,4 +1,5 @@
 const { Op } = require('sequelize');
+const { businessDate } = require('../utils/reportDates');
 const Outlet = require('../models/Outlet');
 const Bill = require('../models/Bill');
 const Expense = require('../models/Expense');
@@ -31,7 +32,7 @@ const getOutletFinancialSummary = async (req, res) => {
 
     // Current month key fallback (e.g. 2026-07)
     const now = new Date();
-    const currentMonthKey = monthKey || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const currentMonthKey = monthKey || businessDate(now).slice(0,7);
 
     // 1. Sales (Bills)
     const billWhere = { outlet_id: outletId, status: 'paid' };
@@ -40,8 +41,7 @@ const getOutletFinancialSummary = async (req, res) => {
     // Filter by monthKey if provided
     const filteredBills = bills.filter(b => {
       if (!monthKey) return true;
-      const bDate = new Date(b.createdAt);
-      const bMonth = `${bDate.getFullYear()}-${String(bDate.getMonth() + 1).padStart(2, '0')}`;
+      const bMonth = businessDate(new Date(b.createdAt)).slice(0,7);
       return bMonth === monthKey;
     });
 
@@ -104,7 +104,7 @@ const getOutletFinancialSummary = async (req, res) => {
 const getAll = async (req, res) => {
   try {
     const { status, search } = req.query;
-    const where = {};
+    const where = req.hrActor.owner ? {} : {id:req.hrActor.outlet};
 
     if (status) {
       if (!['active', 'inactive'].includes(status)) {

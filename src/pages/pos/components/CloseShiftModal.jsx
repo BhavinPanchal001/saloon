@@ -118,7 +118,7 @@ export function CloseShiftModal({
                   Actual Physical Cash Count *
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-base">₹</span>
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-base">RM </span>
                   <input
                     type="number"
                     min="0"
@@ -198,7 +198,7 @@ export function CloseShiftModal({
                 rows="2"
                 value={closingNotes}
                 onChange={(e) => setClosingNotes(e.target.value)}
-                placeholder="e.g. ₹50 shortage due to change error..."
+                placeholder="e.g. RM 50 shortage due to change error..."
                 className="w-full px-3 py-2 rounded-xl border border-navy-200 bg-white text-navy-900 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-rose-500"
               />
             </div>

@@ -9,7 +9,7 @@ assert.equal(sequelize.config.host, '127.0.0.1');
 const app = require('express')();
 if (process.env.PAYROLL_UI) {
   app.use(require('express').static(process.env.PAYROLL_UI));
-  app.get(['/payroll','/attendance/summary','/payroll/commission-masters'], (_req, res) => res.sendFile('index.html', { root: process.env.PAYROLL_UI }));
+  app.get(['/payroll','/attendance/summary','/payroll/commission-masters','/login','/dashboard','/pos','/pos/bills','/contracts/list'], (_req, res) => res.sendFile('index.html', { root: process.env.PAYROLL_UI }));
 }
 app.use(require('../src/app'));
 const actor = (role, userType) => jwt.sign({ id: 1, role, userType }, process.env.JWT_SECRET, { expiresIn: '10m' });
@@ -330,6 +330,81 @@ async function run() {
   await api('payroll/1/save',200,{month:'2025-07',revision:0,sourceHash:commissionPayroll.sourceHash,finalize:true},mine);
   await api('payroll/1/paid',201,{month:'2025-07',revision:1,method:'other',paidOn:'2025-08-01',reference:'QA-COMMISSION-NO-TRANSFER'},mine);
   console.log('Verified service API, POS idempotency, invalid commission shares, outlet guards, rate snapshot, discount and paid commission payroll');
+  // Actual linked account, authenticated through login rather than a seeded bearer.
+  const password = require('node:crypto').randomBytes(24).toString('base64url');
+  const email = 'linked-manager@example.invalid';
+  const linkedAccount = await Admin.create({name:'Linked Manager',email,password:await require('bcryptjs').hash(password,10),role:'manager',outlet_id:1});
+  await collaborator.update({user_id:linkedAccount.id,access_role:'manager',status:'active',biometric_code:'QA-BIO-2'});
+  const login = await api('auth/login',200,{email,password},null);
+  assert.equal(login.user.userType,'staff');
+  assert.equal(login.user.role,'manager');
+  const linked = login.token;
+  await api('pos/bills/'+bill.id,400,{outletId:other.id,lineItems:[line]},linked,'PUT');
+  assert.equal((await Bill.findByPk(bill.id)).outlet_id,1);
+  const otherService = await api('services',201,{service_name:'Other commissioned service',price:200,commission_type:'percentage',commission_value:10,assigned_outlet_ids:[other.id]},admin);
+  const otherEmployee = await Staff.create({first_name:'Foreign',last_name:'Employee',phone:'9000000079',personal_email:'other-employee@example.invalid',joining_date:'2025-01-01',assigned_outlet_id:other.id,biometric_code:'QA-BIO-3'});
+  const otherLine = {...line,itemId:otherService.id,itemName:otherService.service_name,staffIds:[String(otherEmployee.id)],staffEffort:[{staffId:String(otherEmployee.id),percentage:100}]};
+  const t1 = (await api('pos-shifts/terminals',201,{outlet_id:1,name:'QA Home',code:'QA-HOME'},admin)).terminal;
+  const t2 = (await api('pos-shifts/terminals',201,{outlet_id:other.id,name:'QA Foreign',code:'QA-FOREIGN'},admin)).terminal;
+  const shift = (await api('pos-shifts/shifts/open',201,{pos_terminal_id:t2.id,outlet_id:other.id,opening_cash:0},admin)).shift;
+  assert.deepEqual((await api('pos-shifts/terminals',200,null,linked)).terminals.map(t=>t.id),[t1.id]);
+  await api('pos-shifts/terminals?outlet_id='+other.id,403,null,linked);
+  await api('pos-shifts/shifts/active?terminal_id='+t2.id,403,null,linked);
+  await api('pos-shifts/shifts/'+shift.id+'/x-report',403,null,linked);
+  await api('pos-shifts/shifts/'+shift.id+'/cash-movement',403,{type:'CASH_IN',amount:1},linked);
+  await api('pos-shifts/shifts/'+shift.id+'/close',403,{actual_closing_cash:0},linked);
+  await api('pos-shifts/shifts/open',400,{pos_terminal_id:t1.id,outlet_id:other.id,opening_cash:0},admin);
+  await api('pos/checkout',400,{...sale,checkoutKey:'QA-WRONG-SHIFT',posTerminalId:t2.id,posShiftId:shift.id},admin);
+  const otherBill = await api('pos/checkout',201,{...sale,outletId:other.id,lineItems:[otherLine],discountAmount:5.60,paymentDetails:[{paymentMode:'cash',amount:194.40}],checkoutKey:'QA-OTHER-EDIT',posTerminalId:t2.id,posShiftId:shift.id},admin);
+  const otherLedger = await api('pos/bills/'+otherBill.id,200);
+  assert.equal(otherLedger.lineItems[0].commissionType,'percentage');
+  await api('pos/bills/'+otherBill.id,403,null,linked);
+  assert.deepEqual((await api('outlets',200,null,linked)).map(o=>o.id),[1]);
+  await api('outlets/'+other.id,403,null,linked);
+  await api('outlets/'+other.id+'/financial-summary',403,null,linked);
+  await api('dashboard/summary?outletId='+other.id,403,null,linked);
+  const scopedDash = await api('dashboard/summary',200,null,linked);
+  assert.equal(scopedDash.metrics.activeOutlets,1);
+  assert.ok(scopedDash.todayOrders.recentBills.every(b=>b.id!==otherBill.id));
+  const ownDash = await api('dashboard/summary?outletId=1',200,null,linked);
+  assert.deepEqual(scopedDash.summary,ownDash.summary);
+  const foreignDash = await api('dashboard/summary?outletId='+other.id,200);
+  assert.equal(foreignDash.summary.avgBillValue,194.40);
+  assert.equal(foreignDash.summary.totalRevenue,194.40);
+  await api('pos-shifts/terminals',401,null,null);
+  await api('pos-shifts/terminals',403,null,actor('admin','customer'));
+  const cashierToken = await account('cashier',other.id);
+  assert.deepEqual((await api('pos-shifts/terminals',200,null,cashierToken)).terminals[0].shifts,[]);
+  await api('pos-shifts/shifts/'+shift.id+'/x-report',403,null,cashierToken);
+  await api('pos-shifts/shifts/'+shift.id+'/cash-movement',403,{type:'CASH_IN',amount:1},cashierToken);
+  await api('dashboard/summary',403,null,cashierToken);
+  await api('payroll?month=2025-01',403,null,cashierToken);
+
+  assert.equal((await api('pos/catalog?outletId='+other.id,200)).find?.(item=>item.id===otherService.id && item.type==='service')?.commissionType,'percentage');
+  await Staff.update({biometric_code:'QA-BIO-1'},{where:{id:1}});
+  const {ContractGroup} = require('../src/models');
+  const g1 = await ContractGroup.create({name:'Reference group',start_date:'2025-01-01',employee_id:1});
+  await Contract.update({group_id:g1.id,end_date:'2025-12-31'},{where:{id:1}});
+  await ContractGroup.create({name:'Second employee group',start_date:'2025-01-01',employee_id:collaborator.id});
+  if (process.env.PAYROLL_UI) {
+    await Attendance.bulkCreate(Array.from({length:31},(_,i)=>{
+      const date='2025-01-'+String(i+1).padStart(2,'0');
+      return {staff_id:1,date,status:'present',check_in:{timestamp:date+'T09:00:00+08:00'},check_out:{timestamp:date+'T17:00:00+08:00'},breaks:[]};
+    }),{ignoreDuplicates:true});
+    const preview = await api('payroll/1/preview',200,{month:'2025-01'},linked);
+    assert.equal(preview.calculation.totals.net,'3000.00');
+    await api('payroll/1/save',200,{month:'2025-01',revision:0,sourceHash:preview.sourceHash,finalize:false},linked);
+    const child = require('node:child_process').spawn('python',[require.resolve('./payroll-connected-regression.py')],{stdio:['pipe','inherit','inherit']});
+    child.stdin.end(JSON.stringify({token:admin,email,password,otherBillId:otherBill.id,otherOutletId:other.id,browser:process.env.CHROMIUM_PATH,url:'http://127.0.0.1:'+server.address().port}));
+    assert.equal(await new Promise(resolve=>child.on('exit',resolve)),0);
+    const january = await api('payroll/1?month=2025-01',200,null,linked);
+    assert.equal(january.calculation.totals.net,'3000.00');
+    assert.equal(january.payment.reference,'QA-MANAGER-JAN');
+  }
+  await linkedAccount.update({is_active:false});
+  await api('payroll?month=2025-01',403,null,linked);
+  console.log('Verified linked manager login, POS original outlet, cross-outlet shift guards, and revoked account');
+
 
 
 }

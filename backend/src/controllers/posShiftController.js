@@ -50,7 +50,7 @@ exports.getTerminals = async (req, res) => {
         {
           model: PosShift,
           as: 'shifts',
-          where: { status: 'OPEN' },
+          where: { status: 'OPEN', ...(['cashier','pos'].includes(req.hrActor.role) ? {user_id:req.hrActor.id} : {}) },
           required: false,
           include: [{ model: Admin, as: 'user', attributes: ['id', 'name', 'email'] }],
         },
@@ -162,7 +162,7 @@ exports.getActiveShift = async (req, res) => {
     }
 
     const shift = await PosShift.findOne({
-      where: { pos_terminal_id: terminal_id, status: 'OPEN' },
+      where: { pos_terminal_id: terminal_id, status: 'OPEN', ...(['cashier','pos'].includes(req.hrActor.role) ? {user_id:req.hrActor.id} : {}) },
       include: [
         { model: PosTerminal, as: 'terminal' },
         { model: Admin, as: 'user', attributes: ['id', 'name', 'email'] },
@@ -207,7 +207,7 @@ exports.openShift = async (req, res) => {
 
     const shift = await PosShift.create({
       pos_terminal_id,
-      outlet_id: outlet_id || terminal.outlet_id,
+      outlet_id: terminal.outlet_id,
       user_id,
       opening_cash: parseFloat(opening_cash) || 0.0,
       opening_notes: opening_notes || null,

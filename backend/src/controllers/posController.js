@@ -14,6 +14,8 @@ const {
   OutletPackagePrice,
   UnitMaster,
   Outlet,
+  PosTerminal,
+  PosShift,
   Bill,
   BillLineItem,
   Payment,
@@ -169,6 +171,7 @@ const getCatalog = async (req, res) => {
           price: outletPrice !== undefined ? outletPrice : basePrice,
           basePrice,
           duration: service.duration,
+          commissionType: service.commission_type,
           productLinkages,
           assignedOutletIds,
         };
@@ -441,10 +444,26 @@ const checkout = async (req, res) => {
       if (existing) {
         assertSameCheckout(existing, requestHash);
         if (Number(existing.outlet_id) !== Number(outletId)) costs.invalid('Checkout request belongs to another outlet.');
+        if (['cashier','pos'].includes(req.hrActor.role) && Number(existing.created_by) !== Number(req.hrActor.id)) {
+          const error = new Error('You cannot access another cashier’s invoice.'); error.status = 403; throw error;
+        }
         await transaction.rollback();
         req.params = { ...req.params, id: existing.id };
         return getBillById(req, res);
       }
+    }
+    const terminalId = posTerminalId ?? req.body.pos_terminal_id;
+    const shiftId = posShiftId ?? req.body.pos_shift_id;
+    if (terminalId != null || shiftId != null) {
+      const terminal = terminalId && await PosTerminal.findByPk(terminalId, {transaction});
+      const shift = shiftId && await PosShift.findByPk(shiftId, updateLock(transaction));
+      if (!terminal?.is_active || !shift || shift.status !== 'OPEN' ||
+          Number(terminal.outlet_id) !== Number(outletId) ||
+          Number(shift.outlet_id) !== Number(outletId) ||
+          Number(shift.pos_terminal_id) !== Number(terminalId))
+        costs.invalid('Choose an open shift and terminal in the invoice outlet.');
+      if (['cashier','pos'].includes(req.hrActor.role) && Number(shift.user_id) !== Number(req.hrActor.id))
+        { const error = new Error('You cannot bill through another cashier’s shift.'); error.status = 403; throw error; }
     }
     // Costs and all stock requirements are validated atomically by applyBillLines below.
     // Generate bill number
@@ -725,6 +744,7 @@ const checkout = async (req, res) => {
         qty: li.qty,
         price: Number(li.price),
         ...costs.saleSnapshot(li),
+        commissionType: li.commission_type,
         staffAssigned: li.staff_assigned,
         staffIds: li.staff_ids,
         staffEffort: li.staff_effort,
@@ -940,6 +960,7 @@ const getBills = async (req, res) => {
         qty: li.qty,
         price: Number(li.price),
         ...costs.saleSnapshot(li),
+        commissionType: li.commission_type,
         staffAssigned: li.staff_assigned,
         staffIds: li.staff_ids,
         staffEffort: li.staff_effort,
@@ -1041,6 +1062,7 @@ const getBillById = async (req, res) => {
         qty: li.qty,
         price: Number(li.price),
         ...costs.saleSnapshot(li),
+        commissionType: li.commission_type,
         staffAssigned: li.staff_assigned,
         staffIds: li.staff_ids,
         staffEffort: li.staff_effort,
@@ -1271,6 +1293,7 @@ const addBillPayment = async (req, res) => {
         qty: li.qty,
         price: Number(li.price),
         ...costs.saleSnapshot(li),
+        commissionType: li.commission_type,
         staffAssigned: li.staff_assigned,
         staffIds: li.staff_ids,
         staffEffort: li.staff_effort,
@@ -1342,6 +1365,8 @@ const updateBill = async (req, res) => {
     checkOutlet(req.hrActor,bill.outlet_id);
 
     const outletId = bill.outlet_id;
+    if (req.body.outletId != null && String(req.body.outletId) !== String(outletId))
+      costs.invalid('An invoice must be edited in its original outlet.');
 
     // 1. Update customer info if provided
     if (customer) {
@@ -1507,6 +1532,7 @@ const updateBill = async (req, res) => {
         qty: li.qty,
         price: Number(li.price),
         ...costs.saleSnapshot(li),
+        commissionType: li.commission_type,
         staffAssigned: li.staff_assigned,
         staffIds: li.staff_ids,
         staffEffort: li.staff_effort,
@@ -1620,6 +1646,7 @@ const sendWhatsAppBill = async (req, res) => {
         qty: li.qty,
         price: Number(li.price),
         ...costs.saleSnapshot(li),
+        commissionType: li.commission_type,
         staffAssigned: li.staff_assigned,
         staffIds: li.staff_ids,
         staffEffort: li.staff_effort,

@@ -91,12 +91,23 @@ const ContractListPage: React.FC = () => {
     return contracts.filter(c => c.groupId === groupId);
   };
 
+  const employeeIdentity = (group: ContractGroup) => {
+    const employee = staff.find(s => String(s.id) === String(group.employeeId));
+    return {
+      name: group.employeeName || employee?.name || 'Unknown employee',
+      code: group.employeeCode || employee?.employeeCode || employee?.biometricCode ||
+        (group.employeeId ? `ID ${group.employeeId}` : '—'),
+    };
+  };
+  const effectiveStatus = (contract: Contract) => contract.effectiveStatus || contract.status;
+
   const filteredGroups = groups.filter(g => {
     if (!searchTerm) return true;
     const term = searchTerm.toLowerCase();
     const groupNameMatch = (g.name || '').toLowerCase().includes(term);
-    const empNameMatch = (g.employeeName || '').toLowerCase().includes(term);
-    const empCodeMatch = (g.employeeCode || '').toLowerCase().includes(term);
+    const identity = employeeIdentity(g);
+    const empNameMatch = identity.name.toLowerCase().includes(term);
+    const empCodeMatch = String(identity.code).toLowerCase().includes(term);
     return groupNameMatch || empNameMatch || empCodeMatch;
   });
 
@@ -107,8 +118,8 @@ const ContractListPage: React.FC = () => {
         <ListStatsBar items={[
           { label: 'Contract Groups', value: isLoading ? '-' : groups.length, tone: 'accent' },
           { label: 'Total Contracts', value: isLoading ? '-' : contracts.length },
-          { label: 'Active Contracts', value: isLoading ? '-' : contracts.filter(c => c.status === ContractStatus.ACTIVE).length, tone: 'success' },
-          { label: 'Terminated / Expired', value: isLoading ? '-' : contracts.filter(c => c.status === ContractStatus.TERMINATED || c.status === ContractStatus.EXPIRED).length, tone: 'danger' },
+          { label: 'Active Contracts', value: isLoading ? '-' : contracts.filter(c => effectiveStatus(c) === ContractStatus.ACTIVE).length, tone: 'success' },
+          { label: 'Terminated / Expired', value: isLoading ? '-' : contracts.filter(c => [ContractStatus.TERMINATED, ContractStatus.EXPIRED, 'ended'].includes(effectiveStatus(c))).length, tone: 'danger' },
         ]} />
         <ListFilterBar
           searchValue={searchTerm}
@@ -134,9 +145,7 @@ const ContractListPage: React.FC = () => {
             </div>
           ) : (
             filteredGroups.map((group) => {
-              const matchedEmp = staff.find(s => s.id === group.employeeId);
-              const empName = group.employeeName || matchedEmp?.name || 'Adv. Bindiya Patel';
-              const empCode = group.employeeCode || matchedEmp?.employeeCode || matchedEmp?.biometricCode || 'EMP001';
+              const { name: empName, code: empCode } = employeeIdentity(group);
               const groupContracts = getContractsForGroup(group.id);
               const displayDateRange = group.startDate && group.endDate 
                 ? `${formatContractDate(group.startDate)} - ${formatContractDate(group.endDate)}`
