@@ -55,6 +55,14 @@ with sync_playwright() as playwright:
             button('Export Report').click()
         contents = report.value.path().read_text()
         assert '"29","27","0","1","1","93"' in contents, contents
+        # A failed next-month request must never export last month's data.
+        page.route('**/api/attendance/summary?**', lambda route: route.fulfill(
+            status=503, content_type='application/json', body='{"message":"Test outage"}'))
+        with page.expect_response(lambda r: '/api/attendance/summary?' in r.url and r.status == 503):
+            button('Next month').click()
+        page.get_by_text('May 2025', exact=True).wait_for()
+        assert button('Export Report').is_disabled(), 'Outdated attendance CSV still downloadable'
+        page.get_by_text('Attendance data unavailable for May 2025.', exact=True).wait_for()
         page.goto(config['url'] + '/payroll/commission-masters')
         page.get_by_text('Preview only', exact=True).wait_for()
         print('Browser: adjusted February finalization, April attendance CSV and balances, commission notice')

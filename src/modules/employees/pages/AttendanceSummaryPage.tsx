@@ -346,61 +346,50 @@ const AttendanceSummaryPage = () => {
   const month = currentDate.getMonth();
   const monthName = currentDate.toLocaleString('default', { month: 'long', year: 'numeric' });
 
+  const [summaryFailed, setSummaryFailed] = useState(false);
   useEffect(() => {
-    loadData();
-  }, [year, month]);
-
-  const loadData = async () => {
+    let current = true;
+    const canViewAll = user?.role === 'admin' || user?.role === 'super_admin';
+    const outletId = canViewAll ? undefined : user?.outlet_id;
     setLoading(true);
+    setSummaryFailed(false);
     setLeaveRequestsError('');
-    try {
-      const canViewAll = user?.role === 'admin' || user?.role === 'super_admin';
-      setLeaveRequests(await fetchLeaveRequests(canViewAll));
-    } catch (err: any) {
-      setLeaveRequests([]);
-      setLeaveRequestsError(err?.message || 'Unable to load leave requests.');
-    }
-    try {
-      let fetchedStaff: any[] = [];
-      let fetchedContracts: any[] = [];
-      try {
-        const [staffRes, contractsRes] = await Promise.all([
-          fetchStaff(),
-          fetchContracts().catch(() => [])
-        ]);
-        fetchedStaff = staffRes || [];
-        fetchedContracts = contractsRes || [];
-      } catch (err) {
-        console.error("Failed to fetch staff list:", err);
-      }
-
+    setMonthlyData({});
+    setActiveStaffList([]);
+    setContractsList([]);
+    setLeaveRequests([]);
+    // Publish one consistent period. A failed refresh must not reuse last month's rows.
+    Promise.all([
+      fetchStaff({ outletId }),
+      fetchContracts(),
+      fetchAttendanceSummary({ year, month: month + 1, outletId }),
+      fetchLeaveRequests(canViewAll).catch((err: Error) => {
+        if (current) setLeaveRequestsError(err?.message || 'Unable to load leave requests.');
+        return [];
+      }),
+    ]).then(([staff, contracts, summary, requests]) => {
+      if (!current) return;
       const first = `${year}-${String(month + 1).padStart(2, '0')}-01`;
       const last = first.slice(0, 8) + new Date(year, month + 1, 0).getDate();
-      const activeStaff = fetchedStaff.filter(staff => (!staff.joiningDate || staff.joiningDate <= last) &&
-        fetchedContracts.some(c => String(c.employeeId) === String(staff.id) && c.status === 'active' &&
+      const activeStaff = staff.filter((person: any) => (!person.joiningDate || person.joiningDate <= last) &&
+        contracts.some((c: any) => String(c.employeeId) === String(person.id) && c.status === 'active' &&
           c.startDate <= last && (!c.endDate || c.endDate >= first)));
-
-
       setActiveStaffList(activeStaff);
-      if (selectedStaff && !activeStaff.some(s => String(s.id) === selectedStaff)) setSelectedStaff(null);
+      if (selectedStaff && !activeStaff.some((s: any) => String(s.id) === selectedStaff)) setSelectedStaff(null);
       if (!staffFilterInitialized && activeStaff.length > 0) {
         setSelectedStaff(String(activeStaff[0].id));
         setStaffFilterInitialized(true);
       }
-      setContractsList(fetchedContracts);
-
-      const summaryData = await fetchAttendanceSummary({
-        year,
-        month: month + 1,
-        outletId: (user?.role === "admin" || user?.role === "super_admin") ? undefined : user?.outlet_id,
-      });
-      setMonthlyData(summaryData);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+      setContractsList(contracts);
+      setMonthlyData(summary);
+      setLeaveRequests(requests);
+    }).catch(() => {
+      if (current) setSummaryFailed(true);
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [year, month, user?.id, user?.role, user?.outlet_id]);
 
   const monthLeaveRequests = useMemo(() => {
     const start = `${year}-${String(month + 1).padStart(2, '0')}-01`;
@@ -876,7 +865,7 @@ const AttendanceSummaryPage = () => {
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/attendance" className="btn-premium-outline flex items-center gap-2"><ArrowLeft className="h-3.5 w-3.5" /> Attendance</Link>
             <button onClick={() => openApplyLeaveModal()} className="btn-premium flex items-center gap-2"><Plus className="h-4 w-4" /> Apply Leave</button>
-            <button disabled={!reportRows.length} onClick={handleExport} className="btn-premium-outline flex items-center gap-2"><Download className="h-4 w-4" /> Export Report</button>
+            <button disabled={summaryFailed || !reportRows.length} onClick={handleExport} className="btn-premium-outline flex items-center gap-2"><Download className="h-4 w-4" /> Export Report</button>
           </div>
         }
       />
@@ -903,6 +892,7 @@ const AttendanceSummaryPage = () => {
           </select>
         </label>
       </div>
+      {summaryFailed ? <p role="alert">Attendance data unavailable for {monthName}.</p> : <>
       <ListStatsBar items={[
         { label: "Working Days", value: `${stats.workingDays} / ${stats.totalDays}`, tone: "accent" },
         { label: "Avg Attendance", value: `${attendanceRate}%`, tone: "success" },
@@ -1507,6 +1497,8 @@ const AttendanceSummaryPage = () => {
           </div>
         </div>
       )}
+
+      </>}
 
       {/* Employee Detail Dialog */}
       {employeeDialog && (

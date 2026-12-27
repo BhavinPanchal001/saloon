@@ -2,7 +2,7 @@ const Decimal = require('decimal.js');
 const { contractForDate, localToday, validDate } = require('./contractTimeline');
 const { termsFor } = require('./contractTerms');
 const { Fraction, money } = require('./payrollMoney');
-const VERSION = 'salary-v3';
+const VERSION = 'salary-v4';
 const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const fail = message => { const error = new Error(message); error.status = 400; throw error; };
 const finite = value => { try { if (!['string','number'].includes(typeof value) || !/^\d+(?:\.\d{1,2})?$/.test(String(value))) return false; const n = new Decimal(value); return n.isFinite() && n.gt(0) && n.lte('1000000000'); } catch { return false; } };
@@ -52,13 +52,14 @@ function shiftMinutes(shift) {
   const rest = Number(shift?.break_duration ?? 0);
   return Number.isSafeInteger(rest) && rest >= 0 && rest < span ? span - rest : 0;
 }
-function calculateSalary({ month, staff, contracts, attendance = [], leaves = [], serviceRevenue = 0, creditIssues = [], policy: rawPolicy, adjustments = [], today = localToday() }) {
+function calculateSalary({ month, staff, contracts, attendance = [], boundaryPunches = [], leaves = [], serviceRevenue = 0, creditIssues = [], policy: rawPolicy, adjustments = [], today = localToday() }) {
   const dates = datesInMonth(month), policy = validatePolicy(rawPolicy), issues = [], warnings = [];
   const addIssue = value => { if (!issues.includes(value)) issues.push(value); };
   const addWarning = value => { if (!warnings.includes(value)) warnings.push(value); };
   const ledger = [], segments = new Map(), earnings = new Map(), deductions = new Map();
   if (!Array.isArray(adjustments) || adjustments.length > 30) fail('Use at most 30 adjustment lines.');
   for (const item of adjustments) if (!item || !['earning', 'deduction'].includes(item.type) || typeof item.name !== 'string' || !item.name.trim() || item.name.length > 150 || typeof item.reason !== 'string' || !item.reason.trim() || item.reason.length > 1000 || !finite(item.amount) || new Decimal(item.amount).decimalPlaces() > 2) fail('Each adjustment needs a type, name, positive amount with at most two decimals and a reason.');
+  const paidContracts = new Set();
   let loss = new Fraction(), payableUnits = new Fraction(), totalWorked = 0, previousExit = 0;
   for (const date of dates) {
     let contract;
@@ -78,7 +79,9 @@ function calculateSalary({ month, staff, contracts, attendance = [], leaves = []
     if (records.length > 1) addIssue(`Duplicate attendance on ${date}.`);
     const record = records[0], ms = workedMillis(record), minutes = ms === null ? null : ms / 60000, matches = [];
     if (ms !== null) {
-      if (Date.parse(record.check_in.timestamp) < previousExit) addIssue(`Overlapping attendance on ${date}.`);
+      const startMs = Date.parse(record.check_in.timestamp);
+      const endMs = Date.parse(record.check_out.timestamp);
+      if (startMs < previousExit || boundaryPunches.some(p => p.start < endMs && startMs < p.end)) addIssue(`Overlapping attendance on ${date}.`);
       previousExit = Math.max(previousExit, Date.parse(record.check_out.timestamp));
     }
     if (record?.invalidBreaks) addIssue(`Corrupt break data on ${date}.`);
@@ -127,6 +130,7 @@ function calculateSalary({ month, staff, contracts, attendance = [], leaves = []
     if (minutes !== null) totalWorked += minutes;
     const unit = policy.divisor === 'calendar' || !off ? new Fraction(1).div(segment.divisor || 1) : new Fraction(0);
     if (!off || policy.divisor === 'calendar') payableUnits = payableUnits.add(factor);
+    if (unit.mul(factor).compare(0) > 0) paidContracts.add(contract.id);
     const components = terms.salaryComponents;
     if (!Array.isArray(components) || !components.length) addIssue(`Contract ${contract.code}: no historical salary components saved.`);
     const valid = Array.isArray(components) ? components.filter(c => {
@@ -142,7 +146,7 @@ function calculateSalary({ month, staff, contracts, attendance = [], leaves = []
       const monthly = c.calculationType === 'fixed' ? new Fraction(String(c.amount)) : basic.mul(String(c.amount)).div(100);
       const value = monthly.mul(unit); dayGross = dayGross.add(value);
       const key = `${contract.id}:${c.id || c.code || c.name}`;
-      if (!earnings.has(key)) earnings.set(key, { name: c.name, contractCode: contract.code, basis: c.calculationType === 'fixed' ? `Monthly ${money(c.amount)}; ${policy.divisor}-day proration` : `${c.amount}% of monthly BASIC ${money(basic)}; ${policy.divisor}-day proration`, amount: new Fraction(0) });
+      if (!earnings.has(key)) earnings.set(key, { contractId: contract.id, name: c.name, contractCode: contract.code, basis: c.calculationType === 'fixed' ? `Monthly ${money(c.amount)}; ${policy.divisor}-day proration` : `${c.amount}% of monthly BASIC ${money(basic)}; ${policy.divisor}-day proration`, amount: new Fraction(0) });
       earnings.get(key).amount = earnings.get(key).amount.add(value);
     }
     const dayLoss = dayGross.mul(new Fraction(1).sub(factor));
@@ -164,7 +168,13 @@ function calculateSalary({ month, staff, contracts, attendance = [], leaves = []
   if (covered.length && ledger.some(day => !day.contractId && day.date > covered[0].date && day.date < covered.at(-1).date)) addIssue('There is a contract gap inside the covered period.');
   addWarning('Tax and other deductions use contract amounts and the selected percentage basis; no statutory tax engine is applied.');
   addWarning('Overtime, advances, loans and penalties are not inferred. Add only verified amounts as reasoned adjustments.');
-  const earningLines = [...earnings.values()].map(l => ({ ...l, amount: money(l.amount) }));
+  const earningLines = [...earnings.values()].map(({ contractId, ...line }) => {
+    const amount = money(line.amount);
+    // Entirely unpaid segments must reverse their posted earnings exactly.
+    // Keep aggregated rounding for partially paid attendance loss.
+    if (!paidContracts.has(contractId)) loss = loss.sub(line.amount).add(amount);
+    return { ...line, amount };
+  });
   const deductionLines = [...deductions.values()].map(l => ({ ...l, amount: money(l.amount) }));
   if (loss.compare(0) > 0) deductionLines.push({ name: 'Attendance / unpaid-time deduction', basis: policy.shortHours === 'hours' ? 'Daily contract earnings × unpaid scheduled-time fraction' : 'Daily contract earnings × unpaid day fraction', amount: money(loss) });
   for (const a of adjustments) (a.type === 'earning' ? earningLines : deductionLines).push({ name: a.name.trim(), basis: a.reason.trim(), amount: money(a.amount), adjustment: true });

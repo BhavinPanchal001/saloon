@@ -25,10 +25,23 @@ async function source(staffId, month, adjustments = [], transaction) {
   if (!employee) fail('Employee not found.', 404);
   const contracts = await Contract.findAll({ where: { employee_id: staffId, start_date: { [Op.lte]: end }, [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: start } }] }, include: [{ model: Shift, as: 'shift' }, { model: WorkWeek, as: 'workWeek' }], order: [['id', 'ASC']], transaction });
   const attendance = await Attendance.findAll({ where: { staff_id: staffId, date: { [Op.between]: [start, end] } }, order: [['date', 'ASC'], ['id', 'ASC']], transaction });
+  // Shifts can span up to 48 hours. Check adjacent punches without importing
+  // another month's earnings, breaks or photographs into this month's ledger.
+  const offsetDate = (date, days) => new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, 10);
+  const adjacent = await Attendance.findAll({
+    attributes: ['id', 'check_in', 'check_out'],
+    where: { staff_id: staffId, date: { [Op.in]: [offsetDate(start,-2), offsetDate(start,-1), offsetDate(end,1), offsetDate(end,2)] } },
+    order: [['id','ASC']], transaction
+  });
+  const boundaryPunches = adjacent.flatMap(row => {
+    const start = Date.parse(row.check_in?.timestamp);
+    const end = row.check_out ? Date.parse(row.check_out.timestamp) : start + 48 * 3600000;
+    return end > start ? [{ id: row.id, start, end }] : [];
+  });
   const leaves = await LeaveRequest.findAll({ where: { staff_id: staffId, start_date: { [Op.lte]: end }, end_date: { [Op.gte]: start } }, order: [['id', 'ASC']], transaction });
   const nextMonth = new Date(Date.parse(end) + 86400000).toISOString().slice(0, 10);
   const billLines = await BillLineItem.findAll({ where: { item_type: { [Op.in]: ['service', 'package'] } }, include: [{ model: Bill, required: true, attributes: ['id', 'subtotal', 'discount_amount', 'status', 'createdAt', 'original_bill_id'], where: { createdAt: { [Op.gte]: new Date(`${start}T00:00:00+05:30`), [Op.lt]: new Date(`${nextMonth}T00:00:00+05:30`) }, status: { [Op.in]: ['paid', 'completed'] }, original_bill_id: null } }], order: [['id', 'ASC']], transaction });
-  const input = plain({ staff: employee, contracts, attendance, leaves, ...creditedRevenue(billLines, staffId) });
+  const input = plain({ staff: employee, contracts, attendance, boundaryPunches, leaves, ...creditedRevenue(billLines, staffId) });
   for (const [i, row] of attendance.entries()) {
     const raw = row.getDataValue('breaks');
     if (raw != null) {

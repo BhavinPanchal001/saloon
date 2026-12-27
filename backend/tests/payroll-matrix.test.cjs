@@ -109,3 +109,56 @@ test('contract estimate matches exact payroll at gross rounding boundary', async
   assert.equal(calculateSalary(x).totals.net,'525.06');
 });
 test.after(() => { if (process.env.PRINT_MATRIX) for (const row of rows) console.log('| '+row.join(' | ')+' |'); });
+
+for (const basic of ['1000.10', '1000.07']) {
+  test('unpaid earnings cancel exactly at the rounding boundary ' + basic, () => {
+    const data = sample('2025-04', 30, basic);
+    data.contracts[0].terms_snapshot.salaryComponents.push(...['A','B'].map(name => ({...percent,name,type:'earning'})));
+    data.attendance = data.attendance.map(({date}) => ({date,status:'absent'}));
+    const result = calculateSalary(data);
+    assert.equal(result.totals.net, '0.00');
+    assert.deepEqual(result.issues, []);
+    data.adjustments = [{type:'earning', name:'Award', amount:'12.34', reason:'Verified'}];
+    assert.equal(calculateSalary(data).totals.net,'12.34');
+  });
+}
+test('a fully unpaid revision cannot change the pay of a separate segment', () => {
+  const x = sample();
+  const [first] = x.contracts;
+  const second = structuredClone(first);
+  first.end_date = '2025-04-15';
+  second.id = 2;
+  second.start_date = '2025-04-16';
+  second.code = 'B';
+  second.terms_snapshot.salaryComponents[0].amount = '2000.20';
+  second.terms_snapshot.salaryComponents.push(...['A','B'].map(name => ({...percent,name,type:'earning'})));
+  x.contracts.push(second);
+  x.attendance = x.attendance.map(r => r.date > first.end_date ? {date:r.date,status:'absent'} : r);
+  assert.equal(calculateSalary(x).totals.net,'1500.00');
+});
+
+for (const [name, staff_ids, staff_effort] of [
+  ['omitted colleague', [1,2], [{staffId:1,percentage:100}]],
+  ['unassigned recipient', [2], [{staffId:1,percentage:100}]],
+  ['malformed allocation', [1,2], 'invalid JSON'],
+  ['explicit empty assignment', [1,2], []],
+  ['invalid identifier', [1,'x'], null]
+]) {
+  test('service allocation review required for ' + name, () => {
+    const credit = creditedRevenue([{id:5, price:500, qty:1, Bill:{subtotal:500}, staff_ids,staff_effort}], 1);
+    assert.equal(credit.serviceRevenue, '0.00');
+    assert.equal(credit.creditIssues.length, 1);
+    const data = sample();
+    Object.assign(data.staff, {service_bonus_enabled:true, service_bonus_target:100, service_bonus_basis:'services', service_bonus_percent:10});
+    const r = calculateSalary({...data,...credit});
+    assert.equal(r.totals.net,'3000.00');
+    assert.ok(r.issues.includes(credit.creditIssues[0]));
+  });
+}
+test('valid legacy equal split and explicit zero effort are preserved', () => {
+  const line = {id:3, price:500, qty:1, Bill:{subtotal:500}, staff_ids:[1,2]};
+  assert.equal(creditedRevenue([line],1).serviceRevenue,'250.00');
+  const result=creditedRevenue([{...line,staff_effort:[{staffId:1,percentage:0},{staffId:2,percentage:100}]}],1);
+  assert.equal(result.serviceRevenue,'0.00');
+  assert.deepEqual(result.creditIssues,[]);
+});

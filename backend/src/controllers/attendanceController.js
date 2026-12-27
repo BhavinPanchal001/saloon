@@ -318,7 +318,7 @@ module.exports = {
         const { staffId, date, status, photoData } = req.body || {};
         if (!validDate(date) || !Number.isSafeInteger(Number(staffId)) || Number(staffId) <= 0) error('Invalid employee or date.', 400);
         const result = await sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE }, async transaction => {
-          const employee = await Staff.findByPk(staffId, { transaction, transaction, lock: transaction.LOCK.UPDATE });
+          const employee = await Staff.findByPk(staffId, { transaction, lock: transaction.LOCK.UPDATE });
           if (!employee || date < employee.joining_date) error('Employee has not joined on this date.', 400);
           await assertSalaryPeriodOpen(staffId, [date], transaction);
           const { hasActiveContract, shift } = await checkStaffContract(staffId, date, transaction);
@@ -344,6 +344,13 @@ module.exports = {
             if (action === 'check-in') {
               if (record.check_in) error('Already checked in.');
               if (date !== localToday()) error('Check in on the current business date.', 400);
+              const prior = await Attendance.findAll({
+                attributes: ['date', 'check_in', 'check_out'],
+                where: { staff_id: staffId, date: { [Op.gte]: new Date(Date.parse(date) - 2 * 86400000).toISOString().slice(0,10), [Op.lt]: date } },
+                transaction
+              });
+              if (prior.some(r => r.check_in && (!r.check_out || Date.parse(r.check_out.timestamp) > Date.parse(timestamp)) &&
+                  Date.parse(timestamp) - Date.parse(r.check_in.timestamp) < 48 * 3600000)) error('Close the previous shift before checking in.');
               const late = shiftDelta(date, timestamp, shift, false);
               const isLate = late > Number(shift?.grace_period || 0);
               const lateMinutes = isLate ? late : 0;

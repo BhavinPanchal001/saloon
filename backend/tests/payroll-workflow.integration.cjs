@@ -50,6 +50,11 @@ async function run() {
   await punch('check-in', 403, manager);
   await punch('check-out', 409);
   await punch('break-in', 409);
+  const previous = new Date(Date.parse(today.date) - 86400000).toISOString().slice(0,10);
+  const openShift = await Attendance.create({staff_id:1, date:previous, status:'present', breaks:[],
+    check_in:{timestamp:previous + 'T23:00:00+05:30'}});
+  await punch('check-in',409);
+  await openShift.destroy();
   await punch('check-in');
   await punch('check-in', 409);
   await punch('break-in');
@@ -87,6 +92,18 @@ async function run() {
     await Attendance.create({ staff_id: 1, date, status: 'present', breaks: [],
       check_in: { timestamp: date + 'T09:00:00+05:30' }, check_out: { timestamp: date + 'T17:00:00+05:30' } });
   }
+  const adjacent = await Attendance.create({staff_id:1, date:'2025-05-01',status:'present',breaks:[],
+    check_in:{timestamp:'2025-05-01T01:00:00+05:30'},check_out:{timestamp:'2025-05-01T09:00:00+05:30'}});
+  const last = await Attendance.findOne({where:{staff_id:1,date:'2025-04-30'}});
+  const original = last.check_out;
+  await last.update({check_out:{timestamp:'2025-05-01T02:00:00+05:30'}});
+  const boundary = await preview();
+  assert.ok(boundary.calculation.issues.some(i => i.includes('Overlapping attendance')), 'April should detect May overlap');
+  const may = await api('payroll/1/preview',200,{month:'2025-05'});
+  assert.ok(may.calculation.issues.some(i => i.includes('Overlapping attendance')), 'May should detect April overlap');
+  await api('payroll/1/save',400,{month,revision:0,sourceHash:boundary.sourceHash,finalize:true});
+  await last.update({check_out:original});
+  await adjacent.destroy();
   assert.equal((await preview()).calculation.totals.net, '2900.00');
   await mark('2025-04-04', 'half_day');
   assert.equal((await preview()).calculation.totals.net, '2850.00');
@@ -98,6 +115,14 @@ async function run() {
     await BillLineItem.create({ bill_id: bill.id, item_id: 1, item_type: 'service', item_name: 'Cut',
       price: 100, qty: 1, staff_ids: [1,2], staff_effort: i ? null : [{ staffId: 1, percentage: 50 }, { staffId: 2, percentage: 50 }] });
   }
+  const mismatched = await BillLineItem.findOne({where:{staff_effort:{[require('sequelize').Op.ne]:null}}});
+  const validEffort = mismatched.staff_effort;
+  await mismatched.update({staff_effort:[{staffId:1,percentage:100}]});
+  const conflict = await preview();
+  assert.ok(conflict.calculation.issues.some(i => i.includes('Invalid staff allocation')));
+  assert.equal(conflict.calculation.totals.net, '2900.00');
+  await api('payroll/1/save',400,{month,revision:0,sourceHash:conflict.sourceHash,finalize:true});
+  await mismatched.update({staff_effort:validEffort});
   const adjustments = [{ name: 'Advance', type: 'deduction', reason: 'Verified', amount: '20.01' }];
   const p = await preview(adjustments);
   assert.deepEqual(p.calculation.issues, []);

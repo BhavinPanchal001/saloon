@@ -21,10 +21,19 @@ function creditedRevenue(lines, staffId) {
       }
       continue;
     }
-    if ((effort.length && (!assignment || effort.some(e => !/^\d+(\.\d{1,2})?$/.test(String(e?.percentage))) ||
-        effort.reduce((sum, e) => sum + Math.round(e.percentage * 100), 0) !== 10000 ||
-        new Set(effort.map(e => Number(e.staffId ?? e.staff_id))).size !== effort.length)) ||
-        new Set(ids.map(Number)).size !== ids.length) {
+    // Only legacy rows with no effort value qualify for an equal split.
+    // Explicit effort must account for exactly the employees selected at POS.
+    const selected = new Set(ids.map(Number));
+    const validIds = ids.length > 0 && selected.size === ids.length &&
+      ids.every(id => /^[1-9]\d*$/.test(String(id)) && Number.isSafeInteger(Number(id)));
+    const allocated = effort.map(e => Number(e?.staffId ?? e?.staff_id));
+    const validEffort = line.staff_effort == null || (
+      effort.length === ids.length && new Set(allocated).size === ids.length &&
+      allocated.every(id => selected.has(id)) &&
+      effort.every(e => /^\d+(\.\d{1,2})?$/.test(String(e?.percentage))) &&
+      effort.reduce((sum, e) => sum + Math.round(e.percentage * 100), 0) === 10000
+    );
+    if (!validIds || !validEffort) {
       issues.push(`Invalid staff allocation on bill line ${line.id}.`);
       continue;
     }
