@@ -50,6 +50,7 @@ export function validateEmployee(input, { isEditing = false, today = new Date().
     else if (data[field] && !validEmail(data[field])) errors[field] = `Enter a valid ${label.toLowerCase()} (at most 150 characters).`;
   }
   const india = ['IN', 'India'].includes(data.address.country);
+  const malaysia = ['MY', 'Malaysia'].includes(data.address.country);
   Object.assign(errors, validateEmployeePhone(data.phone, data.phoneCountryCode, data.phoneCountry));
   if (data.dob && (!validDate(data.dob) || data.dob >= today)) errors.dob = 'Date of birth must be a valid date before today.';
   if (!validDate(data.joiningDate)) errors.joiningDate = 'A valid joining date is required.';
@@ -60,15 +61,15 @@ export function validateEmployee(input, { isEditing = false, today = new Date().
   if (!/^[1-9]\d*$/.test(String(data.assignedOutletId ?? ''))) errors.assignedOutletId = 'Select a valid outlet.';
   if (data.biometricCode.length > 100) errors.biometricCode = 'Biometric code must be at most 100 characters.';
   for (const [key, max] of [['street', 1000], ['city', 100], ['state', 100], ['pincode', 20]]) if (data.address[key].length > max) errors[`address.${key}`] = `${key} must be at most ${max} characters.`;
-  if (!['IN', 'India', 'US', 'UK'].includes(data.address.country)) errors['address.country'] = 'Select a valid country.';
-  const postal = india ? /^[1-9]\d{5}$/ : data.address.country === 'US' ? /^\d{5}(?:-\d{4})?$/ : /^[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}$/i;
+  if (!['IN', 'India', 'MY', 'Malaysia', 'US', 'UK'].includes(data.address.country)) errors['address.country'] = 'Select a valid country.';
+  const postal = india ? /^[1-9]\d{5}$/ : malaysia ? /^\d{5}$/ : data.address.country === 'US' ? /^\d{5}(?:-\d{4})?$/ : /^[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}$/i;
   if (data.address.pincode && !postal.test(data.address.pincode)) errors['address.pincode'] = 'Enter a valid postal code for the selected country.';
   const bank = data.bankDetails;
   name('bankDetails.accountHolderName', bank.accountHolderName, 'Account holder name', true, 200);
   if (!bank.bankName || bank.bankName.length > 200) errors['bankDetails.bankName'] = 'Bank name is required (at most 200 characters).';
   if (!/^\d{9,18}$/.test(bank.accountNumber)) errors['bankDetails.accountNumber'] = 'Account number must contain 9–18 digits.';
   if (!bank.confirmAccountNumber || bank.accountNumber !== bank.confirmAccountNumber) errors['bankDetails.confirmAccountNumber'] = 'Bank account numbers must match.';
-  if (!(india ? /^[A-Z]{4}0[A-Z0-9]{6}$/ : /^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/).test(bank.ifscCode)) errors['bankDetails.ifscCode'] = india ? 'Enter a valid 11-character IFSC, such as SBIN0001234.' : 'Enter a valid 8- or 11-character SWIFT code.';
+  if (!(malaysia && !bank.ifscCode) && !(india ? /^[A-Z]{4}0[A-Z0-9]{6}$/ : /^[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?$/).test(bank.ifscCode)) errors['bankDetails.ifscCode'] = india ? 'Enter a valid 11-character IFSC, such as SBIN0001234.' : 'Enter a valid 8- or 11-character SWIFT code.';
   if (bank.branchName.length > 200) errors['bankDetails.branchName'] = 'Branch name must be at most 200 characters.';
   if (!['Savings', 'Current'].includes(bank.accountType)) errors['bankDetails.accountType'] = 'Select Savings or Current.';
   const password = input.password;

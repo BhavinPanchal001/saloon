@@ -2,6 +2,7 @@ const { contractForDate, localToday } = require('../services/contractTimeline');
 const { termsFor } = require('../services/contractTerms');
 const { Op } = require('sequelize');
 const bcrypt = require('bcryptjs');
+const { staffScope, checkOutlet, administrator, denied } = require('../services/hrAccess');
 const { toContractResponse } = require('../services/contractResponse');
 const { SalaryAdvance, SalaryCalculation, Admin, sequelize, Staff, Role, Outlet, Contract, Shift, WorkWeek } = require('../models');
 
@@ -93,7 +94,6 @@ const toStaffResponse = (staff) => {
     } : null,
     bankDetails,
     address,
-    commissionSlab: 'Tier 1', // standard mock default
     serviceBonus: { enabled: Boolean(staff.service_bonus_enabled), target: Number(staff.service_bonus_target || 0), percent: Number(staff.service_bonus_percent || 0), basis: staff.service_bonus_basis || 'services' },
     contractFileName,
     shiftId,
@@ -114,9 +114,11 @@ const updateServiceBonus = async (req, res) => {
     }
     const staff = await Staff.findByPk(req.params.id);
     if (!staff) return res.status(404).json({ message: 'Employee not found.' });
+    checkOutlet(req.hrActor, staff.assigned_outlet_id);
     await staff.update({ service_bonus_enabled: enabled, service_bonus_target: amount, service_bonus_percent: rate, service_bonus_basis: basis });
     return res.json({ enabled, target: amount, percent: rate, basis });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ message: error.message });
     console.error('Unable to update staff bonus settings:', error);
     return res.status(500).json({ message: 'Unable to save employee bonus settings.' });
   }
@@ -125,11 +127,7 @@ const updateServiceBonus = async (req, res) => {
 const getAll = async (req, res) => {
   try {
     const { outletId, search, status, activeContractOnly } = req.query;
-    const where = {};
-
-    if (outletId && outletId !== 'undefined' && outletId !== 'null') {
-      where.assigned_outlet_id = outletId;
-    }
+    const where = staffScope(req.hrActor, outletId);
 
     if (search) {
       where[Op.or] = [
@@ -166,7 +164,7 @@ const getAll = async (req, res) => {
       mapped = mapped.filter(s => s.hasActiveContract);
     }
 
-    if (!['admin','super_admin'].includes(req.user.role) && !req.user.permissions?.includes('staff:view')) {
+    if (!administrator(req.hrActor)) {
       // POS and appointment selectors need the roster, not the payroll or banking fields.
       mapped = mapped.map(({ id, name, firstName, lastName, employeeCode, role, assignedOutletId, assignedOutletName, status, isActive, hasActiveContract }) =>
         ({ id, name, firstName, lastName, employeeCode, role, assignedOutletId, assignedOutletName, status, isActive, hasActiveContract }));
@@ -200,11 +198,14 @@ const getOne = async (req, res) => {
       return res.status(404).json({ message: 'Staff member not found.' });
     }
 
+    checkOutlet(req.hrActor, staff.assigned_outlet_id);
     if (staff.user_id) {
       const user = await Admin.findByPk(staff.user_id);
       if (user) { staff.accountEnabled = user.is_active; staff.email = user.email; }
     }
-    return res.json(toStaffResponse(staff));
+    const result = toStaffResponse(staff);
+    if (!administrator(req.hrActor)) { delete result.bankDetails; delete result.serviceBonus; delete result.contractDetails; }
+    return res.json(result);
   } catch (err) {
     if (err.status) return res.status(err.status).json({ message: err.message });
     console.error(err);
@@ -222,11 +223,14 @@ const createOrUpdate = async (req, res) => {
     const payload = normalizeEmployee(req.body);
     const fail = (field, message, status = 400) => { const err = new Error(message); err.status = status; err.errors = { [field]: message }; throw err; };
     const result = await sequelize.transaction(async transaction => {
+      checkOutlet(req.hrActor, payload.assignedOutletId);
       const outlet = await Outlet.findByPk(payload.assignedOutletId, { transaction, lock: transaction.LOCK.UPDATE });
       if (!outlet) fail('assignedOutletId', 'Assigned outlet does not exist.');
       let staff = isEditing ? await Staff.findByPk(payload.id, { transaction, lock: transaction.LOCK.UPDATE }) : null;
       if (isEditing && !staff) fail('firstName', 'Employee to update was not found.', 404);
+      if (staff) checkOutlet(req.hrActor, staff.assigned_outlet_id);
       const role = getAppRole(payload.role);
+      if (!req.hrActor.owner && (['admin','super_admin'].includes(role.value) || ['admin','super_admin'].includes(staff?.access_role))) denied();
       const excludeSelf = isEditing ? { id: { [Op.ne]: staff.id } } : {};
       const phoneVariants = /^\+91\d{10}$/.test(payload.phone) ? [payload.phone, payload.phone.slice(3)] : [payload.phone];
       if (await Staff.findOne({ where: { ...excludeSelf, phone: { [Op.in]: phoneVariants } }, transaction })) fail('phone', 'An employee with this mobile number already exists.', 409);
@@ -236,6 +240,7 @@ const createOrUpdate = async (req, res) => {
       let user = staff?.user_id ? await Admin.findByPk(staff.user_id, { transaction }) : null;
       const existingUser = await Admin.findOne({ where: { email: loginEmail }, transaction });
       if (!user && existingUser && isEditing) {
+        if (!req.hrActor.owner) denied();
         const linkedEmployee = await Staff.findOne({ where: { user_id: existingUser.id }, transaction });
         if (linkedEmployee && String(linkedEmployee.id) !== String(staff.id)) {
           fail('email', 'This login account is already linked to another employee.', 409);
@@ -345,6 +350,7 @@ const updateStatus = async (req, res) => {
       return res.status(404).json({ message: 'Staff member not found.' });
     }
 
+    checkOutlet(req.hrActor, staff.assigned_outlet_id);
     await staff.update({ onboarding_status: status });
     return res.json({ success: true, onboardingStatus: status });
   } catch (err) {
@@ -361,6 +367,7 @@ const resetPassword = async (req, res) => {
       return res.status(404).json({ message: 'Staff member not found.' });
     }
 
+    checkOutlet(req.hrActor, staff.assigned_outlet_id);
     const tempPassword = Math.random().toString(36).slice(-8);
     return res.json({
       success: true,
@@ -382,7 +389,9 @@ const remove = async (req, res) => {
     }
 
     await sequelize.transaction(async transaction => {
-      await Staff.findByPk(staff.id, { transaction, lock: transaction.LOCK.UPDATE });
+      const lockedStaff = await Staff.findByPk(staff.id, { transaction, lock: transaction.LOCK.UPDATE });
+      checkOutlet(req.hrActor, lockedStaff?.assigned_outlet_id);
+      if (!req.hrActor.owner && ['admin','super_admin'].includes(lockedStaff.access_role)) denied();
       if (await SalaryCalculation.findOne({ where: { staff_id: staff.id }, transaction }) || await SalaryAdvance?.findOne({ where: { staff_id: staff.id }, transaction })) {
         const error = new Error('Preserve employees with saved payroll. Deactivate the employee instead.');
         error.status = 409;

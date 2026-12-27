@@ -35,96 +35,11 @@ import {
   Check,
 } from "lucide-react";
 
-// Mock employee pool for demo purposes
-const MOCK_EMPLOYEES = [
-  { id: "1", name: "Naina Shah", role: "Senior Stylist" },
-  { id: "2", name: "Rohan Iyer", role: "Color Specialist" },
-  { id: "3", name: "Priya Nair", role: "Nail Artist" },
-  { id: "4", name: "Aarav Singh", role: "Hair Stylist" },
-  { id: "5", name: "Deepa Menon", role: "Makeup Artist" },
-  { id: "6", name: "Kiran Patel", role: "Hair Stylist" },
-  { id: "7", name: "Sunita Rao", role: "Spa Therapist" },
-  { id: "8", name: "Amit Sharma", role: "Barber" },
-  { id: "9", name: "Lakshmi Devi", role: "Esthetician" },
-  { id: "10", name: "Rahul Verma", role: "Hair Stylist" },
-  { id: "11", name: "Meera Joshi", role: "Color Specialist" },
-  { id: "12", name: "Vikas Gupta", role: "Senior Stylist" },
-];
-
-// Seeded shuffle so employees stay consistent per date
-const seededShuffle = <T,>(arr: T[], seed: number): T[] => {
-  const a = [...arr];
-  let s = seed;
-  for (let i = a.length - 1; i > 0; i--) {
-    s = (s * 1664525 + 1013904223) & 0xffffffff;
-    const j = Math.abs(s) % (i + 1);
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-};
-
-// Generate mock monthly data
-const generateMonthlyData = (year: number, month: number, activeStaff: any[] = MOCK_EMPLOYEES) => {
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const data: Record<string, any> = {};
-
-  for (let day = 1; day <= daysInMonth; day++) {
-    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-    const isWeekend = [0, 6].includes(new Date(year, month, day).getDay());
-
-    if (!activeStaff || activeStaff.length === 0) {
-      data[dateStr] = {
-        present: 0,
-        absent: 0,
-        halfDay: 0,
-        paidLeave: 0,
-        presentEmployees: [],
-        absentEmployees: [],
-        halfDayEmployees: [],
-        paidLeaveEmployees: [],
-        isWeekend,
-        isHoliday: false,
-      };
-      continue;
-    }
-
-    const seed = year * 10000 + (month + 1) * 100 + day;
-    const shuffled = seededShuffle(activeStaff, seed);
-
-    const presentCount = Math.min(activeStaff.length, Math.floor(Math.abs(Math.sin(seed) * 1000) % 5) + 8);
-    const remainingAfterPresent = shuffled.slice(presentCount);
-    const absentCount = Math.min(remainingAfterPresent.length, Math.floor(Math.abs(Math.cos(seed) * 100) % 2));
-    const remainingAfterAbsent = remainingAfterPresent.slice(absentCount);
-    const halfDayCount = Math.min(remainingAfterAbsent.length, Math.floor(Math.abs(Math.sin(seed + 1) * 100) % 2));
-    const remainingAfterHalf = remainingAfterAbsent.slice(halfDayCount);
-    const paidLeaveCount = Math.min(remainingAfterHalf.length, Math.floor(Math.abs(Math.cos(seed + 1) * 100) % 2));
-
-    const presentEmployees = shuffled.slice(0, presentCount);
-    const absentEmployees = remainingAfterPresent.slice(0, absentCount);
-    const halfDayEmployees = remainingAfterAbsent.slice(0, halfDayCount);
-    const paidLeaveEmployees = remainingAfterHalf.slice(0, paidLeaveCount);
-
-    data[dateStr] = {
-      present: presentCount,
-      absent: absentCount,
-      halfDay: halfDayCount,
-      paidLeave: paidLeaveCount,
-      presentEmployees,
-      absentEmployees,
-      halfDayEmployees,
-      paidLeaveEmployees,
-      isWeekend,
-      isHoliday: false,
-    };
-  }
-
-  return data;
-};
-
+const malaysiaDate = () => new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Kuala_Lumpur' }).format(new Date());
 const formatTimeStr = (isoString: string | null | undefined) => {
   if (!isoString) return '';
   const d = new Date(isoString);
-  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: 'numeric', minute: '2-digit' });
 };
 
 const getDurationStr = (start: string | null | undefined, end: string | null | undefined) => {
@@ -277,7 +192,7 @@ const AttendanceSummaryPage = () => {
   const navigate = useNavigate();
   const toast = useToastStore();
   const user = useAuthStore((state) => state.user);
-  const [currentDate, setCurrentDate] = useState(new Date());
+  const [currentDate, setCurrentDate] = useState(() => new Date(malaysiaDate() + 'T00:00:00'));
   const [viewMode, setViewMode] = useState<'calendar' | 'list' | 'employee' | 'leaves'>('calendar');
   const [contractsList, setContractsList] = useState<any[]>([]);
 
@@ -287,10 +202,10 @@ const AttendanceSummaryPage = () => {
   const [applyLeaveTypeId, setApplyLeaveTypeId] = useState<string>('');
   const [applyLeaveMode, setApplyLeaveMode] = useState<'single' | 'range'>('single');
   const [applyLeaveStartDate, setApplyLeaveStartDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    malaysiaDate()
   );
   const [applyLeaveEndDate, setApplyLeaveEndDate] = useState<string>(
-    new Date().toISOString().split('T')[0]
+    malaysiaDate()
   );
   const [applyLeaveDuration, setApplyLeaveDuration] = useState<'full' | 'half'>('full');
   const [applyLeaveReason, setApplyLeaveReason] = useState<string>('');
@@ -347,13 +262,20 @@ const AttendanceSummaryPage = () => {
   const monthName = currentDate.toLocaleString('default', { month: 'long', year: 'numeric' });
 
   const [summaryFailed, setSummaryFailed] = useState(false);
+  const periodKey = JSON.stringify([year, month, user?.id, user?.role, user?.outlet_id]);
+  const [settledPeriod, setSettledPeriod] = useState('');
+  const loadingPeriod = loading || settledPeriod !== periodKey;
   useEffect(() => {
     let current = true;
-    const canViewAll = user?.role === 'admin' || user?.role === 'super_admin';
+    const canViewAll = user?.role === 'super_admin' && !user?.outlet_id;
     const outletId = canViewAll ? undefined : user?.outlet_id;
     setLoading(true);
     setSummaryFailed(false);
     setLeaveRequestsError('');
+    setSelectedPunchDetail(null);
+    setEmployeeDialog(null);
+    setSelectedCalendarDate(null);
+    setShowApplyLeaveModal(false);
     setMonthlyData({});
     setActiveStaffList([]);
     setContractsList([]);
@@ -386,7 +308,7 @@ const AttendanceSummaryPage = () => {
     }).catch(() => {
       if (current) setSummaryFailed(true);
     }).finally(() => {
-      if (current) setLoading(false);
+      if (current) { setSettledPeriod(periodKey); setLoading(false); }
     });
     return () => { current = false; };
   }, [year, month, user?.id, user?.role, user?.outlet_id]);
@@ -555,7 +477,7 @@ const AttendanceSummaryPage = () => {
     const initialTypeId = firstAlloc ? String(firstAlloc.id || firstAlloc.leaveTypeId) : '';
     setApplyLeaveTypeId(initialTypeId);
 
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = malaysiaDate();
     setApplyLeaveStartDate(todayStr);
     setApplyLeaveEndDate(todayStr);
     setApplyLeaveMode('single');
@@ -782,6 +704,7 @@ const AttendanceSummaryPage = () => {
 
   const reportRows = employeeSummary.filter(r => !selectedStaff || String(r.id) === selectedStaff);
   const handleExport = () => {
+    if (loadingPeriod || summaryFailed || !reportRows.length) return;
     const rows = [['Employee', 'Scheduled days', 'Present', 'Half day', 'Absent', 'Paid leave', 'Attendance %'],
       ...reportRows.map(r => [r.name, r.employeeWorkingDays, r.present, r.halfDay, r.absent, r.paidLeave, r.rate])];
     const quote = (value: unknown) => `"${String(value).replace(/^\s*[=+@-]/, "'$&").replaceAll('"', '""')}"`;
@@ -846,15 +769,6 @@ const AttendanceSummaryPage = () => {
     paidLeave: { label: 'Paid Leave', color: 'text-blue-600', bg: 'bg-blue-50', border: 'border-blue-200', dot: 'bg-blue-500' },
   };
 
-  if (loading) {
-    return (
-      <div>
-        <PageHeader title="Attendance Summary" />
-        <LoadingState message="Loading monthly data..." />
-      </div>
-    );
-  }
-
   return (
     <div className="space-y-3">
       <PageHeader
@@ -864,8 +778,8 @@ const AttendanceSummaryPage = () => {
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Link to="/attendance" className="btn-premium-outline flex items-center gap-2"><ArrowLeft className="h-3.5 w-3.5" /> Attendance</Link>
-            <button onClick={() => openApplyLeaveModal()} className="btn-premium flex items-center gap-2"><Plus className="h-4 w-4" /> Apply Leave</button>
-            <button disabled={summaryFailed || !reportRows.length} onClick={handleExport} className="btn-premium-outline flex items-center gap-2"><Download className="h-4 w-4" /> Export Report</button>
+            <button disabled={loadingPeriod || summaryFailed} onClick={() => openApplyLeaveModal()} className="btn-premium flex items-center gap-2"><Plus className="h-4 w-4" /> Apply Leave</button>
+            <button disabled={loadingPeriod || summaryFailed || !reportRows.length} onClick={handleExport} className="btn-premium-outline flex items-center gap-2"><Download className="h-4 w-4" /> Export Report</button>
           </div>
         }
       />
@@ -879,6 +793,7 @@ const AttendanceSummaryPage = () => {
         <label className="flex items-center gap-2 text-xs font-semibold text-[var(--ui-muted)]">
           <span className="sr-only">Employee</span>
           <select
+            disabled={loadingPeriod || summaryFailed}
             value={selectedStaff || ""}
             onChange={(e) => setSelectedStaff(e.target.value || null)}
             className="h-8 max-w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 text-sm font-semibold text-[var(--ui-text)] outline-none focus:border-[var(--ui-accent)]"
@@ -892,7 +807,7 @@ const AttendanceSummaryPage = () => {
           </select>
         </label>
       </div>
-      {summaryFailed ? <p role="alert">Attendance data unavailable for {monthName}.</p> : <>
+      {loadingPeriod ? <LoadingState message="Loading monthly data..." /> : summaryFailed ? <p role="alert">Attendance data unavailable for {monthName}.</p> : <>
       <ListStatsBar items={[
         { label: "Working Days", value: `${stats.workingDays} / ${stats.totalDays}`, tone: "accent" },
         { label: "Avg Attendance", value: `${attendanceRate}%`, tone: "success" },

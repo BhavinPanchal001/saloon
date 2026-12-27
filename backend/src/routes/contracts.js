@@ -1,10 +1,11 @@
 const express = require('express');
 const router = express.Router();
+const { authenticateHR } = require('../services/hrAccess');
 const contractController = require('../controllers/contractController');
 const documents = require('../controllers/contractDocumentController');
 const { authenticate, requireBusinessAdmin, requirePermission } = require('../middleware/auth');
 
-router.use(authenticate);
+router.use(authenticate, authenticateHR);
 router.get('/:id/document', requireBusinessAdmin, documents.getDocument);
 router.get('/:id/document/download', requireBusinessAdmin, documents.downloadDocument);
 router.post('/:id/document', requireBusinessAdmin, documents.uploadMiddleware, documents.uploadDocument);

@@ -7,11 +7,12 @@ const { localToday, contractForDate } = require('../services/contractTimeline');
 const { validateApprovedCancellation } = require('../services/leaveCancellation');
 const { assertSalaryPeriodOpen } = require('../services/salaryPeriodLock');
 const router = express.Router();
-router.use(authenticate);
+const { authenticateHR, staffScope, checkStaff } = require('../services/hrAccess');
+router.use(authenticate, authenticateHR);
 router.use((req, res, next) => req.user.userType === 'customer' || req.user.customerId ? res.status(403).json({ message: 'Staff access required.' }) : next());
 const isAdmin = user => ['admin', 'super_admin'].includes(user.role);
 const wrap = fn => async (req, res) => { try { await fn(req, res); } catch (error) { console.error('Leave request:', error); res.status(error.status || 500).json({ message: error.status ? error.message : 'Unable to process leave request.' }); } };
-const ownStaff = user => Staff.findOne({ where: { user_id: user.id } });
+const ownStaff = user => Staff.findOne({ where: { user_id: user.id }, attributes: ['id','first_name','last_name','assigned_outlet_id'] });
 const contractsFor = (staffId, transaction) => Contract.findAll({ where: { employee_id: staffId }, include: [{ model: WorkWeek, as: 'workWeek', required: false }], transaction });
 const parseDates = row => { try { return JSON.parse(row.dates); } catch { return []; } };
 const amount = row => Number(row.days);
@@ -19,16 +20,17 @@ const response = (row, names) => ({ ...row.toJSON(), staffName: names.get(row.st
 
 router.get('/context', wrap(async (req, res) => {
   const staff = await ownStaff(req.user);
-  const staffList = isAdmin(req.user) ? await Staff.findAll({ attributes: ['id', 'first_name', 'last_name'], order: [['first_name', 'ASC']] }) : [];
+  const staffList = isAdmin(req.user) ? await Staff.findAll({ where: staffScope(req.hrActor), attributes: ['id', 'first_name', 'last_name'], order: [['first_name', 'ASC']] }) : [];
   const staffId = req.query.staffId && isAdmin(req.user) ? Number(req.query.staffId) : staff?.id;
   const date = req.query.date || localToday();
   if (!validDate(date)) fail('Enter a valid date.');
   if (!staffId) return res.json({ staff: null, ownStaffId: staff?.id || null, staffList, contract: null, balances: [] });
-  const target = staffId === staff?.id ? staff : await Staff.findByPk(staffId);
+  const target = staffId === staff?.id ? staff : await checkStaff(req.hrActor, staffId);
+  const publicStaff = target && { id: target.id, first_name: target.first_name, last_name: target.last_name, assigned_outlet_id: target.assigned_outlet_id };
   if (!target) fail('Employee not found.');
   const contracts = await contractsFor(staffId);
   const contract = contractForDate(contracts, date);
-  if (!contract) return res.json({ staff: target, ownStaffId: staff?.id || null, staffList, contract: null, balances: [] });
+  if (!contract) return res.json({ staff: publicStaff, ownStaffId: staff?.id || null, staffList, contract: null, balances: [] });
   const rows = await LeaveRequest.findAll({ where: { staff_id: staffId, contract_id: contract.id, status: 'approved' } });
   const types = await LeaveType.findAll();
   const balances = (contract.leave_configuration || []).map(a => {
@@ -36,14 +38,15 @@ router.get('/context', wrap(async (req, res) => {
     const used = rows.filter(r => Number(r.leave_type_id) === Number(a.id)).reduce((n, r) => n + amount(r), 0);
     return { id: a.id, name: a.name, entitlement: Number(a.count), used, remaining: Math.max(0, Number(a.count) - used), isPaid: a.isPaid, documentRequired: Boolean(type?.needed_document) };
   });
-  res.json({ staff: target, ownStaffId: staff?.id || null, staffList, contract: { id: contract.id, code: contract.code, startDate: contract.start_date, endDate: contract.end_date }, balances });
+  res.json({ staff: publicStaff, ownStaffId: staff?.id || null, staffList, contract: { id: contract.id, code: contract.code, startDate: contract.start_date, endDate: contract.end_date }, balances });
 }));
 
 router.get('/', wrap(async (req, res) => {
   const staff = await ownStaff(req.user);
   const all = req.query.all === 'true' && isAdmin(req.user);
   if (!all && !staff) return res.json([]);
-  const rows = await LeaveRequest.findAll({ where: all ? {} : { staff_id: staff.id }, order: [['created_at', 'DESC']] });
+  const eligible = all ? await Staff.findAll({ where: staffScope(req.hrActor), attributes: ['id'] }) : [staff];
+  const rows = await LeaveRequest.findAll({ where: { staff_id: { [Op.in]: eligible.map(s => s.id) } }, order: [['created_at', 'DESC']] });
   const people = await Staff.findAll({ attributes: ['id', 'first_name', 'last_name'], where: { id: [...new Set(rows.map(r => r.staff_id))] } });
   const types = await LeaveType.findAll({ attributes: ['id', 'name'], where: { id: [...new Set(rows.map(r => r.leave_type_id))] } });
   const names = new Map(people.map(p => [p.id, `${p.first_name} ${p.last_name}`]));
@@ -88,6 +91,7 @@ router.post('/', wrap(async (req, res) => {
   const { leaveTypeId, startDate, endDate, duration, reason } = req.body;
   if (!Number.isSafeInteger(Number(leaveTypeId)) || Number(leaveTypeId) <= 0 || typeof reason !== 'string' || !reason.trim() || reason.length > 2000) fail('Select a leave type and enter a reason (up to 2000 characters).');
   const request = await sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE }, async transaction => {
+    await checkStaff(req.hrActor, staffId, transaction);
     const result = await validate({ staffId, typeId: Number(leaveTypeId), startDate, endDate, duration, transaction, checkNotice: true });
     return LeaveRequest.create({ staff_id: staffId, contract_id: result.contract.id, leave_type_id: leaveTypeId, start_date: startDate, end_date: endDate, duration, days: result.days, dates: JSON.stringify(result.dates), reason: reason.trim(), status: 'pending', created_by: req.user.id }, { transaction });
   });
@@ -101,6 +105,7 @@ router.post('/:id/cancel', wrap(async (req, res) => {
   const request = await sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE }, async transaction => {
     const row = await LeaveRequest.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!row) fail('Request not found.');
+    await checkStaff(req.hrActor, row.staff_id, transaction);
     if (!isAdmin(req.user) && (!own || Number(row.staff_id) !== Number(own.id))) {
       const error = new Error('You may only cancel your own request.'); error.status = 403; throw error;
     }
@@ -130,6 +135,7 @@ router.post('/:id/review', requireBusinessAdmin, wrap(async (req, res) => {
   const request = await sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE }, async transaction => {
     const row = await LeaveRequest.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!row) fail('Request not found.');
+    await checkStaff(req.hrActor, row.staff_id, transaction);
     if (row.status !== 'pending') fail('Only pending requests can be reviewed.');
     const reviewer = await ownStaff(req.user);
     if (reviewer && reviewer.id === row.staff_id) fail('You cannot review your own leave request.');

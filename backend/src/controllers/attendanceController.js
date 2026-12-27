@@ -1,5 +1,6 @@
 const { sequelize, LeaveRequest, Staff, Attendance, Role, Contract, Outlet, Shift, WorkWeek } = require('../models');
 const { Op, Transaction } = require('sequelize');
+const { staffScope, checkOutlet } = require('../services/hrAccess');
 
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -80,7 +81,7 @@ function shiftDelta(date, timestamp, shift, checkout) {
   const time = checkout ? shift?.end_time : shift?.start_time;
   if (!time) return 0;
   const overnight = checkout && shift.end_time < shift.start_time;
-  const target = Date.parse(`${date}T${time.slice(0, 5)}:00+05:30`) + (overnight ? 86400000 : 0);
+  const target = Date.parse(`${date}T${time.slice(0, 5)}:00+08:00`) + (overnight ? 86400000 : 0);
   return Math.floor((Date.parse(timestamp) - target) / 60000);
 }
 
@@ -91,10 +92,7 @@ module.exports = {
       const outletId = req.query.outletId;
       const activeOnly = req.query.activeContractOnly === 'true';
 
-      const staffQuery = {};
-      if (outletId && outletId !== 'undefined' && outletId !== 'null') {
-        staffQuery.assigned_outlet_id = outletId;
-      }
+      const staffQuery = staffScope(req.hrActor, outletId);
 
       const staffList = await Staff.findAll({
         where: staffQuery,
@@ -166,6 +164,7 @@ module.exports = {
 
       return res.json(response);
     } catch (err) {
+      if (err.status) return res.status(err.status).json({ message: err.message });
       console.error('Error fetching attendance:', err);
       return res.status(500).json({ message: 'Internal Server Error' });
     }
@@ -183,10 +182,7 @@ module.exports = {
       const todayDateStr = localToday();
 
       // Fetch staff with contracts, shifts, and work weeks
-      const staffQuery = {};
-      if (outletId && outletId !== 'undefined' && outletId !== 'null') {
-        staffQuery.assigned_outlet_id = outletId;
-      }
+      const staffQuery = staffScope(req.hrActor, outletId);
 
       const staffList = await Staff.findAll({
         where: staffQuery,
@@ -307,6 +303,7 @@ module.exports = {
 
       return res.json(monthlyData);
     } catch (err) {
+      if (err.status) return res.status(err.status).json({ message: err.message });
       console.error('Error fetching attendance summary:', err);
       return res.status(500).json({ message: 'Internal Server Error' });
     }
@@ -319,6 +316,7 @@ module.exports = {
         if (!validDate(date) || !Number.isSafeInteger(Number(staffId)) || Number(staffId) <= 0) error('Invalid employee or date.', 400);
         const result = await sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.SERIALIZABLE }, async transaction => {
           const employee = await Staff.findByPk(staffId, { transaction, lock: transaction.LOCK.UPDATE });
+          if (employee) checkOutlet(req.hrActor, employee.assigned_outlet_id);
           if (!employee || date < employee.joining_date) error('Employee has not joined on this date.', 400);
           await assertSalaryPeriodOpen(staffId, [date], transaction);
           const { hasActiveContract, shift } = await checkStaffContract(staffId, date, transaction);

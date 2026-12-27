@@ -72,7 +72,7 @@ test('shared validation rejects invalid profile, employment, bank and password f
 
 test('creates employee and hashed user account together using the static app role', async () => {
   const res = response();
-  await controller.createOrUpdate({ body: { ...valid(), employeeCode: 'FORGED' } }, res);
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), employeeCode: 'FORGED' } }, res);
   assert.equal(res.statusCode, 201);
   assert.equal(state.users.length, 1);
   assert.equal(state.staff[0].user_id, state.users[0].id);
@@ -86,10 +86,10 @@ test('creates employee and hashed user account together using the static app rol
 
 test('rejects duplicate user emails and unknown roles without creating an employee', async () => {
   state.users.push(instance({ id: 20, email: 'asha@example.com' }));
-  const res = response(); await controller.createOrUpdate({ body: valid() }, res);
+  const res = response(); await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, res);
   assert.equal(res.statusCode, 409); assert.ok(res.body.errors.email); assert.equal(state.staff.length, 0);
   state.users = []; role.is_active = false;
-  const inactive = response(); await controller.createOrUpdate({ body: { ...valid(), role: 'unknown' } }, inactive);
+  const inactive = response(); await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), role: 'unknown' } }, inactive);
   assert.equal(inactive.statusCode, 400); assert.ok(inactive.body.errors.role); assert.equal(state.users.length, 0);
 });
 
@@ -97,15 +97,15 @@ test('rolls back user creation if saving the employee fails', async () => {
   failStaffSave = true;
   const res = response();
   const original = console.error; console.error = () => {};
-  try { await controller.createOrUpdate({ body: valid() }, res); } finally { console.error = original; }
+  try { await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, res); } finally { console.error = original; }
   assert.equal(res.statusCode, 500); assert.equal(state.users.length, 0); assert.equal(state.staff.length, 0);
 });
 
 test('editing preserves the password and updates account details and marital status', async () => {
-  await controller.createOrUpdate({ body: valid() }, response());
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, response());
   const hash = state.users[0].password;
   const res = response();
-  await controller.createOrUpdate({ body: { ...valid(), id: 1, email: 'new@example.com', password: '', accountEnabled: false, maritalStatus: 'Married' } }, res);
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), id: 1, email: 'new@example.com', password: '', accountEnabled: false, maritalStatus: 'Married' } }, res);
   assert.equal(res.statusCode, 200);
   assert.equal(state.users[0].password, hash);
   assert.equal(state.users[0].email, 'new@example.com');
@@ -115,7 +115,7 @@ test('editing preserves the password and updates account details and marital sta
 });
 
 test('employee login uses static role permissions and disabled accounts cannot log in', async () => {
-  await controller.createOrUpdate({ body: valid() }, response());
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, response());
   const res = response(); await auth.login({ body: { email: 'asha@example.com', password: 'StrongPass9' } }, res);
   assert.equal(res.statusCode, 200);
   const payload = jwt.verify(res.body.token, process.env.JWT_SECRET);
@@ -126,21 +126,21 @@ test('employee login uses static role permissions and disabled accounts cannot l
 });
 
 test('duplicate employee mobile numbers are rejected, including normalized +91 input', async () => {
-  await controller.createOrUpdate({ body: valid() }, response());
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, response());
   const res = response();
-  await controller.createOrUpdate({ body: { ...valid(), personalEmail: 'another@example.com' } }, res);
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), personalEmail: 'another@example.com' } }, res);
   assert.equal(res.statusCode, 409); assert.ok(res.body.errors.phone);
   assert.equal(state.users.length, 1); assert.equal(state.staff.length, 1);
 });
 
 test('deleting an employee disables the linked login', async () => {
-  await controller.createOrUpdate({ body: valid() }, response());
-  const res = response(); await controller.remove({ params: { id: '1' } }, res);
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, response());
+  const res = response(); await controller.remove({ hrActor:{owner:true}, params: { id: '1' } }, res);
   assert.equal(res.statusCode, 200); assert.equal(state.staff.length, 0); assert.equal(state.users[0].is_active, false);
 });
 
 test('OTP verification retains the employee role permissions', async () => {
-  await controller.createOrUpdate({ body: valid() }, response());
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, response());
   Object.assign(state.users[0], { otp_code: '123456', otp_expires_at: new Date(Date.now() + 60000) });
   const res = response();
   await auth.verifyOTP({ body: { email: 'asha@example.com', otp: '123456' } }, res);
@@ -191,7 +191,7 @@ test('phone validation rejects letters, missing or unsupported codes and incorre
 test('existing local Indian numbers remain protected against duplicates after saving with a dial code', async () => {
   state.staff.push(instance({ id: 9, phone: '9876543210', personal_email: 'older@example.com' }));
   const res = response();
-  await controller.createOrUpdate({ body: { ...valid(), phoneCountryCode: '+91', phone: '9876543210' } }, res);
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), phoneCountryCode: '+91', phone: '9876543210' } }, res);
   assert.equal(res.statusCode, 409); assert.ok(res.body.errors.phone);
 });
 
@@ -203,7 +203,7 @@ test('static app roles match the original App User options and employee creation
   models.Role.findByPk = async () => { throw new Error('Role master must not be queried for a static role'); };
   try {
     const res = response();
-    await controller.createOrUpdate({ body: { ...valid(), role: 'manager', roleId: '' } }, res);
+    await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), role: 'manager', roleId: '' } }, res);
     assert.equal(res.statusCode, 201);
     assert.equal(state.users[0].role, 'manager');
     assert.equal(state.staff[0].access_role, 'manager');
@@ -235,26 +235,26 @@ test('worldwide country list has unique country entries and validates mobile exa
 });
 
 test('updating an employee without an admin account creates and links exactly one user', async () => {
-  await controller.createOrUpdate({ body: valid() }, response());
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, response());
   state.staff[0].user_id = null;
   state.users = [];
   const res = response();
-  await controller.createOrUpdate({ body: { ...valid(), id: 1 } }, res);
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), id: 1 } }, res);
   assert.equal(res.statusCode, 200);
   assert.equal(state.users.length, 1);
   assert.equal(state.staff[0].user_id, state.users[0].id);
   assert.ok(await bcrypt.compare(valid().password, state.users[0].password));
-  await controller.createOrUpdate({ body: { ...valid(), id: 1, password: '' } }, response());
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), id: 1, password: '' } }, response());
   assert.equal(state.users.length, 1, 'repeated updates must not create another account');
 });
 
 test('updating an unlinked employee reuses an existing email account and preserves its password', async () => {
-  await controller.createOrUpdate({ body: valid() }, response());
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, response());
   state.staff[0].user_id = null;
   const hash = state.users[0].password;
   const userId = state.users[0].id;
   const res = response();
-  await controller.createOrUpdate({ body: { ...valid(), id: 1, password: '' } }, res);
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), id: 1, password: '' } }, res);
   assert.equal(res.statusCode, 200);
   assert.equal(state.users.length, 1);
   assert.equal(state.staff[0].user_id, userId);
@@ -262,11 +262,11 @@ test('updating an unlinked employee reuses an existing email account and preserv
 });
 
 test('a missing account requires an initial password and returns an actionable field error', async () => {
-  await controller.createOrUpdate({ body: valid() }, response());
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, response());
   state.staff[0].user_id = null;
   state.users = [];
   const res = response();
-  await controller.createOrUpdate({ body: { ...valid(), id: 1, password: '' } }, res);
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), id: 1, password: '' } }, res);
   assert.equal(res.statusCode, 400);
   assert.match(res.body.errors.password, /System Access/);
   assert.equal(state.users.length, 0);
@@ -274,13 +274,21 @@ test('a missing account requires an initial password and returns an actionable f
 });
 
 test('an existing account already linked to another employee cannot be reused', async () => {
-  await controller.createOrUpdate({ body: valid() }, response());
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: valid() }, response());
   state.staff[0].user_id = null;
   state.staff.push(instance({ id: 2, user_id: state.users[0].id, phone: '+919999999999', personal_email: 'other@example.com', email: 'other@example.com' }));
   const res = response();
-  await controller.createOrUpdate({ body: { ...valid(), id: 1, password: '' } }, res);
+  await controller.createOrUpdate({ hrActor:{owner:true}, body: { ...valid(), id: 1, password: '' } }, res);
   assert.equal(res.statusCode, 409);
   assert.match(res.body.errors.email, /another employee/);
   assert.equal(state.staff[0].user_id, null);
   assert.equal(state.users.length, 1);
+});
+
+test('Malaysia accepts a five-digit postcode and optional SWIFT for local payment', async () => {
+  const {validateEmployee} = await import('../../shared/employeeValidation.js');
+  const data = {...valid(), address:{country:'MY',pincode:'50450'},bankDetails:{...valid().bankDetails,ifscCode:''}};
+  assert.deepEqual(validateEmployee(data),{});
+  assert.ok(validateEmployee({...data,address:{country:'MY',pincode:'123456'}})['address.pincode']);
+  assert.ok(validateEmployee({...data,bankDetails:{...data.bankDetails,ifscCode:'invalid'}})['bankDetails.ifscCode']);
 });

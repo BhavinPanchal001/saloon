@@ -1,7 +1,7 @@
 // Called only by run-payroll-isolated.cjs, which owns the database lifecycle.
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
-const { sequelize, Outlet, Contract, Attendance, LeaveType, Staff, Bill, BillLineItem, SalaryCalculation } = require('../src/models');
+const { sequelize, Admin, Outlet, Contract, Attendance, LeaveType, Staff, Bill, BillLineItem, SalaryCalculation } = require('../src/models');
 const { localToday } = require('../src/services/contractTimeline');
 assert.equal(process.env.NODE_ENV, 'test');
 assert.match(sequelize.config.database, /^glowy_audit_\d+_[a-f0-9]{8}$/);
@@ -41,7 +41,21 @@ async function run() {
   await api('contracts', 403, null, manager);
   await api('contracts', 200);
   await api('staff', 401, null, null);
-  assert.equal((await api('staff', 200, null, manager))[0].contractDetails, undefined);
+  await api('staff', 403, null, manager); // stale role and staff mapping
+  const rosterAccount = await Admin.create({name:'Roster QA',role:'manager',outlet_id:1,email:'roster@example.invalid',password:'disabled'});
+  const rosterToken = jwt.sign({id:rosterAccount.id,role:'manager',userType:'admin',outlet_id:1,permissions:['*']},process.env.JWT_SECRET);
+  const roster = await api('staff',200,null,rosterToken);
+  assert.equal(roster[0].contractDetails,undefined);
+  assert.equal(roster[0].bankDetails,undefined);
+  await api('staff/1',403,null,rosterToken);
+  await api('contracts',403,null,rosterToken);
+  await api('staff?outletId=999',403,null,rosterToken);
+  await api('contract-groups',401,null,null);
+  await api('contract-groups',403,null,rosterToken);
+  await api('work-weeks',401,null,null);
+  await api('users',403,null,rosterToken);
+  await rosterAccount.update({is_active:false});
+  await api('staff',403,null,rosterToken);
   await api('staff/1/advances', 410, { totalAdvanceAmount: 100, duration: 3 });
   await api('staff/1/service-bonus', 400, { enabled: true, target: 90, percent: 1.005, basis: 'services' }, admin, 'PUT');
   const today = { date: localToday(), staffId: 1 };
@@ -52,7 +66,7 @@ async function run() {
   await punch('break-in', 409);
   const previous = new Date(Date.parse(today.date) - 86400000).toISOString().slice(0,10);
   const openShift = await Attendance.create({staff_id:1, date:previous, status:'present', breaks:[],
-    check_in:{timestamp:previous + 'T23:00:00+05:30'}});
+    check_in:{timestamp:previous + 'T23:00:00+08:00'}});
   await punch('check-in',409);
   await openShift.destroy();
   await punch('check-in');
@@ -90,18 +104,20 @@ async function run() {
   for (let i = 4; i <= 30; i++) {
     const date = month + '-' + String(i).padStart(2, '0');
     await Attendance.create({ staff_id: 1, date, status: 'present', breaks: [],
-      check_in: { timestamp: date + 'T09:00:00+05:30' }, check_out: { timestamp: date + 'T17:00:00+05:30' } });
+      check_in: { timestamp: date + 'T09:00:00+08:00' }, check_out: { timestamp: date + 'T17:00:00+08:00' } });
   }
   const adjacent = await Attendance.create({staff_id:1, date:'2025-05-01',status:'present',breaks:[],
-    check_in:{timestamp:'2025-05-01T01:00:00+05:30'},check_out:{timestamp:'2025-05-01T09:00:00+05:30'}});
+    check_in:{timestamp:'2025-05-01T01:00:00+08:00'},check_out:{timestamp:'2025-05-01T09:00:00+08:00'}});
   const last = await Attendance.findOne({where:{staff_id:1,date:'2025-04-30'}});
   const original = last.check_out;
-  await last.update({check_out:{timestamp:'2025-05-01T02:00:00+05:30'}});
+  await last.update({check_out:{timestamp:'2025-05-01T02:00:00+08:00'}});
   const boundary = await preview();
   assert.ok(boundary.calculation.issues.some(i => i.includes('Overlapping attendance')), 'April should detect May overlap');
   const may = await api('payroll/1/preview',200,{month:'2025-05'});
   assert.ok(may.calculation.issues.some(i => i.includes('Overlapping attendance')), 'May should detect April overlap');
   await api('payroll/1/save',400,{month,revision:0,sourceHash:boundary.sourceHash,finalize:true});
+  await api('payroll/1/save',400,{month:'2025-05',revision:0,sourceHash:may.sourceHash,finalize:true});
+  assert.equal(may.calculation.summary.workedHours,0);
   await last.update({check_out:original});
   await adjacent.destroy();
   assert.equal((await preview()).calculation.totals.net, '2896.55');
@@ -111,7 +127,7 @@ async function run() {
   await api('staff/1/service-bonus', 200, { enabled: true, target: 90, percent: 10, basis: 'services' }, admin, 'PUT');
   for (const [i, timestamp] of ['2025-04-01T00:00:00','2025-04-30T23:59:59','2025-05-01T00:00:00','2025-04-15T10:00:00'].entries()) {
     const bill = await Bill.create({ bill_number: 'TEST' + i, outlet_id: 1, subtotal: 100, discount_amount: 10,
-      createdAt: new Date(timestamp + '+05:30'), status: i === 3 ? 'unpaid' : 'paid' });
+      createdAt: new Date(timestamp + '+08:00'), status: i === 3 ? 'unpaid' : 'paid' });
     await BillLineItem.create({ bill_id: bill.id, item_id: 1, item_type: 'service', item_name: 'Cut',
       price: 100, qty: 1, staff_ids: [1,2], staff_effort: i ? null : [{ staffId: 1, percentage: 50 }, { staffId: 2, percentage: 50 }] });
   }
@@ -153,7 +169,7 @@ async function run() {
   const history = 'payroll/1?month=' + month;
   await api(history, 403, null, manager);
   await api(history, 403, null, outletAdmin);
-  const { Admin, SalaryPayment } = require('../src/models');
+  const { SalaryPayment } = require('../src/models');
   async function account(role, outlet_id) {
     const a = await Admin.create({ role, outlet_id, name: role, email:role + outlet_id + '@example.invalid',password:'disabled' });
     return jwt.sign({ id:a.id, role, userType:'admin', outlet_id }, process.env.JWT_SECRET);
@@ -161,6 +177,31 @@ async function run() {
   const mine = await account('manager',1), theirs = await account('admin',other.id);
   await api(history, 403, null, theirs);
   await api(history, 200, null, mine);
+  assert.deepEqual(await api('staff',200,null,theirs),[]);
+  await api('staff?outletId=1',403,null,theirs);
+  await api('staff/1',403,null,theirs);
+  const person = await Staff.findByPk(1);
+  const lookup = 'search?type=staff&q='+encodeURIComponent(person.first_name);
+  assert.ok((await api(lookup,200)).results.staff.some(s=>s.id===1));
+  assert.deepEqual((await api(lookup,200,null,theirs)).results.staff,[]);
+  assert.deepEqual((await api(lookup,200,null,mine)).results.staff,[]);
+  await api('staff/1/service-bonus',403,{enabled:true,target:90,percent:10,basis:'services'},theirs,'PUT');
+  await api('attendance?outletId=1',403,null,theirs);
+  await api('attendance/summary?year=2025&month=4&outletId=1',403,null,theirs);
+  await api('attendance/mark',403,{staffId:1,date:'2025-04-04',status:'absent'},theirs);
+  assert.deepEqual(await api('contracts',200,null,theirs),[]);
+  await api('contracts/1',404,null,theirs);
+  await api('contracts/1/document',403,null,theirs);
+  await api('contracts/1/document/download',403,null,theirs);
+  await api('contracts/1',403,null,theirs,'DELETE');
+  await api('leave-requests/context?staffId=1&date=2025-04-01',403,null,theirs);
+  assert.deepEqual(await api('leave-requests?all=true',200,null,theirs),[]);
+  await api('leave-requests/'+pending.id+'/cancel',403,{reason:'Cross outlet'},theirs);
+  const context = await api('leave-requests/context?staffId=1&date=2025-04-01',200);
+  assert.deepEqual(Object.keys(context.staff).sort(),['assigned_outlet_id','first_name','id','last_name']);
+  await api('users',403,null,theirs);
+  console.log('Verified HR current identity, outlet scope, document protection, leave data minimization and master authentication');
+
   assert.deepEqual(await api('payroll?month=' + month, 200, null, theirs), []);
   await api('payroll/settings',403,{ policy,revision:1 },mine,'PUT');
   await api('payroll/1/preview',403,{month:'2025-03'},theirs);
@@ -179,10 +220,11 @@ async function run() {
   assert.deepEqual(await api('payroll/1/history',200,null,theirs),[]);
   const advance = {firstMonth:'2025-05',amount:'100.01',installments:3,reference:'A1'};
   await api('payroll/1/advances',403,advance,theirs);
-  await api('payroll/1/advances',409,{...advance,firstMonth:'2025-04'},mine);
+  await api('payroll/1/advances',403,advance,mine);
+  await api('payroll/1/advances',409,{...advance,firstMonth:'2025-04'},admin);
   const oldPreview = await api('payroll/1/preview',200,{month:'2025-05'},mine);
-  await api('payroll/1/advances',201,advance,mine);
-  await api('payroll/1/advances',409,advance,mine);
+  await api('payroll/1/advances',201,advance,admin);
+  await api('payroll/1/advances',409,advance,admin);
   await api('payroll/1/save',409,{month:'2025-05',revision:0,sourceHash:oldPreview.sourceHash},mine);
   const plans = await api('payroll/1/advances',200,null,mine);
   assert.deepEqual(plans[0].items.map(i=>i.amount),['33.34','33.34','33.33']);
@@ -206,8 +248,8 @@ async function run() {
   if (process.env.PAYROLL_UI) {
     await Attendance.bulkCreate(Array.from({ length: 28 }, (_, i) => {
       const date = '2025-02-' + String(i + 1).padStart(2, '0');
-      return { date, staff_id: 1, status: 'present', check_in: { timestamp: date + 'T09:00:00+05:30' },
-        check_out: { timestamp: date + 'T17:00:00+05:30' }, breaks: [] };
+      return { date, staff_id: 1, status: 'present', check_in: { timestamp: date + 'T09:00:00+08:00' },
+        check_out: { timestamp: date + 'T17:00:00+08:00' }, breaks: [] };
     }));
     const child = require('node:child_process').spawn('python', [require.resolve('./payroll-browser.py')], { stdio: ['pipe','inherit','inherit'] });
     child.stdin.end(JSON.stringify({ token: admin, browser: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
@@ -217,6 +259,79 @@ async function run() {
     assert.equal(finalized.status,'finalized');
     assert.equal(JSON.parse(finalized.snapshot).totals.net,'3012.34');
   }
+  const later = '2025-08';
+  const advanced = await Promise.all([
+    api('payroll/1/advances',201,{firstMonth:later,amount:'100.00',installments:1,reference:'AUD-FULL'}),
+    api('payroll/1/advances',201,{firstMonth:later,amount:'100.01',installments:3,reference:'AUD-SPLIT'})
+  ]);
+  await Attendance.bulkCreate(Array.from({length:31},(_,i)=>{
+    const date=later+'-'+String(i+1).padStart(2,'0');
+    return {staff_id:1,date,status:'present',check_in:{timestamp:date+'T09:00:00+08:00'},check_out:{timestamp:date+'T17:00:00+08:00'},breaks:[]};
+  }));
+  const latest = await api('payroll/1/preview',200,{month:later},mine);
+  assert.deepEqual(latest.calculation.issues,[]);
+  assert.equal(latest.calculation.totals.net,'2866.66');
+  await api('payroll/1/save',200,{month:later,revision:0,sourceHash:latest.sourceHash,finalize:true},mine);
+  await api('payroll/1/paid',201,{month:later,revision:1,method:'other',paidOn:'2025-09-01',reference:'SIMULATION-NO-TRANSFER'},mine);
+  const balances = await api('payroll/1/advances',200,null,mine);
+  assert.equal(balances.find(a=>a.id===advanced[0].id).outstanding,'0.00');
+  assert.equal(balances.find(a=>a.id===advanced[1].id).outstanding,'66.67');
+  const historical = (await api(history,200,null,mine)).calculation.employee.name;
+  await Staff.update({first_name:'Renamed'}, {where:{id:1}});
+  assert.equal((await api(history,200,null,mine)).calculation.employee.name,historical);
+  console.log('Verified manager approval, concurrent advance creation, paid recovery balances and historical employee name');
+  // New service/API workflow in isolated SQL only. No customer phone, messaging or external payment.
+  const collaborator = await Staff.create({first_name:'QA',last_name:'Commission',phone:'9000000078',personal_email:'commission@example.invalid',joining_date:'2025-01-01',assigned_outlet_id:1});
+  await api('services',400,{service_name:'Invalid QA',price:200},admin);
+  await api('services',403,{service_name:'Global QA',price:200,commission_type:'percentage',commission_value:10},mine);
+  const service = await api('services',201,{service_name:'QA Commission',price:200,commission_type:'percentage',commission_value:10,assigned_outlet_ids:[1]},admin);
+  const line = {itemId:service.id,itemType:'service',itemName:service.service_name,qty:1,price:200,staffIds:['1',String(collaborator.id)],staffEffort:[{staffId:'1',percentage:60},{staffId:String(collaborator.id),percentage:40}]};
+  const sale = {outletId:1,paymentMethod:'Cash',lineItems:[line],paymentDetails:[{paymentMode:'cash',amount:200}],tax:0,sendWhatsApp:false,checkoutKey:'QA-payroll-commission-1'};
+  await api('pos/checkout',403,sale,theirs);
+  await api('pos/checkout',400,{...sale,checkoutKey:'QA-payroll-invalid',lineItems:[{...line,staffEffort:[{staffId:'1',percentage:100}]}]},mine);
+  const bill = await api('pos/checkout',201,sale,mine);
+  assert.equal((await api('pos/checkout',200,sale,mine)).id,bill.id);
+  await api('pos/bills/'+bill.id,403,null,theirs);
+  const billNumber = (await Bill.findByPk(bill.id)).bill_number;
+  const billLookup = 'search?type=bills&q='+encodeURIComponent(billNumber);
+  assert.ok((await api(billLookup,200,null,mine)).results.bills.some(b=>b.id===bill.id));
+  assert.deepEqual((await api(billLookup,200,null,theirs)).results.bills,[]);
+  await api('pos/bills/'+bill.id+'/payments',403,{amount:5},theirs);
+  await api('pos/bills/'+bill.id,403,{lineItems:[line]},theirs,'PUT');
+  await api('services/'+service.id,403,{commission_type:'percentage',commission_value:99},theirs,'PUT');
+  await api('services/'+service.id,200,{commission_type:'fixed',commission_value:7},admin,'PUT');
+  const persisted = await BillLineItem.findOne({where:{bill_id:bill.id}});
+  assert.equal(persisted.commission_type,'percentage');
+  assert.equal(Number(persisted.commission_value),10);
+  const {creditedRevenue} = require('../src/services/serviceRevenue');
+  let lines = await BillLineItem.findAll({where:{bill_id:bill.id},include:[{model:Bill}]});
+  assert.deepEqual([1,collaborator.id].map(id=>creditedRevenue(lines,id).commissions[0].amount),['12.00','8.00']);
+  await api('pos/bills/'+bill.id,200,{lineItems:[{...line,billLineId:persisted.id}],discountAmount:20},mine,'PUT');
+  lines = await BillLineItem.findAll({where:{bill_id:bill.id},include:[{model:Bill}]});
+  assert.deepEqual([1,collaborator.id].map(id=>creditedRevenue(lines,id).commissions[0].amount),['10.80','7.20']);
+  // Date this synthetic paid sale into a closed calendar month before calculating payroll.
+  await Bill.update({createdAt:new Date('2025-07-15T12:00:00+08:00')},{where:{id:bill.id},silent:true});
+  await api('pos/bills/'+bill.id+'/returns/preview',400,{items:[{lineId:persisted.id,quantity:1}]},mine);
+  await Staff.update({assigned_outlet_id:other.id},{where:{id:1}});
+  await api('payroll/1/preview',409,{month:'2025-07'},admin);
+  await Staff.update({assigned_outlet_id:1},{where:{id:1}});
+  await Bill.update({status:'cancelled'},{where:{id:bill.id}});
+  const cancelledSale = await api('payroll/1/preview',200,{month:'2025-07'},mine);
+  assert.deepEqual(cancelledSale.calculation.commissions,[]);
+  await Bill.update({status:'paid'},{where:{id:bill.id}});
+  await Attendance.bulkCreate(Array.from({length:31},(_,i)=>{
+    const date='2025-07-'+String(i+1).padStart(2,'0');
+    return {staff_id:1,date,status:'present',check_in:{timestamp:date+'T09:00:00+08:00'},check_out:{timestamp:date+'T17:00:00+08:00'},breaks:[]};
+  }));
+  const commissionPayroll = await api('payroll/1/preview',200,{month:'2025-07'},mine);
+  assert.equal(commissionPayroll.calculation.commissions[0].amount,'10.80');
+  // Existing A1 installment 33.33 and 99% bonus on credited RM108 = 106.92.
+  assert.equal(commissionPayroll.calculation.totals.net,'3084.39');
+  await api('payroll/1/save',200,{month:'2025-07',revision:0,sourceHash:commissionPayroll.sourceHash,finalize:true},mine);
+  await api('payroll/1/paid',201,{month:'2025-07',revision:1,method:'other',paidOn:'2025-08-01',reference:'QA-COMMISSION-NO-TRANSFER'},mine);
+  console.log('Verified service API, POS idempotency, invalid commission shares, outlet guards, rate snapshot, discount and paid commission payroll');
+
+
 }
 run().catch(e => { console.error(e); process.exitCode = 1; }).finally(async () => {
   if (server) server.close();

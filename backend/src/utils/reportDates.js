@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-function reportRange({ startDate, endDate, timeZone = process.env.BUSINESS_TIMEZONE || 'Asia/Kolkata' }) {
+function reportRange({ startDate, endDate, timeZone = process.env.BUSINESS_TIMEZONE || 'Asia/Kuala_Lumpur' }) {
   const fail = (message) => { const error = new Error(message); error.status = 400; throw error; };
   const parse = (value) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) fail('Report dates must use YYYY-MM-DD.');
@@ -25,7 +25,7 @@ function reportRange({ startDate, endDate, timeZone = process.env.BUSINESS_TIMEZ
   if (endDate) { const next = parse(endDate); next.setUTCDate(next.getUTCDate() + 1); range[Op.lt] = midnight(next); }
   return { range, timeZone };
 }
-function businessDate(value = new Date(), timeZone = process.env.BUSINESS_TIMEZONE || 'Asia/Kolkata') {
+function businessDate(value = new Date(), timeZone = process.env.BUSINESS_TIMEZONE || 'Asia/Kuala_Lumpur') {
   const formatter = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
   const parts = Object.fromEntries(formatter.formatToParts(value).map(part => [part.type, part.value]));
   return `${parts.year}-${parts.month}-${parts.day}`;

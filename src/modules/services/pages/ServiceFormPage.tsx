@@ -282,8 +282,8 @@ const ServiceFormPage: React.FC = () => {
 
             <div className="glass-card grid gap-3 sm:grid-cols-2">
               <label className="premium-label">Service commission
-                <select className="premium-input" value={form.commissionType} onChange={e=>setForm({...form,commissionType:e.target.value,commissionValue:''})}>
-                  <option value="">None</option><option value="fixed">Fixed per service (RM)</option>
+                <select className="premium-input" required value={form.commissionType} onChange={e=>setForm({...form,commissionType:e.target.value,commissionValue:''})}>
+                  <option value="" disabled>Choose a commission method</option><option value="fixed">Fixed per service (RM)</option>
                   <option value="percentage">Percentage after discount</option>
                 </select>
               </label>

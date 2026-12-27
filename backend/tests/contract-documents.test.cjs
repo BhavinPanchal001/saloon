@@ -7,17 +7,18 @@ const { MAX_SIZE, validateDocument, metadataFor, publicMetadata, documentPath } 
 const fixtures = new Set();
 const pdf = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF');
 let updateFails = false;
-const contract = { id: 1, title: 'Existing Contract', status: 'active', document_metadata: null, async update(fields) { if (updateFails) throw new Error('database unavailable'); Object.assign(this, fields); } };
+const contract = { id: 1, employee_id: 1, title: 'Existing Contract', status: 'active', document_metadata: null, async update(fields) { if (updateFails) throw new Error('database unavailable'); Object.assign(this, fields); } };
 const modelsPath = require.resolve('../src/models');
-require.cache[modelsPath] = { id: modelsPath, filename: modelsPath, loaded: true, exports: { Contract: { async findByPk(id) { return Number(id) === 1 ? contract : null; } } } };
+require.cache[modelsPath] = { id: modelsPath, filename: modelsPath, loaded: true, exports: { Admin:{async findByPk(id){return id===1 ? {id,role:'super_admin',is_active:true,outlet_id:null}:null;}}, Staff:{async findOne(){return null;},async findByPk(id){return {id,assigned_outlet_id:1};}}, Contract: { async findByPk(id) { return Number(id) === 1 ? contract : null; } } } };
 const dbPath = require.resolve('../src/models/db');
 require.cache[dbPath] = { id: dbPath, filename: dbPath, loaded: true, exports: { sequelize: { async transaction(callback) { return callback({ LOCK: { UPDATE: 'UPDATE' } }); } } } };
 const controller = require('../src/controllers/contractDocumentController');
-const { authenticate, requireAdmin } = require('../src/middleware/auth');
+const { authenticate, requireBusinessAdmin } = require('../src/middleware/auth');
+const { authenticateHR } = require('../src/services/hrAccess');
 const app = express();
-app.get('/:id/document', authenticate, requireAdmin, controller.getDocument);
-app.post('/:id/document', authenticate, requireAdmin, controller.uploadMiddleware, controller.uploadDocument);
-app.get('/:id/document/download', authenticate, requireAdmin, controller.downloadDocument);
+app.get('/:id/document', authenticate, authenticateHR, requireBusinessAdmin, controller.getDocument);
+app.post('/:id/document', authenticate, authenticateHR, requireBusinessAdmin, controller.uploadMiddleware, controller.uploadDocument);
+app.get('/:id/document/download', authenticate, authenticateHR, requireBusinessAdmin, controller.downloadDocument);
 let server;
 after(async () => { if (server) await new Promise(resolve => server.close(resolve)); for (const file of fixtures) await fs.unlink(file).catch(() => {}); });
 
@@ -37,7 +38,7 @@ test('authenticated document lifecycle: empty state, real multipart upload, pers
   process.env.JWT_SECRET = 'contract-document-test-secret';
   server = await new Promise(resolve => { const listener = app.listen(0, '127.0.0.1', () => resolve(listener)); });
   const url = `http://127.0.0.1:${server.address().port}`;
-  const headers = { Authorization: `Bearer ${jwt.sign({ id: 1, role: 'admin' }, process.env.JWT_SECRET)}` };
+  const headers = { Authorization: `Bearer ${jwt.sign({ id: 1, role: 'super_admin', userType:'admin' }, process.env.JWT_SECRET)}` };
   const form = (buffer = pdf, name = 'signed.pdf') => { const body = new FormData(); body.append('document', new Blob([buffer], { type: 'application/pdf' }), name); return body; };
   assert.equal((await fetch(`${url}/1/document`)).status, 401);
   const staffHeaders = { Authorization: `Bearer ${jwt.sign({ id: 2, role: 'cashier', userType: 'staff' }, process.env.JWT_SECRET)}` };

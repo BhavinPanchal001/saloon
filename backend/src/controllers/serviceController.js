@@ -2,11 +2,16 @@ const { Op } = require('sequelize');
 const Service = require('../models/Service');
 const ServiceCategory = require('../models/ServiceCategory');
 const Product = require('../models/Product');
+const { denied } = require('../services/hrAccess');
+// A shared service's commission affects every outlet that sells it.
+const exclusivelyAssigned = (actor, ids) => actor.owner || (Array.isArray(ids) && ids.length === 1 && Number(ids[0]) === Number(actor.outlet));
+const visible = (actor, ids) => actor.owner || !ids?.length || ids.map(Number).includes(Number(actor.outlet));
+const writeScope = (req, ids) => { if (!exclusivelyAssigned(req.hrActor, ids)) denied(); };
+
 
 function commissionFields(body) {
   const { commission_type: type, commission_value: value } = body;
-  if (type === undefined && value === undefined) return {};
-  if (type === null && value == null) return {commission_type:null, commission_value:null};
+
   if (!['fixed','percentage'].includes(type) || !['number','string'].includes(typeof value) ||
       !/^\d{1,9}(\.\d{1,2})?$/.test(String(value)) || Number(value) <= 0 ||
       (type === 'percentage' && Number(value) > 100)) return null;
@@ -33,8 +38,9 @@ const getAll = async (req, res) => {
       include: [{ model: ServiceCategory, as: 'category', attributes: ['id', 'name', 'code'] }],
       order: [['created_at', 'DESC']],
     });
-    return res.json(services);
+    return res.json(services.filter(service => visible(req.hrActor, service.assigned_outlet_ids)));
   } catch (err) {
+    if (err.status) return res.status(err.status).json({message:err.message});
     return res.status(500).json({ message: 'Server error.' });
   }
 };
@@ -46,6 +52,7 @@ const getById = async (req, res) => {
     });
     if (!service) return res.status(404).json({ message: 'Service not found.' });
 
+    if (!visible(req.hrActor, service.assigned_outlet_ids)) return res.status(403).json({message:'Service access denied.'});
     const raw = service.toJSON();
     const linkages = Array.isArray(raw.product_linkages) ? raw.product_linkages : [];
 
@@ -61,6 +68,7 @@ const getById = async (req, res) => {
 
     return res.json(raw);
   } catch (err) {
+    if (err.status) return res.status(err.status).json({message:err.message});
     return res.status(500).json({ message: 'Server error.' });
   }
 };
@@ -85,8 +93,9 @@ const create = async (req, res) => {
       return res.status(400).json({ message: 'assigned_outlet_ids must be an array.' });
     }
 
+    writeScope(req, assigned_outlet_ids || []);
     const commission = commissionFields(req.body);
-    if (!commission) return res.status(400).json({message:'Invalid service commission.'});
+    if (!commission) return res.status(400).json({message:'Choose a fixed or percentage service commission and enter a positive rate.'});
     const service = await Service.create({
       ...commission,
       service_name: service_name.trim(),
@@ -104,6 +113,7 @@ const create = async (req, res) => {
 
     return res.status(201).json(result);
   } catch (err) {
+    if (err.status) return res.status(err.status).json({message:err.message});
     console.error(err);
     return res.status(500).json({ message: 'Server error.' });
   }
@@ -114,9 +124,11 @@ const update = async (req, res) => {
     const service = await Service.findByPk(req.params.id);
     if (!service) return res.status(404).json({ message: 'Service not found.' });
 
+    writeScope(req, service.assigned_outlet_ids);
+    if (req.body.assigned_outlet_ids !== undefined) writeScope(req,req.body.assigned_outlet_ids);
     const allowedFields = ['service_name', 'price', 'duration', 'category_id', 'product_linkages', 'images', 'status', 'assigned_outlet_ids'];
     const updates = commissionFields(req.body);
-    if (!updates) return res.status(400).json({message:'Invalid service commission.'});
+    if (!updates) return res.status(400).json({message:'Choose a fixed or percentage service commission and enter a positive rate.'});
     allowedFields.forEach((field) => {
       if (req.body[field] !== undefined) updates[field] = req.body[field];
     });
@@ -146,6 +158,7 @@ const update = async (req, res) => {
 
     return res.json(result);
   } catch (err) {
+    if (err.status) return res.status(err.status).json({message:err.message});
     return res.status(500).json({ message: 'Server error.' });
   }
 };
@@ -154,10 +167,12 @@ const remove = async (req, res) => {
   try {
     const service = await Service.findByPk(req.params.id);
     if (!service) return res.status(404).json({ message: 'Service not found.' });
+    writeScope(req,service.assigned_outlet_ids);
 
     await service.destroy();
     return res.json({ message: 'Service deleted successfully.' });
   } catch (err) {
+    if (err.status) return res.status(err.status).json({message:err.message});
     return res.status(500).json({ message: 'Server error.' });
   }
 };

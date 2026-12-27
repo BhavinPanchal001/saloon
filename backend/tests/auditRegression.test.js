@@ -29,7 +29,7 @@ test('zero product consumption is valid and does not invalidate a service sale',
   const transaction = await sequelize.transaction();
   try {
     const { product, bill } = await fixture(transaction);
-    const [line] = await costs.applyBillLines(bill, [{ itemId: 1, itemType: 'service', itemName: 'No material used', qty: 1, price: 20,
+    const [line] = await costs.applyBillLines(bill, [{ itemId: 1, itemType: 'service', staffIds:['1'], staffEffort:[{staffId:'1',percentage:100}], itemName: 'No material used', qty: 1, price: 20,
       productConsumption: [{ productId: product.id, qty: 0, unit: 'primary' }] }], [], transaction);
     assert.equal(Number(line.cost_total), 0);
   } finally { if (!transaction.finished) await transaction.rollback(); }
@@ -51,7 +51,7 @@ test('material conversion snapshots survive service quantity edits after unit ch
     await product.update({ unit_master_id: unit.id }, { transaction });
     await costs.addLot({ productId: product.id, locationId: outlet.id, quantity: 1, unitCost: 100, source: `audit-service:${product.id}` }, transaction);
     await costs.changeBalance(product, outlet.id, 1, transaction);
-    const input = { itemId: 1, itemType: 'service', itemName: 'Treatment', qty: 1, price: 200, productConsumption: [{ productId: product.id, qty: 100, unit: 'secondary' }] };
+    const input = { itemId: 1, itemType: 'service', staffIds:['1'], staffEffort:[{staffId:'1',percentage:100}], itemName: 'Treatment', qty: 1, price: 200, productConsumption: [{ productId: product.id, qty: 100, unit: 'secondary' }] };
     const [line] = await costs.applyBillLines(bill, [input], [], transaction);
     await unit.update({ conversion_ratio: 100 }, { transaction });
     const [edited] = await costs.applyBillLines(bill, [{ ...input, billLineId: line.id, qty: 2, productConsumption: [{ productId: product.id, qty: 200, unit: 'secondary' }] }], [line], transaction);

@@ -49,54 +49,6 @@ const WIZARD_STEPS = [
   { id: 7, key: 'review', label: 'Review & Finish' },
 ];
 
-const DEFAULT_LEAVE_TYPES = [
-  { id: 'leave_comp', name: 'Compensation leave', code: 'COMP', daysAllowed: 5, isPaid: true },
-  { id: 'leave_driving', name: 'Driving Leave', code: 'DRV', daysAllowed: 3, isPaid: true },
-  { id: 'leave_lwp', name: 'Leave Without Paid', code: 'LWP', daysAllowed: 30, isPaid: false },
-  { id: 'leave_paid', name: 'Paid leave', code: 'PL', daysAllowed: 12, isPaid: true },
-  { id: 'leave_short', name: 'Short Leave', code: 'SL', daysAllowed: 12, maxMonthly: 1, note: 'Max monthly: 1', isPaid: true },
-  { id: 'leave_casual', name: 'Casual Leave', code: 'CL', daysAllowed: 7, isPaid: true },
-  { id: 'leave_sick', name: 'Sick Leave', code: 'SL', daysAllowed: 7, isPaid: true },
-  { id: 'leave_annual', name: 'Annual Leave', code: 'AL', daysAllowed: 15, isPaid: true },
-];
-
-const DEFAULT_HOLIDAYS = [
-  { id: 'hol_1', occasionName: 'Bhaibij', name: 'Bhaibij', occasionType: 'Festival' },
-  { id: 'hol_2', occasionName: 'Dashera', name: 'Dashera', occasionType: 'Festival' },
-  { id: 'hol_3', occasionName: 'Dhuleti', name: 'Dhuleti', occasionType: 'Festival' },
-  { id: 'hol_4', occasionName: 'Diwali', name: 'Diwali', occasionType: 'Festival' },
-  { id: 'hol_5', occasionName: 'Ganesh Visarjan', name: 'Ganesh Visarjan', occasionType: 'Festival' },
-  { id: 'hol_6', occasionName: 'Independence Day - 15th August', name: 'Independence Day - 15th August', occasionType: 'National' },
-  { id: 'hol_7', occasionName: 'Janmashtami', name: 'Janmashtami', occasionType: 'Festival' },
-  { id: 'hol_8', occasionName: 'Republic Day - 26th January', name: 'Republic Day - 26th January', occasionType: 'National' },
-  { id: 'hol_9', occasionName: 'Gandhi Jayanti - 2nd October', name: 'Gandhi Jayanti - 2nd October', occasionType: 'National' },
-  { id: 'hol_10', occasionName: 'New Year Day', name: 'New Year Day', occasionType: 'National' },
-];
-
-const DEFAULT_CONTRACT_TYPES = [
-  {
-    id: 1,
-    name: 'Full-Time Employment',
-    code: 'CT-FTE',
-    description: 'Standard full-time employment contract',
-    isActive: true,
-    requiredDocuments: [
-      { id: 1, templateName: 'Standard Full-Time Agreement', version: '1.0' },
-      { id: 2, templateName: 'Executive Stylist Agreement', version: '2.0' }
-    ]
-  },
-  {
-    id: 2,
-    name: 'Part-Time Employment',
-    code: 'CT-PTE',
-    description: 'Part-time employment contract',
-    isActive: true,
-    requiredDocuments: [
-      { id: 3, templateName: 'Part-Time Flexible Agreement', version: '1.0' }
-    ]
-  }
-];
-
 const ContractFormPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -116,12 +68,13 @@ const ContractFormPage: React.FC = () => {
     setIsLoadingContract(true);
     setContractLoadError('');
     fetchContractById(sourceId).then(data => {
-      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
       const revisionStart = today > data.startDate && (!data.endDate || today <= data.endDate) ? today : '';
       if (!cancelled) setEditRequiresRevision(Boolean(contractId && data.status === ContractStatus.ACTIVE && data.startDate <= today));
       if (!cancelled) setFormData((previous: any) => ({
         ...previous, ...data,
         ...(revisionId ? { id: undefined, code: '', previousContractId: data.id, previousContractCode: data.code, previousStartDate: data.startDate, currentVersion: Number(data.currentVersion || 1) + 1, startDate: revisionStart, endDate: data.endDate || '', groupId: data.groupId || '', status: ContractStatus.ACTIVE } : {}),
+        payBasis: data.payBasis || 'monthly',
         salaryComponents: data.salaryComponents?.length ? data.salaryComponents : [{ code: 'BASIC', name: 'Basic Salary', type: 'earning', calculationType: 'fixed', amount: '' }],
         selectedLeaves: data.selectedLeaves || [], selectedHolidays: data.selectedHolidays || [], leaveCounts: data.leaveCounts || {},
         allowOvertime: Boolean(data.overtime?.enabled),
@@ -135,7 +88,7 @@ const ContractFormPage: React.FC = () => {
   // Master options
   const [staffList, setStaffList] = useState<any[]>([]);
   const [groupsList, setGroupsList] = useState<any[]>([]);
-  const [contractTypesList, setContractTypesList] = useState<any[]>(DEFAULT_CONTRACT_TYPES);
+  const [contractTypesList, setContractTypesList] = useState<any[]>([]);
   const [shiftsList, setShiftsList] = useState<any[]>([]);
   const [workWeeksList, setWorkWeeksList] = useState<any[]>([]);
   const [leaveTypesList, setLeaveTypesList] = useState<any[]>([]);
@@ -163,8 +116,8 @@ const ContractFormPage: React.FC = () => {
     title: 'Job Contract',
     employeeId: '',
     groupId: '',
-    typeId: '1',
-    templateId: '1',
+    typeId: '',
+    templateId: '',
     isExistingEmployee: false,
     
     // Step 2: Timeline
@@ -174,6 +127,7 @@ const ContractFormPage: React.FC = () => {
     noticePeriodDays: 30,
 
     // Step 3: Financials
+    payBasis: 'monthly',
     allowOvertime: false,
     salaryComponents: [{ code: 'BASIC', name: 'Basic Salary', type: 'earning', calculationType: 'fixed', amount: '' }],
 
@@ -205,22 +159,9 @@ const ContractFormPage: React.FC = () => {
         if (staff && staff.length > 0) setStaffList(staff);
         if (groups && groups.length > 0) setGroupsList(groups);
 
-        if (cTypes && cTypes.length > 0) {
-          setContractTypesList(cTypes);
-          const defaultTypeId = String(cTypes[0].id);
-          const firstTplId = cTypes[0].requiredDocuments?.[0]?.id ? String(cTypes[0].requiredDocuments[0].id) : '1';
-          setFormData((prev: any) => ({
-            ...prev,
-            typeId: prev.typeId || defaultTypeId,
-            templateId: prev.templateId || firstTplId
-          }));
-        } else {
-          setContractTypesList(DEFAULT_CONTRACT_TYPES);
-        }
-
-        if (shifts && shifts.length > 0) setShiftsList(shifts);
-        if (wWeeks && wWeeks.length > 0) setWorkWeeksList(wWeeks);
-
+        setContractTypesList((cTypes || []).filter((type: any) => type.isActive));
+        setShiftsList((shifts || []).filter((shift: any) => shift.isActive));
+        setWorkWeeksList((wWeeks || []).filter((week: any) => week.isActive));
         if (leaves && leaves.length > 0) setLeaveTypesList(leaves);
         else setLeaveTypesList([]);
 
@@ -229,7 +170,7 @@ const ContractFormPage: React.FC = () => {
 
       } catch (err) {
         console.error('Error loading contract masters:', err);
-        setContractTypesList(DEFAULT_CONTRACT_TYPES);
+        setContractTypesList([]);
         setLeaveTypesList([]);
         toast.error('Unable to load contract settings. Reload before selecting leaves and holidays.');
         setHolidaysList([]);
@@ -288,16 +229,14 @@ const ContractFormPage: React.FC = () => {
 
   const selectedEmployee = {
     name: matchedStaff?.name || selectedGroup?.employeeName || 'Selected Employee',
-    biometricCode: matchedStaff?.biometricCode || matchedStaff?.employeeCode || selectedGroup?.employeeCode || '42',
-    employeeCode: matchedStaff?.employeeCode || selectedGroup?.employeeCode || 'EMP001'
+    biometricCode: matchedStaff?.biometricCode || matchedStaff?.employeeCode || selectedGroup?.employeeCode || '',
+    employeeCode: matchedStaff?.employeeCode || selectedGroup?.employeeCode || ''
   };
 
   // Derive target contract type and templates from master
   const selectedContractType = contractTypesList.find(ct => String(ct.id) === String(formData.typeId));
 
-  const availableTemplates = selectedContractType?.requiredDocuments && selectedContractType.requiredDocuments.length > 0
-    ? selectedContractType.requiredDocuments
-    : contractTypesList.flatMap((ct: any) => ct.requiredDocuments || []);
+  const availableTemplates = selectedContractType?.requiredDocuments || [];
 
   // Sync contract start/end dates to stay within selected Contract Group date bounds
   useEffect(() => {
@@ -340,14 +279,25 @@ const ContractFormPage: React.FC = () => {
     if (!valid || basic.length !== 1 || new Set(keys).size !== keys.length) { toast.error('Enter one fixed basic salary and unique components with positive amounts and up to two decimal places.'); return false; }
     return true;
   };
+  const validMasters = () => {
+    if (!selectedContractType || !availableTemplates.some((t: any) => String(t.id) === String(formData.templateId))) {
+      toast.error('Select a saved contract type and its matching template. Create them in Contract Masters if none exist.');
+      return false;
+    }
+    return true;
+  };
+  const validSchedule = () => {
+    if (!shiftsList.some(s => String(s.id) === String(formData.shiftId)) || !workWeeksList.some(w => String(w.id) === String(formData.workWeekId))) {
+      toast.error('Select a saved active shift and work week. Configure them in HR settings first.');
+      return false;
+    }
+    return true;
+  };
   // Validation function for step navigation
   const validateCurrentStep = (): boolean => {
     if (currentStep === 1) {
       if (formData.previousContractId && !selectedGroup) { toast.error('Select a group covering the revision period.'); return false; }
-      if (!formData.typeId) {
-        toast.error('Please select a Contract Type.');
-        return false;
-      }
+      if (!validMasters()) return false;
     }
 
     if (currentStep === 2) {
@@ -385,6 +335,7 @@ const ContractFormPage: React.FC = () => {
       }
     }
     if (currentStep === 3 && !validSalary()) return false;
+    if (currentStep === 6 && !validSchedule()) return false;
     return true;
   };
 
@@ -405,6 +356,8 @@ const ContractFormPage: React.FC = () => {
       setCurrentStep(1);
       return;
     }
+    if (!validMasters()) { setCurrentStep(1); return; }
+    if (!validSchedule()) { setCurrentStep(6); return; }
     if (!canContinueTimeline()) { setCurrentStep(2); return; }
     if (!validSalary()) { setCurrentStep(3); return; }
     setIsSaving(true);
@@ -444,7 +397,7 @@ const ContractFormPage: React.FC = () => {
                 {selectedEmployee.name}
               </h2>
               <p className="text-xs text-slate-500 font-medium mt-0.5">
-                Biometric Code: {selectedEmployee.biometricCode || selectedEmployee.employeeCode || '51'}
+                Biometric Code: {selectedEmployee.biometricCode || selectedEmployee.employeeCode || '—'}
               </p>
             </div>
           </div>
@@ -587,7 +540,7 @@ const ContractFormPage: React.FC = () => {
                       setFormData((prev: any) => ({
                         ...prev,
                         typeId: newTypeId,
-                        templateId: firstTplId || prev.templateId
+                        templateId: firstTplId
                       }));
                     }}
                     className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl font-medium text-slate-800 focus:ring-2 focus:ring-blue-500 outline-none text-xs cursor-pointer"
@@ -774,6 +727,14 @@ const ContractFormPage: React.FC = () => {
             const canEstimate = !hasPercentageDeduction || ['basic', 'gross'].includes(salaryBasis);
             return <div className="rounded-2xl border border-slate-100 bg-white p-6 space-y-4">
               <div><h3 className="text-base font-bold text-slate-900">Salary components</h3><p className="text-sm text-slate-500">Select components and enter the amounts for this contract.</p></div>
+              <label className="block text-sm font-semibold">Pay basis
+                <select className="ml-3 rounded-lg border p-2" value={formData.payBasis}
+                  onChange={e => setFormData({...formData, payBasis:e.target.value})}>
+                  <option value="monthly">Monthly</option><option value="daily">Per scheduled day</option>
+                  <option value="hourly">Per hour worked</option>
+                </select>
+              </label>
+              <p className="text-xs text-slate-600">Enter fixed earnings in RM per selected unit. Fixed deductions remain monthly. Hourly pay uses recorded work after breaks, with overtime calculated separately.</p>
               {salaryMasterError && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{salaryMasterError}</p>}
               <button type="button" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white" onClick={() => { setSalaryDraft(formData.salaryComponents.map((row: any) => ({ ...row }))); setSalaryModalOpen(true); }}>Configure salary components</button>
               {!salaryMasterError && salaryMasters.length === 0 && <p className="text-sm text-slate-500">No active salary components are available in the master list.</p>}
@@ -781,8 +742,8 @@ const ContractFormPage: React.FC = () => {
                 const basic = String(component.code).toUpperCase() === 'BASIC';
                 return <div key={component.id || component.code || index} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 last:border-0"><div><p className="text-sm font-semibold text-slate-900">{component.name}</p><p className="text-xs text-slate-500">{component.type === 'earning' ? 'Earning' : 'Deduction'} / {component.calculationType === 'fixed' ? 'Fixed' : 'Percentage'}</p></div><div className="flex items-center gap-2"><label className="sr-only" htmlFor={`salary-amount-${index}`}>{component.name} amount</label><input id={`salary-amount-${index}`} type="number" min="0.01" step="0.01" className="w-32 rounded-lg border border-slate-200 p-2 text-right text-sm" value={component.amount} onChange={e => { const amount = e.target.value; setFormData((previous: any) => ({ ...previous, salaryComponents: previous.salaryComponents.map((row: any, i: number) => i === index ? { ...row, amount } : row) })); }} /><span className="text-xs text-slate-500">{component.calculationType === 'percentage' ? '%' : 'RM'}</span>{!basic && <button type="button" aria-label={`Remove ${component.name}`} className="p-2 text-slate-600" onClick={() => setFormData((previous: any) => ({ ...previous, salaryComponents: previous.salaryComponents.filter((_: any, i: number) => i !== index) }))}><X className="h-4 w-4" /></button>}</div></div>;
               })}</div>
-              <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm"><div className="flex justify-between"><span>Monthly earnings</span><strong>{formatCurrency(totalEarnings)}</strong></div><div className="flex justify-between"><span>Estimated deductions</span><strong>{canEstimate ? formatCurrency(deductions) : 'Set deduction basis in Salary Settings'}</strong></div><div className="flex justify-between border-t border-slate-200 pt-2"><span>Estimated net salary</span><strong>{canEstimate ? formatCurrency(totalEarnings - deductions) : 'Unavailable'}</strong></div></div>
-              <p className="text-xs text-slate-500">Full-month estimate before attendance, leave and payroll adjustments. Percentage deductions use {salaryBasis === 'basic' ? 'basic salary' : salaryBasis === 'gross' ? 'contract earnings' : 'the basis in Salary Settings'}. Actual payroll depends on attendance and proration.</p>
+              {formData.payBasis === 'monthly' && <><div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm"><div className="flex justify-between"><span>Monthly earnings</span><strong>{formatCurrency(totalEarnings)}</strong></div><div className="flex justify-between"><span>Estimated deductions</span><strong>{canEstimate ? formatCurrency(deductions) : 'Set deduction basis in Salary Settings'}</strong></div><div className="flex justify-between border-t border-slate-200 pt-2"><span>Estimated net salary</span><strong>{canEstimate ? formatCurrency(totalEarnings - deductions) : 'Unavailable'}</strong></div></div>
+              <p className="text-xs text-slate-500">Full-month estimate before attendance, leave and payroll adjustments. Percentage deductions use {salaryBasis === 'basic' ? 'basic salary' : salaryBasis === 'gross' ? 'contract earnings' : 'the basis in Salary Settings'}. Actual payroll depends on attendance and proration.</p></>}
               {salaryModalOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => setSalaryModalOpen(false)}><div role="dialog" aria-modal="true" aria-labelledby="salary-dialog-title" className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl" onClick={e => e.stopPropagation()}><div className="flex justify-between gap-3"><div><h3 id="salary-dialog-title" className="font-bold text-slate-900">Configure Salary Components</h3><p className="mt-1 text-sm text-slate-500">Select the components and enter the values.</p></div><button type="button" aria-label="Close salary component dialog" onClick={() => setSalaryModalOpen(false)}><X className="h-5 w-5 text-slate-500" /></button></div><div className="mt-6 grid gap-3 sm:grid-cols-2">{(() => {
                 const list = [...salaryDraft, ...salaryMasters.filter((m: any) => String(m.code).toUpperCase() !== 'BASIC' && !salaryDraft.some((c: any) => String(c.id || '') === String(m.id) || (c.code && String(c.code).toLowerCase() === String(m.code).toLowerCase())))];
                 return list.map((component: any, index: number) => {
@@ -988,9 +949,9 @@ const ContractFormPage: React.FC = () => {
                   >
                     <option value="">Select Operational Shift...</option>
                     {shiftsList.map(s => (
-                      <option key={s.id} value={s.id}>{s.name} ({s.startTime || '09:00'} - {s.endTime || '18:00'})</option>
+                      <option key={s.id} value={s.id}>{s.name} ({s.startTime || '—'} - {s.endTime || '—'})</option>
                     ))}
-                    {shiftsList.length === 0 && <option value="shift_std">Standard Day Shift (09:00 - 18:00)</option>}
+
                   </select>
                 </div>
 
@@ -1005,7 +966,7 @@ const ContractFormPage: React.FC = () => {
                     {workWeeksList.map(w => (
                       <option key={w.id} value={w.id}>{w.name}</option>
                     ))}
-                    {workWeeksList.length === 0 && <option value="ww_std">Standard 6-Day Work Week</option>}
+
                   </select>
                 </div>
               </div>
@@ -1023,7 +984,7 @@ const ContractFormPage: React.FC = () => {
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-6 space-y-4 text-xs font-medium">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                   <span className="text-slate-500 font-semibold">Employee</span>
-                  <span className="font-bold text-slate-900">{selectedEmployee.name} ({selectedEmployee.biometricCode || '51'})</span>
+                  <span className="font-bold text-slate-900">{selectedEmployee.name} ({selectedEmployee.biometricCode || '—'})</span>
                 </div>
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200">
                   <span className="text-slate-500 font-semibold">Contract Group</span>

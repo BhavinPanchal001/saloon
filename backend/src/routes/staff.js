@@ -1,10 +1,10 @@
 const express = require('express');
 const router = express.Router();
+const { authenticateHR } = require('../services/hrAccess');
 const staffController = require('../controllers/staffController');
 const { authenticate, requireBusinessAdmin, requirePermission } = require('../middleware/auth');
 
-router.use(authenticate, (req, res, next) => req.user.userType === 'customer' || req.user.customerId
-  ? res.status(403).json({ message: 'Staff access required.' }) : next());
+router.use(authenticate, authenticateHR);
 router.get('/', staffController.getAll);
 router.get('/:id', requirePermission('staff:view'), staffController.getOne);
 router.use(requireBusinessAdmin);

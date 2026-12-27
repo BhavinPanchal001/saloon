@@ -1,6 +1,6 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { sequelize, Product, Outlet, Bill, BillLineItem, InventoryLot, OutletInventory, UnitMaster } = require('../src/models');
+const { sequelize, Staff, Service, Product, Outlet, Bill, BillLineItem, InventoryLot, OutletInventory, UnitMaster } = require('../src/models');
 const costs = require('../src/services/inventoryCostService');
 const { buildProfitData, allocateDiscount } = require('../src/services/profitReportService');
 after(() => sequelize.close());
@@ -27,11 +27,14 @@ test('bill effort persists per line and package service across invoice edits', a
   try {
     const outlet = await Outlet.findOne({ transaction });
     const bill = await Bill.create({ bill_number: `EFFORT-TEST-${Date.now()}`, outlet_id: outlet.id, subtotal: 50, total: 50 }, { transaction });
-    const staffIds = ['1', '2'];
-    const staffEffort = [{ staffId: '1', percentage: 62.25 }, { staffId: '2', percentage: 37.75 }];
-    const packageEffort = [{ staffId: '1', percentage: 30 }, { staffId: '2', percentage: 70 }];
+    const stylist = await Staff.create({first_name:'QA',last_name:'Stylist',phone:'9000000098',personal_email:'stylist@example.invalid',
+      assigned_outlet_id:outlet.id,joining_date:'2025-01-01'}, {transaction});
+    const serviceRule = await Service.create({service_name:'Haircut',price:20,commission_type:'percentage',commission_value:10},{transaction});
+    const staffIds = ['1', String(stylist.id)];
+    const staffEffort = [{ staffId: '1', percentage: 62.25 }, { staffId: staffIds[1], percentage: 37.75 }];
+    const packageEffort = [{ staffId: '1', percentage: 30 }, { staffId: staffIds[1], percentage: 70 }];
     const input = [
-      { itemId: 1, itemType: 'service', itemName: 'Haircut', qty: 1, price: 20, staffIds, staffEffort },
+      { itemId: serviceRule.id, itemType: 'service', itemName: 'Haircut', qty: 1, price: 20, staffIds, staffEffort },
       { itemId: 1, itemType: 'package', itemName: 'Package', qty: 1, price: 30, includedServices: [
         { serviceId: 1, staffIds, staffEffort: packageEffort },
         { serviceId: 2, staffIds: ['2'] },
@@ -41,6 +44,8 @@ test('bill effort persists per line and package service across invoice edits', a
     await costs.applyBillLines(bill, input, [], transaction);
     const readLines = () => BillLineItem.findAll({ where: { bill_id: bill.id }, order: [['id', 'ASC']], transaction });
     const [service, pack] = await readLines();
+    assert.equal(Number(service.commission_value),10);
+    await serviceRule.update({commission_value:20},{transaction});
     assert.deepEqual(service.staff_effort, staffEffort);
     assert.deepEqual(pack.included_services[0].staffEffort, packageEffort);
     assert.equal(pack.included_services[1].staffEffort, undefined);
@@ -51,11 +56,12 @@ test('bill effort persists per line and package service across invoice edits', a
     ];
     await costs.applyBillLines(bill, edit, [service, pack], transaction);
     const [editedService, editedPack] = await readLines();
+    assert.equal(Number(editedService.commission_value),10);
     assert.deepEqual(editedService.staff_effort, staffEffort);
     assert.deepEqual(editedPack.included_services[0].staffEffort, packageEffort);
 
     const invalid = [{ ...input[1], includedServices: [{ serviceId: 1, staffIds, staffEffort: [
-      { staffId: '1', percentage: 29 }, { staffId: '2', percentage: 70 },
+      { staffId: '1', percentage: 29 }, { staffId: staffIds[1], percentage: 70 },
     ] }] }];
     await assert.rejects(() => costs.applyBillLines(bill, invalid, [editedService, editedPack], transaction), /must total 100%/);
     assert.deepEqual((await readLines())[1].included_services[0].staffEffort, packageEffort);

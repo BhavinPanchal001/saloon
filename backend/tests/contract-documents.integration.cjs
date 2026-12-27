@@ -22,7 +22,7 @@ const response = () => ({ code: 200, status(code) { this.code = code; return thi
     Contract.findByPk = function (id, options = {}) { return originalFind.call(this, id, { ...options, transaction }); };
     const created = response();
     const buffer = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF');
-    await controller.uploadDocument({ params: { id: fixture.id }, user: { id: 1 }, file: { buffer, originalname: 'signed-verification.pdf', mimetype: 'application/pdf' } }, created);
+    await controller.uploadDocument({ hrActor:{owner:true}, params: { id: fixture.id }, user: { id: 1 }, file: { buffer, originalname: 'signed-verification.pdf', mimetype: 'application/pdf' } }, created);
     assert.equal(created.code, 201, created.body?.message);
     const saved = await Contract.findByPk(fixture.id);
     const metadata = metadataFor(saved);
@@ -30,11 +30,11 @@ const response = () => ({ code: 200, status(code) { this.code = code; return thi
     uploadedPath = documentPath(metadata);
     assert.deepEqual(await fs.readFile(uploadedPath), buffer);
     const read = response();
-    await controller.getDocument({ params: { id: fixture.id } }, read);
+    await controller.getDocument({ hrActor:{owner:true}, params: { id: fixture.id } }, read);
     assert.deepEqual(read.body.document, created.body.document);
     assert.equal(read.body.document.key, undefined);
     const duplicate = response();
-    await controller.uploadDocument({ params: { id: fixture.id }, user: { id: 1 }, file: { buffer, originalname: 'another.pdf', mimetype: 'application/pdf' } }, duplicate);
+    await controller.uploadDocument({ hrActor:{owner:true}, params: { id: fixture.id }, user: { id: 1 }, file: { buffer, originalname: 'another.pdf', mimetype: 'application/pdf' } }, duplicate);
     assert.equal(duplicate.code, 409);
     assert.equal(saved.title, fixture.title);
     console.log('Database document verification passed: persisted file metadata, exact file contents, reload and duplicate protection. Temporary contract and file removed.');

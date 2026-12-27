@@ -2,7 +2,7 @@
 import datetime
 import json
 import sys
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 config = json.load(sys.stdin)
 with sync_playwright() as playwright:
@@ -95,8 +95,42 @@ with sync_playwright() as playwright:
         page.get_by_text('May 2025', exact=True).wait_for()
         assert button('Export Report').is_disabled(), 'Outdated attendance CSV still downloadable'
         page.get_by_text('Attendance data unavailable for May 2025.', exact=True).wait_for()
+        # Delay a genuinely successful April response until after May has loaded.
+        pattern = '**/api/attendance/summary?**'
+        page.unroute(pattern)
+        held = []
+        def delay_april(route):
+            if 'month=4' in route.request.url:
+                held.append((route,route.fetch()))
+            else:
+                route.continue_()
+        page.route(pattern,delay_april)
+        button('Previous month').click()
+        expect(page.get_by_text('April 2025',exact=True).first).to_be_visible()
+        # Use a separate event-loop turn to ensure the April request was intercepted.
+        for _ in range(50):
+            if held: break
+            page.wait_for_timeout(100)
+        assert held, 'April request not intercepted'
+        with page.expect_response(lambda r: '/api/attendance/summary?' in r.url and 'month=5' in r.url):
+            button('Next month').click()
+        expect(button('Export Report')).to_be_enabled()
+        with page.expect_download() as may_before:
+            button('Export Report').click()
+        before_csv = may_before.value.path().read_text()
+        for route,response in held:
+            route.fulfill(response=response)
+        page.wait_for_timeout(350)
+        expect(page.get_by_text('May 2025',exact=True).first).to_be_visible()
+        with page.expect_download() as may_after:
+            button('Export Report').click()
+        assert may_after.value.path().read_text() == before_csv, 'Older response replaced selected-month export'
+        assert '"29","27","0","1","1","93"' not in before_csv
+        page.unroute(pattern)
+        print('Browser: delayed successful April response did not replace May export')
+
         page.goto(config['url'] + '/payroll/commission-masters')
-        page.get_by_text('Preview only', exact=True).wait_for()
+        page.get_by_text('Configure commissions in Services', exact=True).wait_for()
         print('Browser: adjusted February finalization, April attendance CSV and balances, commission notice')
         print('Browser: finalized details, CSV totals, incomplete month blocked and draft saved')
     except Exception:

@@ -114,7 +114,7 @@ test('product edits preserve purchase, issue, mixed POS consumption, invoice sna
   const issued = await api('POST', '/outlet-inventory/issue', { outletId: outlet.id, productId: product.id, qty: 3, sellingPrice: 49.95 });
   assert.equal(issued.status, 201, JSON.stringify(issued.data));
   assert.equal(Number((await Product.findByPk(product.id)).central_stock), 1);
-  const service = await Service.create({ service_name: 'Regression treatment', price: 20,
+  const service = await Service.create({ service_name: 'Regression treatment', price: 20, commission_type:'fixed', commission_value:2,
     product_linkages: [{ inventoryId: String(product.id), quantityUsed: 250, consumptionUnit: 'secondary' }] });
   const pack = await Package.create({ package_code: `REG-${product.id}`, package_name: 'Regression package', price: 30 });
   await PackageService.create({ package_id: pack.id, service_id: service.id, sessions: 1 });
@@ -129,7 +129,7 @@ test('product edits preserve purchase, issue, mixed POS consumption, invoice sna
   const consumption = [{ productId: product.id, qty: 250, unit: 'secondary' }];
   const lines = [
     { itemId: product.id, itemType: 'product', itemName: product.item_name, qty: 1, price: 49.95, unit: 'pack' },
-    { itemId: service.id, itemType: 'service', itemName: service.service_name, qty: 1, price: 20, productConsumption: consumption },
+    { itemId: service.id, itemType: 'service', staffIds:['1'], staffEffort:[{staffId:'1',percentage:100}], itemName: service.service_name, qty: 1, price: 20, productConsumption: consumption },
     { itemId: pack.id, itemType: 'package', itemName: pack.package_name, qty: 1, price: 30,
       includedServices: [{ serviceId: service.id, serviceName: service.service_name, productConsumption: consumption }] },
   ];

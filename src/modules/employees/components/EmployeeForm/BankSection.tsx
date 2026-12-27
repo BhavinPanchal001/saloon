@@ -11,6 +11,8 @@ export const BankSection: React.FC<BankSectionProps> = ({
   formData, 
   onBankChange 
 }) => {
+  const malaysia = ["MY", "Malaysia"].includes(formData.address?.country);
+  const india = ["IN", "India"].includes(formData.address?.country);
   return (
     <div>
       <h3 className="form-section-title">Bank Details</h3>
@@ -60,13 +62,13 @@ export const BankSection: React.FC<BankSectionProps> = ({
             {errors['bankDetails.confirmAccountNumber'] && <small id="error-bankDetails.confirmAccountNumber" role="alert" style={{ color: '#b91c1c' }}>{errors['bankDetails.confirmAccountNumber']}</small>}
         </div>
         <div className="form-field">
-          <label>IFSC / Swift Code*</label>
+          <label>{india ? "IFSC code*" : malaysia ? "SWIFT/BIC (optional for local payments)" : "SWIFT/BIC*"}</label>
           <input aria-invalid={Boolean(errors['bankDetails.ifscCode'])} aria-describedby={errors['bankDetails.ifscCode'] ? 'error-bankDetails.ifscCode' : undefined}
             type="text" 
-            placeholder="SBIN0001234"
+            placeholder={india ? "SBIN0001234" : "Bank SWIFT/BIC, if needed"}
             value={formData.bankDetails?.ifscCode || ''}
             onChange={(e) => onBankChange('ifscCode', e.target.value)}
-            required
+            required={!malaysia}
           />
             {errors['bankDetails.ifscCode'] && <small id="error-bankDetails.ifscCode" role="alert" style={{ color: '#b91c1c' }}>{errors['bankDetails.ifscCode']}</small>}
         </div>

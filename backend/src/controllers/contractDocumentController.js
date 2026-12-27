@@ -1,6 +1,7 @@
 const fs = require('fs/promises');
 const multer = require('multer');
 const { Contract } = require('../models');
+const { checkStaff } = require('../services/hrAccess');
 const { sequelize } = require('../models/db');
 const { MAX_SIZE, STORAGE, fail, metadataFor, publicMetadata, validateDocument, documentPath } = require('../services/contractDocuments');
 
@@ -14,6 +15,7 @@ async function getDocument(req, res) {
   try {
     const contract = await Contract.findByPk(req.params.id);
     if (!contract) throw fail('Contract not found.', 404);
+    await checkStaff(req.hrActor, contract.employee_id);
     res.json({ document: publicMetadata(metadataFor(contract)) });
   } catch (err) { respondError(res, err); }
 }
@@ -22,6 +24,9 @@ async function uploadDocument(req, res) {
   try {
     const metadata = validateDocument(req.file);
     await sequelize.transaction(async transaction => {
+      const existing = await Contract.findByPk(req.params.id, { transaction });
+      if (!existing) throw fail('Contract not found.', 404);
+      await checkStaff(req.hrActor, existing.employee_id, transaction);
       const contract = await Contract.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!contract) throw fail('Contract not found.', 404);
       if (metadataFor(contract)) throw fail('This contract already has a document. Reload to view or download it.', 409);
@@ -41,6 +46,7 @@ async function downloadDocument(req, res, next) {
   try {
     const contract = await Contract.findByPk(req.params.id);
     if (!contract) throw fail('Contract not found.', 404);
+    await checkStaff(req.hrActor, contract.employee_id);
     const metadata = metadataFor(contract);
     if (!metadata) throw fail('No document has been uploaded for this contract.', 404);
     const filePath = documentPath(metadata);

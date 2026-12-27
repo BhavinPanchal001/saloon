@@ -214,6 +214,7 @@ export const ProfileSection: React.FC<ProfileSectionProps> = ({
             <option value="IN">India</option>
             <option value="US">United States</option>
             <option value="UK">United Kingdom</option>
+            <option value="MY">Malaysia</option>
           </select>
             {errors['address.country'] && <small id="error-address.country" role="alert" style={{ color: '#b91c1c' }}>{errors['address.country']}</small>}
         </div>

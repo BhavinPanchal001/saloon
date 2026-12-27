@@ -1,5 +1,6 @@
 const { sequelize } = require('../models/db');
 const { Op } = require('sequelize');
+const { staffScope, checkStaff, checkOutlet } = require('../services/hrAccess');
 const {
   Contract,
   Staff,
@@ -66,6 +67,7 @@ const getAll = async (req, res) => {
         {
           model: Staff,
           as: 'employee',
+          required: true, where: staffScope(req.hrActor),
           include: [{ model: Role, as: 'role' }],
         },
         { model: ContractGroup, as: 'group' },
@@ -91,6 +93,7 @@ const getOne = async (req, res) => {
         {
           model: Staff,
           as: 'employee',
+          required: true, where: staffScope(req.hrActor),
           include: [{ model: Role, as: 'role' }],
         },
         { model: ContractGroup, as: 'group' },
@@ -124,6 +127,8 @@ const createOrUpdate = async (req, res) => {
     if (!payload.typeId) { await t.rollback(); return res.status(400).json({ message: 'Contract type is required.' }); }
     if (!payload.startDate) { await t.rollback(); return res.status(400).json({ message: 'Start date is required.' }); }
 
+    if (payload.payBasis !== undefined && !['monthly','daily','hourly'].includes(payload.payBasis))
+      contractError('Select monthly, daily or hourly pay.', 400);
     if (payload.salaryComponents !== undefined) {
       const rows = payload.salaryComponents;
       const valid = Array.isArray(rows) && rows.length > 0 && rows.length <= 30 && rows.every(c => c && typeof c.name === 'string' && c.name.trim() && c.name.length <= 150 && ['earning', 'deduction'].includes(c.type) && ['fixed', 'percentage'].includes(c.calculationType) && /^(?:\d+)(?:\.\d{1,2})?$/.test(String(c.amount)) && ['string','number'].includes(typeof c.amount) && Number(c.amount) > 0 && Number(c.amount) <= 1000000000);
@@ -139,47 +144,24 @@ const createOrUpdate = async (req, res) => {
       contractCode = 'CON-' + year + '-' + require('crypto').randomBytes(8).toString('hex').toUpperCase();
     }
 
-    // Safely parse or resolve numeric IDs to avoid NaN SQL errors
-    const parseNumericId = (val) => {
-      if (val === null || val === undefined || val === '') return null;
-      const num = Number(val);
-      return isNaN(num) ? null : num;
+    // Never substitute another master or coerce invalid IDs.
+    const parseNumericId = (value, optional = false) => {
+      if (optional && (value === null || value === undefined || value === '')) return null;
+      if (!/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value)))
+        contractError('Select a saved master record.', 400);
+      return Number(value);
     };
-
-    // Resolve type_id safely
-    let resolvedTypeId = parseNumericId(payload.typeId);
-    if (!resolvedTypeId) {
-      let foundType = null;
-      if (payload.typeId) {
-        foundType = await ContractType.findOne({
-          where: {
-            [Op.or]: [
-              { code: String(payload.typeId) },
-              { name: String(payload.typeId) },
-            ],
-          },
-          transaction: t,
-        });
-      }
-      if (!foundType) {
-        foundType = await ContractType.findOne({ transaction: t });
-      }
-      if (foundType) {
-        resolvedTypeId = foundType.id;
-      }
-    }
-
-    if (!resolvedTypeId) {
-      await t.rollback();
-      return res.status(400).json({ message: 'Valid contract type is required.' });
-    }
-
-    // Resolve template_id safely
-    let resolvedTemplateId = parseNumericId(payload.templateId);
-    if (!resolvedTemplateId && payload.templateId) {
-      const foundTpl = await ContractTypeTemplate.findOne({ transaction: t });
-      if (foundTpl) resolvedTemplateId = foundTpl.id;
-    }
+    const resolvedTypeId = parseNumericId(payload.typeId);
+    const resolvedTemplateId = parseNumericId(payload.templateId);
+    const shiftId = parseNumericId(payload.shiftId);
+    const workWeekId = parseNumericId(payload.workWeekId);
+    const type = await ContractType.findByPk(resolvedTypeId, { transaction: t });
+    const template = await ContractTypeTemplate.findByPk(resolvedTemplateId, { transaction: t });
+    const shift = await Shift.findByPk(shiftId, { transaction: t });
+    const week = await WorkWeek.findByPk(workWeekId, { transaction: t });
+    if (!type?.is_active || !template || Number(template.contract_type_id) !== resolvedTypeId ||
+        !shift?.is_active || !week?.is_active || !Array.isArray(week.operational_days) || !week.operational_days.length)
+      contractError('Select an active contract type, its saved template, active shift and working week.', 400);
 
     const policyPayload = isEditing ? payload : {
       ...payload,
@@ -192,16 +174,16 @@ const createOrUpdate = async (req, res) => {
     const flatFields = {
       ...policies,
       title: payload.title,
-      employee_id: parseNumericId(payload.employeeId) || Number(payload.employeeId),
-      group_id: parseNumericId(payload.groupId),
+      employee_id: parseNumericId(payload.employeeId),
+      group_id: parseNumericId(payload.groupId, true),
       type_id: resolvedTypeId,
       template_id: resolvedTemplateId,
       start_date: payload.startDate,
       end_date: payload.endDate || null,
       status: payload.status || 'active',
       notes: payload.notes || '',
-      shift_id: parseNumericId(payload.shiftId),
-      work_week_id: parseNumericId(payload.workWeekId),
+      shift_id: shiftId,
+      work_week_id: workWeekId,
       overtime_enabled: payload.allowOvertime !== undefined ? !!payload.allowOvertime : !!payload.overtime?.enabled,
       overtime_type: payload.overtime?.type || '1.5x',
       overtime_calculation: payload.overtime?.rateCalculation || 'fixed_hourly',
@@ -210,8 +192,7 @@ const createOrUpdate = async (req, res) => {
     };
 
     // Serialize all changes for this employee, for contract updates.
-    const employee = await Staff.findByPk(flatFields.employee_id, { transaction: t, lock: t.LOCK.UPDATE });
-    if (!employee) contractError('Employee not found.', 400);
+    const employee = await checkStaff(req.hrActor, flatFields.employee_id, t);
     const allContracts = await Contract.findAll({ where: { employee_id: flatFields.employee_id }, transaction: t, lock: t.LOCK.UPDATE });
     let contract = isEditing ? allContracts.find(c => Number(c.id) === Number(payload.id)) : null;
     if (isEditing && !contract) contractError('Contract not found for this employee.', 404);
@@ -220,6 +201,7 @@ const createOrUpdate = async (req, res) => {
     if (predecessor && !flatFields.group_id) contractError('Select a contract group covering the revision period.', 400);
     const group = flatFields.group_id ? await ContractGroup.findByPk(flatFields.group_id, { transaction: t, lock: t.LOCK.UPDATE }) : null;
     if (flatFields.group_id && !group) contractError('Contract group not found.', 400);
+    if (group && !req.hrActor.owner) await checkStaff(req.hrActor, group.employee_id, t);
     const candidate = { ...flatFields, id: contract?.id };
     const plan = planContractChange({ candidate, previous: contract || predecessor, others: allContracts, group, isEditing });
     if (predecessor) {
@@ -227,6 +209,7 @@ const createOrUpdate = async (req, res) => {
       flatFields.current_version = Number(predecessor.current_version || 1) + 1;
       if (plan.predecessorEnd) await predecessor.update({ original_end_date: predecessor.original_end_date || predecessor.end_date, end_date: plan.predecessorEnd }, { transaction: t });
     }
+    const payBasis = payload.payBasis ?? (contract || predecessor ? termsFor(contract || predecessor).payBasis : null) ?? 'monthly';
     const existingSalary = contract ? termsFor(contract).salaryComponents : predecessor ? termsFor(predecessor).salaryComponents : undefined;
     if (contract) await contract.update(flatFields, { transaction: t });
     else {
@@ -252,7 +235,7 @@ const createOrUpdate = async (req, res) => {
       ],
     });
 
-    await reloadedContract.update({ terms_snapshot: { ...snapshotTerms(reloadedContract), ...(payload.salaryComponents !== undefined ? { salaryComponents: payload.salaryComponents } : existingSalary !== undefined ? { salaryComponents: existingSalary } : {}) } }, { transaction: t });
+    await reloadedContract.update({ terms_snapshot: { ...snapshotTerms(reloadedContract), payBasis, ...(payload.salaryComponents !== undefined ? { salaryComponents: payload.salaryComponents } : existingSalary !== undefined ? { salaryComponents: existingSalary } : {}) } }, { transaction: t });
     await t.commit();
     await syncStaffContractStatus(flatFields.employee_id);
     return res.json(toContractResponse(reloadedContract));
@@ -269,7 +252,7 @@ const remove = async (req, res) => {
     await sequelize.transaction(async transaction => {
       const existing = await Contract.findByPk(req.params.id, { transaction });
       if (!existing) contractError('Contract not found.', 404);
-      await Staff.findByPk(existing.employee_id, { transaction, lock: transaction.LOCK.UPDATE });
+      await checkStaff(req.hrActor, existing.employee_id, transaction);
       const contract = await Contract.findByPk(existing.id, { transaction, lock: transaction.LOCK.UPDATE });
       if (contract.document_metadata) contractError('A contract with an uploaded document must be preserved and cannot be deleted.');
       if (contract.status === 'active' && contract.start_date <= localToday()) contractError('Started contracts are history and cannot be deleted. Create a revision instead.');

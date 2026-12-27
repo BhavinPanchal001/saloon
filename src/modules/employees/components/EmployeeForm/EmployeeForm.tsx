@@ -48,7 +48,6 @@ export const EmployeeForm: React.FC = () => {
     roleId: '',
     assignedOutletId: '',
     onboardingStatus: 'approved',
-    commissionSlab: 'Tier 1',
     address: {
       street: '',
       city: '',
@@ -97,7 +96,6 @@ export const EmployeeForm: React.FC = () => {
             roleId: data.roleId || '',
             assignedOutletId: data.assignedOutletId || '',
             onboardingStatus: data.onboardingStatus || 'approved',
-            commissionSlab: data.commissionSlab || 'Tier 1',
             address: {
               street: data.address?.street || '',
               city: data.address?.city || '',

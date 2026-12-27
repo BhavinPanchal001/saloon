@@ -286,8 +286,10 @@ async function applyBillLines(bill, items, oldLines, transaction, options = {}) 
       await Service.findByPk(item.itemId || item.id, { attributes:['commission_type','commission_value'], transaction });
     const ids = staffIds(item);
     const effort = retainStaffEffort(item, plan.compatible && plan.original.staff_ids, plan.compatible && plan.original.staff_effort);
+    if (item.itemType === 'service' && !plan.compatible && !rate?.commission_type)
+      invalid('Configure this service commission before billing.');
     if (rate?.commission_type) {
-      if (!ids?.length || ids.some(id => !/^[1-9]\d*$/.test(id)) || (ids.length > 1 && !effort?.length))
+      if (!ids?.length || ids.some(id => !/^[1-9]\d*$/.test(id)) || (!effort?.length || ids.length !== item.staffIds.length || item.staffIds.some(id => !['number','string'].includes(typeof id))))
         invalid('Choose employees and enter their commission shares.');
       validateStaffEffort({...item, staffEffort:effort});
       if (await Staff.count({where:{id:ids, assigned_outlet_id:bill.outlet_id},transaction}) !== ids.length)

@@ -3,6 +3,7 @@ const costs = require("../services/inventoryCostService");
 const returns = require('../services/saleReturnService');
 const updateLock = require('../utils/updateLock');
 const { Op } = require('sequelize');
+const { checkOutlet } = require('../services/hrAccess');
 const {
   Service,
   Package,
@@ -105,8 +106,8 @@ const generateBillNumber = async (outletId, outletCode) => {
 const getCatalog = async (req, res) => {
   try {
     const { outletId } = req.query;
-    const outletIdNum = req.user?.outlet_id && !['admin', 'super_admin'].includes(req.user.role)
-      ? Number(req.user.outlet_id) : outletId ? parseInt(outletId, 10) : null;
+    const outletIdNum = req.hrActor.owner ? outletId ? parseInt(outletId,10) : null : req.hrActor.outlet;
+    if (outletId) checkOutlet(req.hrActor,outletId);
 
     // Fetch all active services
     const services = await Service.findAll({
@@ -360,6 +361,7 @@ const getCatalog = async (req, res) => {
 
     return res.json(catalog);
   } catch (err) {
+    if (err.status) return res.status(err.status).json({message:err.message});
     console.error('Error fetching catalog:', err);
     return res.status(500).json({ message: 'Server error fetching catalog.' });
   }
@@ -430,9 +432,7 @@ const checkout = async (req, res) => {
       return res.status(404).json({ message: 'Outlet not found.' });
     }
 
-    if (req.user?.outlet_id && !['admin', 'super_admin'].includes(req.user.role) && Number(req.user.outlet_id) !== Number(outletId)) {
-      const error = new Error('You cannot sell stock from another outlet.'); error.status = 403; throw error;
-    }
+    checkOutlet(req.hrActor,outletId);
     const requestKey = req.body.checkoutKey;
     const requestHash = checkoutHash(req.body);
     if (requestKey !== undefined && (typeof requestKey !== 'string' || !/^[a-zA-Z0-9_-]{8,64}$/.test(requestKey))) costs.invalid('Invalid checkout request key.');
@@ -796,7 +796,7 @@ const getCustomerLastOrder = async (req, res) => {
   const outletId = req.query.outletId === undefined ? null : Number(req.query.outletId);
 
   const user = req.user || req.admin;
-  const assignedOutletId = ['admin', 'super_admin'].includes(user.role) ? null : user.outlet_id;
+  const assignedOutletId = req.hrActor.owner ? null : req.hrActor.outlet;
   if (assignedOutletId && outletId && Number(assignedOutletId) !== outletId) {
     return res.status(403).json({ message: 'You cannot access another outlet invoice.' });
   }
@@ -865,15 +865,10 @@ const getBills = async (req, res) => {
     // Build where clause
     const where = {};
 
-    if (isCashier) {
-      where.created_by = user.id;
-    } else if (user?.role !== 'super_admin' && user?.role !== 'admin') {
-      if (user?.outlet_id) {
-        where.outlet_id = user.outlet_id;
-      }
-    } else if (outletId) {
-      where.outlet_id = outletId;
-    }
+    if (isCashier) where.created_by = user.id;
+    if (outletId) checkOutlet(req.hrActor,outletId);
+    if (!req.hrActor.owner) where.outlet_id = req.hrActor.outlet;
+    else if (outletId) where.outlet_id = outletId;
 
     if (paymentMethod && ['Cash', 'Card', 'UPI', 'Split', 'Store Credit', 'Unpaid'].includes(paymentMethod)) {
       where.payment_method = paymentMethod;
@@ -969,6 +964,7 @@ const getBills = async (req, res) => {
 
     return res.json(response);
   } catch (err) {
+    if (err.status) return res.status(err.status).json({message:err.message});
     console.error('Error fetching bills:', err);
     return res.status(500).json({ message: 'Server error fetching bills.' });
   }
@@ -1104,6 +1100,7 @@ const addBillPayment = async (req, res) => {
       await transaction.rollback();
       return res.status(404).json({ message: 'Bill not found.' });
     }
+    checkOutlet(req.hrActor,bill.outlet_id);
 
     const validModes = ['cash', 'card', 'upi', 'bank_transfer', 'cheque', 'store_credit'];
     const modeMap = { Cash: 'cash', Card: 'card', UPI: 'upi', 'Store Credit': 'store_credit' };
@@ -1342,6 +1339,7 @@ const updateBill = async (req, res) => {
       await transaction.rollback();
       return res.status(404).json({ message: 'Bill not found.' });
     }
+    checkOutlet(req.hrActor,bill.outlet_id);
 
     const outletId = bill.outlet_id;
 

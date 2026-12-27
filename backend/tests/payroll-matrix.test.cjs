@@ -11,8 +11,8 @@ function sample(month = '2025-04', length = 30, amount = 3000) {
     workWeek: { operational_days: days }, salaryComponents: [{ code: 'BASIC', name: 'Basic', type: 'earning', calculationType: 'fixed', amount }] };
   const attendance = Array.from({ length }, (_, i) => {
     const date = month + '-' + String(i + 1).padStart(2, '0');
-    return { date, status: 'present', check_in: { timestamp: date + 'T09:00:00+05:30' },
-      check_out: { timestamp: date + 'T18:00:00+05:30' }, breaks: [{ in: date + 'T12:00:00+05:30', out: date + 'T13:00:00+05:30' }] };
+    return { date, status: 'present', check_in: { timestamp: date + 'T09:00:00+08:00' },
+      check_out: { timestamp: date + 'T18:00:00+08:00' }, breaks: [{ in: date + 'T12:00:00+08:00', out: date + 'T13:00:00+08:00' }] };
   });
   return { staff: { id: 1, first_name: 'Test', last_name: 'Staff' }, month, today: '2026-01-01', attendance,
     contracts: [{ id: 1, code: 'C', start_date: month + '-01', status: 'active', terms_snapshot: terms }],
@@ -63,8 +63,8 @@ scenario('Adjusted gross', '10% allowance, 5% gross, half day, +20 incentive', '
 });
 scenario('Overnight', '22–07, one hour break', '3000.00', (x,c,r) => {
   x.policy.shortHours = 'hours'; c.terms_snapshot.shift = {start_time: '22:00', end_time: '07:00', break_duration: 60};
-  r.check_in.timestamp = '2025-04-01T22:00:00+05:30'; r.check_out.timestamp = '2025-04-02T07:00:00+05:30';
-  r.breaks = [{in: '2025-04-02T01:00:00+05:30',out: '2025-04-02T02:00:00+05:30'}];
+  r.check_in.timestamp = '2025-04-01T22:00:00+08:00'; r.check_out.timestamp = '2025-04-02T07:00:00+08:00';
+  r.breaks = [{in: '2025-04-02T01:00:00+08:00',out: '2025-04-02T02:00:00+08:00'}];
 });
 for (const [amount,expected] of [[99.99,'3000.00'],[100,'3300.00']]) scenario('Salary bonus ' + amount, 'Target 100, 10% of salary', expected, x => {
   x.serviceRevenue = amount; Object.assign(x.staff,{service_bonus_enabled:true,service_bonus_target:100,service_bonus_basis:'salary',service_bonus_percent:10});
@@ -82,7 +82,7 @@ scenario('Leave overlap','Two approvals, paid sick', '3000.00', (x,c,r) => {
 }, /Overlapping approved/);
 scenario('Half unpaid','Half worked, half approved, status policy', '2950.00', (x,c,r) => {
   c.leave_configuration=[{id:2,name:'Unpaid',isPaid:false,count:2}];
-  r.status='half_day'; r.breaks=[]; r.check_out.timestamp = r.date + 'T13:00:00+05:30';
+  r.status='half_day'; r.breaks=[]; r.check_out.timestamp = r.date + 'T13:00:00+08:00';
   x.leaves=[{id:1,status:'approved',dates:[r.date],contract_id:1,leave_type_id:2,duration:'half',days:0.5}];
 });
 scenario('Pending request','Pending casual leave, present', '3000.00', (x,c,r) => {
@@ -93,7 +93,7 @@ scenario('Duplicate leave dates','One approval lists Apr 1 twice', '3000.00', (x
 }, /invalid working dates/);
 scenario('Bad shift','Negative break', '3000.00', (x,c) => {c.terms_snapshot.shift.break_duration=-1;}, /invalid shift/);
 scenario('Future month','Today Apr 2', '3000.00', x=>{x.today='2025-04-02';}, /future/);
-scenario('Overlapping shifts','Apr 1 ends 10am Apr 2', '3000.00', (x,c,r)=>{r.check_out.timestamp='2025-04-02T10:00:00+05:30';}, /Overlapping attendance/);
+scenario('Overlapping shifts','Apr 1 ends 10am Apr 2', '3000.00', (x,c,r)=>{r.check_out.timestamp='2025-04-02T10:00:00+08:00';}, /Overlapping attendance/);
 test('POS half-cent and ambiguous package', () => {
   const result = creditedRevenue([{ id:1, price:'2.01',qty:1,staff_ids:[1,2],Bill:{subtotal:'2.01'} },
     {id:2,included_services:[{staffIds:[1]}]}],1);

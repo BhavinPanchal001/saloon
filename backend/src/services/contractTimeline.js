@@ -1,7 +1,7 @@
 const error = (message, status = 409) => { const err = new Error(message); err.status = status; throw err; };
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 const dayBefore = date => new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
-const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
 const overlaps = (a, b) => a.start_date <= (b.end_date || '9999-12-31') && b.start_date <= (a.end_date || '9999-12-31');
 const contractForDate = (contracts, date) => {
   const matches = contracts.filter(c => c.status === 'active' && c.start_date <= date && (!c.end_date || c.end_date >= date));

@@ -1,3 +1,4 @@
+const { checkStaff, staffScope, denied } = require('../services/hrAccess');
 const {
   Role,
   Shift,
@@ -553,7 +554,7 @@ const deleteHoliday = async (req, res) => {
 const getContractGroups = async (req, res) => {
   try {
     const contractGroups = await ContractGroup.findAll({
-      include: [{ model: Staff, as: 'employee' }],
+      include: [{ model: Staff, as: 'employee', ...(req.hrActor.owner ? {} : { required: true, where: staffScope(req.hrActor) }) }],
       order: [['name', 'ASC']],
     });
     return res.json(contractGroups.map(toContractGroupResponse));
@@ -571,10 +572,12 @@ const saveContractGroup = async (req, res) => {
     if (!name?.trim() || !validDate(startDate) || (endDate && (!validDate(endDate) || endDate < startDate))) error('Enter a group name and valid start/end dates.', 400);
     const result = await sequelize.transaction(async transaction => {
       const fields = { name: name.trim(), duration: duration || '12 Months', start_date: startDate, end_date: endDate || null, employee_id: employeeId ? Number(employeeId) : null, status: status || 'Active', description: description || null };
+      if (!req.hrActor.owner || employeeId) await checkStaff(req.hrActor, employeeId, transaction);
       let group;
       if (id) {
         group = await ContractGroup.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
         if (!group) error('Contract group not found.', 404);
+        if (!req.hrActor.owner) { if (!group.employee_id) denied(); await checkStaff(req.hrActor, group.employee_id, transaction); }
         const contracts = await Contract.findAll({ where: { group_id: group.id }, transaction });
         if (contracts.some(contract => contract.start_date < startDate || (endDate && (!contract.end_date || contract.end_date > endDate)) || (employeeId && Number(contract.employee_id) !== Number(employeeId)))) error('Group changes would exclude existing contract history. Create a new group covering the new period.');
         await group.update(fields, { transaction });
@@ -592,6 +595,7 @@ const deleteContractGroup = async (req, res) => {
     await sequelize.transaction(async transaction => {
       const group = await ContractGroup.findByPk(req.params.id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!group) error('Contract group not found.', 404);
+        if (!req.hrActor.owner) { if (!group.employee_id) denied(); await checkStaff(req.hrActor, group.employee_id, transaction); }
       if (await Contract.count({ where: { group_id: group.id }, transaction })) error('A group containing contract history cannot be deleted.');
       await group.destroy({ transaction });
     });

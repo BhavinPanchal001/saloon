@@ -12,6 +12,7 @@ const {
   Role,
 } = require('../models');
 const { Op } = require('sequelize');
+const { administrator, staffScope } = require('../services/hrAccess');
 
 /**
  * Global multi-entity search endpoint
@@ -23,9 +24,10 @@ const globalSearch = async (req, res) => {
     const query = rawQuery.trim();
     const type = (req.query.type || 'all').toLowerCase();
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 6, 1), 20);
-    const user = req.user || req.admin || {};
-    const isPosUser = user.role === 'cashier' || user.role === 'pos';
-    const userOutletId = user.outlet_id;
+    const actor = req.hrActor;
+    const isPosUser = ['cashier', 'pos'].includes(actor.role);
+    const can = permission => actor.permissions.includes('*') || actor.permissions.includes(permission);
+    const userOutletId = actor.outlet;
 
     if (!query || query.length < 2) {
       return res.json({
@@ -158,7 +160,7 @@ const globalSearch = async (req, res) => {
     }
 
     // 4. Bills / Invoices
-    if (enabled('bills')) {
+    if (enabled('bills') && can('pos:view')) {
       const billWhere = {
         [Op.or]: [
           { bill_number: { [Op.like]: searchPattern } },
@@ -167,10 +169,8 @@ const globalSearch = async (req, res) => {
         ],
       };
 
-      // Restrict outlet for cashier if assigned
-      if (isPosUser && userOutletId) {
-        billWhere.outlet_id = userOutletId;
-      }
+      if (!actor.owner) billWhere.outlet_id = userOutletId;
+      if (isPosUser) billWhere.created_by = actor.id;
 
       tasks.push(
         Bill.findAll({
@@ -186,7 +186,7 @@ const globalSearch = async (req, res) => {
               title: b.bill_number || `Bill #${b.id}`,
               subtitle: `${b.customer_name || 'Walk-in'} • ${b.payment_method || 'Unpaid'}`,
               category: 'bills',
-              badge: `₹${Number(b.total || 0).toLocaleString('en-IN')}`,
+              badge: `RM ${Number(b.total || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
               badgeColor: 'amber',
               url: `/pos/bills/${b.id}`,
               metadata: {
@@ -204,10 +204,11 @@ const globalSearch = async (req, res) => {
     }
 
     // 5. Staff / Employees (Admins and managers only, or basic contact info for POS)
-    if (enabled('staff') && !isPosUser) {
+    if (enabled('staff') && administrator(actor)) {
       tasks.push(
         Staff.findAll({
           where: {
+            ...staffScope(actor),
             [Op.or]: [
               { first_name: { [Op.like]: searchPattern } },
               { last_name: { [Op.like]: searchPattern } },
@@ -270,7 +271,7 @@ const globalSearch = async (req, res) => {
               title: pkg.package_name,
               subtitle: `Code: ${pkg.package_code} • ${pkg.validity_days || 30} days validity`,
               category: 'packages',
-              badge: `₹${Number(pkg.price || 0).toLocaleString('en-IN')}`,
+              badge: `RM ${Number(pkg.price || 0).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
               badgeColor: 'gold',
               url: `/packages/${pkg.id}`,
               metadata: {
@@ -296,9 +297,7 @@ const globalSearch = async (req, res) => {
         ],
       };
 
-      if (isPosUser && userOutletId) {
-        apptWhere.outlet_id = userOutletId;
-      }
+      if (!actor.owner) apptWhere.outlet_id = userOutletId;
 
       tasks.push(
         Appointment.findAll({
@@ -336,6 +335,7 @@ const globalSearch = async (req, res) => {
       tasks.push(
         Outlet.findAll({
           where: {
+            ...(!actor.owner && { id: userOutletId }),
             [Op.or]: [
               { name: { [Op.like]: searchPattern } },
               { city: { [Op.like]: searchPattern } },

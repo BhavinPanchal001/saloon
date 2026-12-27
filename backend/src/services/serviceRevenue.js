@@ -5,6 +5,7 @@ const list = value => {
   }
   return Array.isArray(value) ? value : [];
 };
+const validId = id => ['number','string'].includes(typeof id) && /^[1-9]\d*$/.test(String(id)) && Number.isSafeInteger(Number(id));
 const assigned = (item, id) => Number(item?.staffId ?? item?.staff_id) === Number(id);
 
 // Distribute whole sen by largest remainder. Staff ID resolves ties deterministically.
@@ -43,16 +44,16 @@ function creditedRevenue(lines, staffId) {
     // Explicit effort must account for exactly the employees selected at POS.
     const selected = new Set(ids.map(Number));
     const validIds = ids.length > 0 && selected.size === ids.length &&
-      ids.every(id => /^[1-9]\d*$/.test(String(id)) && Number.isSafeInteger(Number(id)));
+      ids.every(validId);
     const allocated = effort.map(e => Number(e?.staffId ?? e?.staff_id));
     const validEffort = line.staff_effort == null || (
       effort.length === ids.length && new Set(allocated).size === ids.length &&
       allocated.every(id => selected.has(id)) &&
-      effort.every(e => /^\d+(\.\d{1,2})?$/.test(String(e?.percentage))) &&
+      effort.every(e => validId(e?.staffId ?? e?.staff_id) && ['number','string'].includes(typeof e?.percentage) && /^\d+(\.\d{1,2})?$/.test(String(e?.percentage))) &&
       effort.reduce((sum, e) => sum + Math.round(e.percentage * 100), 0) === 10000
     );
     const commissioned = line.item_type === 'service' && line.commission_type != null;
-    if (commissioned && (!validIds || !validEffort || (ids.length > 1 && !effort.length) ||
+    if (commissioned && (!validIds || !validEffort || !effort.length ||
         !['fixed','percentage'].includes(line.commission_type) || !(Number(line.commission_value) > 0) ||
         (line.commission_type === 'percentage' && Number(line.commission_value) > 100))) {
       commissionIssues.push(`Review service commission or employee shares on bill line ${line.id}.`);
@@ -64,7 +65,8 @@ function creditedRevenue(lines, staffId) {
     }
     const gross = new Decimal(line.price).mul(line.qty);
     const subtotal = new Decimal(line.Bill.subtotal);
-    const discounted = subtotal.gt(0) ? gross.mul(Decimal.max(0, subtotal.minus(line.Bill.discount_amount || 0))).div(subtotal) : gross;
+    const discounts = new Decimal(line.Bill.discount_amount || 0).plus(line.Bill.voucher_discount_amount || 0).plus(line.Bill.points_discount_amount || 0);
+    const discounted = subtotal.gt(0) ? gross.mul(Decimal.max(0, subtotal.minus(discounts))).div(subtotal) : gross;
     const credit = assignment ? discounted.mul(assignment.percentage).div(100) : discounted.div(ids.length);
     if (commissioned) commissions.push({ lineId: line.id, billId: line.bill_id, service: line.item_name,
       type: line.commission_type, rate: line.commission_value, share: assignment?.percentage ?? 100,

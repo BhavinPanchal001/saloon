@@ -28,7 +28,11 @@ async function source(actor, staffId, month, adjustments = [], transaction) {
   if (!employee) fail('Employee not found.', 404);
   checkOutlet(actor, employee.assigned_outlet_id);
   const advances = await SalaryAdvance.findAll({ where: {staff_id: staffId, first_month: {[Op.lte]: month}}, order: [['id','ASC']], transaction });
-  const recoveries = advances.flatMap(a => schedule(a).filter(i => i.month === month));
+  const recoveries = advances.flatMap(a => {
+    const due = schedule(a).filter(i => i.month === month);
+    if (due.length && !allowed(actor, a.outlet_id)) fail('An administrator must reconcile the transfer before calculating this period.',403);
+    return due;
+  });
   const contracts = await Contract.findAll({ where: { employee_id: staffId, start_date: { [Op.lte]: end }, [Op.or]: [{ end_date: null }, { end_date: { [Op.gte]: start } }] }, include: [{ model: Shift, as: 'shift' }, { model: WorkWeek, as: 'workWeek' }], order: [['id', 'ASC']], transaction });
   const attendance = await Attendance.findAll({ where: { staff_id: staffId, date: { [Op.between]: [start, end] } }, order: [['date', 'ASC'], ['id', 'ASC']], transaction });
   // Shifts can span up to 48 hours. Check adjacent punches without importing
@@ -46,8 +50,14 @@ async function source(actor, staffId, month, adjustments = [], transaction) {
   });
   const leaves = await LeaveRequest.findAll({ where: { staff_id: staffId, start_date: { [Op.lte]: end }, end_date: { [Op.gte]: start } }, order: [['id', 'ASC']], transaction });
   const nextMonth = new Date(Date.parse(end) + 86400000).toISOString().slice(0, 10);
-  const billLines = await BillLineItem.findAll({ where: { item_type: { [Op.in]: ['service', 'package'] } }, include: [{ model: Bill, required: true, attributes: ['id', 'subtotal', 'discount_amount', 'status', 'createdAt', 'original_bill_id'], where: { createdAt: { [Op.gte]: new Date(`${start}T00:00:00+05:30`), [Op.lt]: new Date(`${nextMonth}T00:00:00+05:30`) }, status: { [Op.in]: ['paid', 'completed'] }, original_bill_id: null } }], order: [['id', 'ASC']], transaction });
-  const input = plain({ staff: employee, recoveries, contracts, attendance, boundaryPunches, leaves, ...creditedRevenue(billLines, staffId) });
+  const billLines = await BillLineItem.findAll({ where: { item_type: { [Op.in]: ['service', 'package'] } }, include: [{ model: Bill, required: true, attributes: ['id', 'outlet_id', 'subtotal', 'discount_amount', 'voucher_discount_amount', 'points_discount_amount', 'status', 'createdAt', 'original_bill_id'], where: { createdAt: { [Op.gte]: new Date(`${start}T00:00:00+08:00`), [Op.lt]: new Date(`${nextMonth}T00:00:00+08:00`) }, status: { [Op.in]: ['paid', 'completed'] }, original_bill_id: null } }], order: [['id', 'ASC']], transaction });
+  // Historical credited services from another outlet need an explicit allocation policy.
+  // Do not silently lose that credit or disclose the other outlet's bill details.
+  const ownLines = billLines.filter(line => Number(line.Bill.outlet_id) === Number(employee.assigned_outlet_id));
+  const foreign = creditedRevenue(billLines.filter(line => Number(line.Bill.outlet_id) !== Number(employee.assigned_outlet_id)), staffId);
+  if (foreign.credits.length || foreign.commissionIssues.length || foreign.creditIssues.length)
+    fail('Service credits cross outlets in this period. Reconcile the employee transfer before calculating payroll.', 409);
+  const input = plain({ staff: employee, recoveries, contracts, attendance, boundaryPunches, leaves, ...creditedRevenue(ownLines, staffId) });
   for (const [i, row] of attendance.entries()) {
     const raw = row.getDataValue('breaks');
     if (raw != null) {

@@ -2,7 +2,7 @@ const Decimal = require('decimal.js');
 const { contractForDate, localToday, validDate } = require('./contractTimeline');
 const { termsFor } = require('./contractTerms');
 const { Fraction, money } = require('./payrollMoney');
-const VERSION = 'salary-v5';
+const VERSION = 'salary-v6';
 const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const fail = message => { const error = new Error(message); error.status = 400; throw error; };
 const finite = value => { try { if (!['string','number'].includes(typeof value) || !/^\d+(?:\.\d{1,2})?$/.test(String(value))) return false; const n = new Decimal(value); return n.isFinite() && n.gt(0) && n.lte('1000000000'); } catch { return false; } };
@@ -24,12 +24,12 @@ function workday(contract, date) {
   const holiday = (contract.holiday_configuration || []).find(h => h.startDate <= date && (h.endDate || h.startDate) >= date);
   return { working: days.includes(names[new Date(`${date}T00:00:00Z`).getUTCDay()]) && !holiday, holiday: holiday?.name || null, weeklyOff: !days.includes(names[new Date(`${date}T00:00:00Z`).getUTCDay()]) };
 }
-const indiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+const malaysiaDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' });
 function workedMillis(record) {
   if (!record?.check_in?.timestamp || !record?.check_out?.timestamp) return null;
   const start = Date.parse(record.check_in.timestamp), end = Date.parse(record.check_out.timestamp);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 48 * 3600000) return null;
-  if (record.date && indiaDate.format(start) !== record.date) return null;
+  if (record.date && malaysiaDate.format(start) !== record.date) return null;
   let previousEnd = start, breaks = 0;
   if (record.breaks != null && !Array.isArray(record.breaks)) return null;
   for (const item of [...(record.breaks || [])].sort((a, b) => Date.parse(a?.in) - Date.parse(b?.in))) {
@@ -57,7 +57,7 @@ function shiftMinutes(shift) {
 }
 // Only time beyond both the end of the shift and the required worked hours qualifies.
 function overtimeMillis(record, shift, worked, scheduled) {
-  const anchor = Date.parse(record.date + 'T00:00:00+05:30');
+  const anchor = Date.parse(record.date + 'T00:00:00+08:00');
   const minutes = value => Number(value.slice(0,2)) * 60 + Number(value.slice(3,5));
   const start = minutes(shift.start_time), end = minutes(shift.end_time);
   const cutoff = anchor + (end + (end < start ? 1440 : 0)) * 60000;
@@ -91,13 +91,22 @@ function calculateSalary({ month, recoveries = [], commissions = [], commissionI
     if (!segment.divisor) addIssue(`Contract ${contract.code}: the salary divisor is zero.`);
     const records = attendance.filter(r => r.date === date);
     if (records.length > 1) addIssue(`Duplicate attendance on ${date}.`);
-    const record = records[0], ms = workedMillis(record), minutes = ms === null ? null : ms / 60000, matches = [];
+    const payBasis = terms.payBasis || 'monthly';
+    if (!['monthly','daily','hourly'].includes(payBasis)) addIssue('Invalid contract pay basis.');
+    const record = records[0], matches = [];
+    let ms = workedMillis(record);
     if (ms !== null) {
       const startMs = Date.parse(record.check_in.timestamp);
       const endMs = Date.parse(record.check_out.timestamp);
-      if (startMs < previousExit || boundaryPunches.some(p => p.start < endMs && startMs < p.end)) addIssue(`Overlapping attendance on ${date}.`);
+      // Keep the earlier shift once. Exclude a conflicting later shift until corrected.
+      const earlier = startMs < previousExit || boundaryPunches.some(p => p.start <= startMs && startMs < p.end);
+      if (earlier || boundaryPunches.some(p => p.start < endMs && startMs < p.end)) {
+        addIssue(`Overlapping attendance on ${date}.`);
+        if (earlier) ms = null;
+      }
       previousExit = Math.max(previousExit, Date.parse(record.check_out.timestamp));
     }
+    const minutes = ms === null ? null : ms / 60000;
     if (record?.invalidBreaks) addIssue(`Corrupt break data on ${date}.`);
     for (const leave of leaves) {
       if (!['approved', 'pending'].includes(leave.status)) continue;
@@ -131,7 +140,7 @@ function calculateSalary({ month, recoveries = [], commissions = [], commissionI
         if (record?.status !== expected || record?.check_in || record?.check_out) addIssue(`Approved leave and attendance conflict on ${date}.`);
       }
     } else if (status === 'present' || status === 'half_day') {
-      factor = policy.shortHours === 'status' ? (status === 'half_day' ? 0.5 : 1) : hoursFactor(ms, scheduled);
+      factor = policy.shortHours === 'status' && payBasis !== 'hourly' ? (status === 'half_day' ? 0.5 : 1) : hoursFactor(ms, scheduled);
       if (minutes === null) addIssue(`Missing or invalid check-in, check-out or breaks on ${date}.`);
     } else if (status === 'paid_leave') { factor = 0; addIssue(`Paid-leave attendance on ${date} has no approved request.`); }
     else if (status === 'absent') {
@@ -142,7 +151,9 @@ function calculateSalary({ month, recoveries = [], commissions = [], commissionI
     if (record?.check_in?.sample_data || record?.check_out?.sample_data || matches.some(l => String(l.reason).startsWith('[SAMPLE DATA]'))) addIssue('Sample attendance/leave is present; calculations are for testing and cannot be finalized.');
     if (date > today && schedule?.working) addIssue('The period contains future working days.');
     if (minutes !== null) totalWorked += minutes;
-    const unit = policy.divisor === 'calendar' || !off ? new Fraction(1).div(segment.divisor || 1) : new Fraction(0);
+    const monthlyUnit = policy.divisor === 'calendar' || !off ? new Fraction(1).div(segment.divisor || 1) : new Fraction(0);
+    const unit = payBasis === 'monthly' ? monthlyUnit : off ? new Fraction(0)
+      : payBasis === 'daily' ? new Fraction(1) : new Fraction(scheduled || 0).div(60);
     if (!off || policy.divisor === 'calendar') payableUnits = payableUnits.add(factor);
     if (unit.mul(factor).compare(0) > 0) paidContracts.add(contract.id);
     const components = terms.salaryComponents;
@@ -157,10 +168,10 @@ function calculateSalary({ month, recoveries = [], commissions = [], commissionI
     const basic = new Fraction(String(basicComponents[0]?.amount || 0));
     let dayGross = new Fraction(0);
     for (const c of valid.filter(c => c.type === 'earning')) {
-      const monthly = c.calculationType === 'fixed' ? new Fraction(String(c.amount)) : basic.mul(String(c.amount)).div(100);
-      const value = monthly.mul(unit); dayGross = dayGross.add(value);
+      const rate = c.calculationType === 'fixed' ? new Fraction(String(c.amount)) : basic.mul(String(c.amount)).div(100);
+      const value = rate.mul(unit); dayGross = dayGross.add(value);
       const key = `${contract.id}:${c.id || c.code || c.name}`;
-      if (!earnings.has(key)) earnings.set(key, { contractId: contract.id, name: c.name, contractCode: contract.code, basis: c.calculationType === 'fixed' ? `Monthly ${money(c.amount)}; ${policy.divisor}-day proration` : `${c.amount}% of monthly BASIC ${money(basic)}; ${policy.divisor}-day proration`, amount: new Fraction(0) });
+      if (!earnings.has(key)) earnings.set(key, { contractId: contract.id, name: c.name, contractCode: contract.code, basis: c.calculationType === 'fixed' ? `${payBasis} RM ${money(c.amount)} on scheduled days` : `${c.amount}% of ${payBasis} BASIC ${money(basic)}; ${policy.divisor}-day proration`, amount: new Fraction(0) });
       earnings.get(key).amount = earnings.get(key).amount.add(value);
     }
     const dayLoss = dayGross.mul(new Fraction(1).sub(factor));
@@ -168,7 +179,7 @@ function calculateSalary({ month, recoveries = [], commissions = [], commissionI
     for (const c of valid.filter(c => c.type === 'deduction')) {
       let value;
       if (c.calculationType === 'percentage') value = (policy.deductionBase === 'basic' ? basic.mul(unit).mul(factor) : dayGross.sub(dayLoss)).mul(String(c.amount)).div(100);
-      else if (policy.prorateFixedDeductions) value = new Fraction(String(c.amount)).mul(unit);
+      else if (policy.prorateFixedDeductions) value = new Fraction(String(c.amount)).mul(monthlyUnit);
       else value = new Fraction(String(c.amount)).div(dates.length); // allocate monthly fixed deduction once across active calendar dates
       const key = `${contract.id}:${c.id || c.code || c.name}`;
       if (!deductions.has(key)) deductions.set(key, { name: c.name, contractCode: contract.code, basis: c.calculationType === 'percentage' ? `${c.amount}% of attendance-adjusted ${policy.deductionBase.toUpperCase()}` : `Monthly ${money(c.amount)}; ${policy.prorateFixedDeductions ? policy.divisor + '-day' : 'calendar-day'} proration`, amount: new Fraction(0) });

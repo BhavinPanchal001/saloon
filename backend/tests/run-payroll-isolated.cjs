@@ -16,7 +16,7 @@ async function run() {
     await db.query('CREATE DATABASE ' + name);
     created = true;
     models = require('../src/models');
-    const { sequelize, Outlet, Admin, Staff, ContractType, Contract, Product } = models;
+    const { sequelize, Outlet, Admin, Staff, ContractType, Contract, Service, Product } = models;
     assert.equal(sequelize.config.database, name);
     const migrate = () => require('../src/migrations/20261227000000-payroll-records').up(sequelize.getQueryInterface(), require('sequelize').DataTypes);
     await migrate();
@@ -27,6 +27,7 @@ async function run() {
     }
     await Outlet.create({ name: 'Test', city: 'Test', code: 'QA' });
     await Admin.create({ name: 'Payroll', role: 'super_admin', email: 'qa@example.invalid', password: 'disabled' });
+    await Service.create({service_name:'Audit service',commission_type:'fixed',commission_value:2,price:20});
     await Product.create({ item_name: 'Audit', barcode: 'AUDIT-LOCK-FIXTURE', unit_price: 1 });
     await Staff.create({ first_name: 'Test', last_name: 'Reference', phone: '9000000001',
       personal_email: 'reference@example.invalid', joining_date: '2025-01-01', assigned_outlet_id: 1 });

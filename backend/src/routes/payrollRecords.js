@@ -37,6 +37,7 @@ function registerRecords(router, wrap) {
     res.json(await SalaryPayment.findAll({ where, order: [['month_key','DESC']] }));
   }));
   router.post('/:staffId/advances', wrap(async (req, res) => {
+    if (!['admin','super_admin'].includes(req.user.role)) error('Only administrators may record advances.',403);
     const data = advanceInput(req.body);
     const record = await serial(async transaction => {
       const actor = await payrollActor(req.user, transaction);
@@ -58,10 +59,14 @@ function registerRecords(router, wrap) {
     const where = { staff_id: employee.id };
     if (!req.actor.owner) where.outlet_id = req.actor.outlet;
     const advances = await SalaryAdvance.findAll({ where, order: [['id','DESC']] });
-    const payments = await SalaryPayment.findAll({where, attributes: ['month_key']});
-    const paid = new Set(payments.map(p => p.month_key));
+    // Match the recovery to the actual paid snapshot, even after an outlet transfer.
+    const payments = await SalaryPayment.findAll({where:{staff_id:employee.id}, attributes:['calculation_id']});
+    const snapshots = await SalaryCalculation.findAll({where:{staff_id:employee.id, status:'finalized',
+      id:{[Op.in]:payments.map(p=>p.calculation_id)}},attributes:['month_key','snapshot']});
+    const paid = new Set(snapshots.flatMap(row => JSON.parse(row.snapshot).deductions
+      .filter(line=>line.advanceId).map(line=>[line.advanceId,row.month_key,line.amount].join('/'))));
     res.json(advances.map(a => {
-      const items = schedule(a).map(i => ({...i, recovered: paid.has(i.month)}));
+      const items = schedule(a).map(i => ({...i, recovered: paid.has([a.id,i.month,i.amount].join('/'))}));
       const outstanding = items.reduce((sum,i) => sum + (i.recovered ? 0 : Math.round(Number(i.amount)*100)), 0);
       return { ...a.toJSON(), items, outstanding: (outstanding / 100).toFixed(2) };
     }));

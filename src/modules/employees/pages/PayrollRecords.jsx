@@ -1,8 +1,9 @@
+import { useAuthStore } from '../../../stores/authStore';
 import { useState } from 'react';
 import { fetchAdvances, fetchPaymentHistory, grantAdvance, recordSalaryPayment } from '../../../services/api';
 import { formatCurrency } from '../../../utils/format';
 
-const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Kolkata'}).format(new Date());
+const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Kuala_Lumpur'}).format(new Date());
 const methods = { bank_transfer: 'Bank transfer', cash: 'Cash', cheque: 'Cheque', other: 'Other' };
 const field = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-navy-900';
 const panel = 'my-3 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700 space-y-3';
@@ -11,7 +12,7 @@ function Payment({ row }) {
   return <div className="border-l-2 border-emerald-500 pl-3">
     <strong>{row.month_key} · {formatCurrency(row.amount)} paid on {row.paid_on}</strong>
     <p>{methods[row.method]}{row.reference && ' · ' + row.reference}</p>
-    <p className="text-xs text-slate-500">Recorded by {row.recorded_name} · {new Date(row.recorded_at).toLocaleString('en-GB')}</p>
+    <p className="text-xs text-slate-500">Recorded by {row.recorded_name} · {new Date(row.recorded_at).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})}</p>
   </div>;
 }
 
@@ -44,6 +45,8 @@ function Payslip({entry}) {
 export function PayrollRecords({ entry, busy, setBusy, onPaid, onAdvance }) {
   const c = entry.calculation;
   const id = c.employee.id;
+  const canIssue = useAuthStore(state => ['admin','super_admin'].includes(state.user?.role));
+  const nextMonth = new Date(Date.parse(today().slice(0,7)+'-01T00:00:00Z') + 31*86400000).toISOString().slice(0,7);
   const approved = entry.status === 'finalized';
   const [error,setError] = useState('');
   const [mode,setMode] = useState('');
@@ -81,7 +84,7 @@ export function PayrollRecords({ entry, busy, setBusy, onPaid, onAdvance }) {
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   return <section className={panel}>
-    {approved && <p>Approved by user #{entry.approvedBy} · {new Date(entry.finalizedAt).toLocaleString('en-GB')}</p>}
+    {approved && <p>Approved by user #{entry.approvedBy} · {new Date(entry.finalizedAt).toLocaleString('en-GB',{timeZone:'Asia/Kuala_Lumpur'})}</p>}
     {entry.payment && <Payment row={entry.payment}/>}
     {approved && !entry.payment && <p>{Number(c.totals.net) > 0 ? 'Payment not recorded. Pay outside this app first.' : 'No payment due.'}</p>}
     <div className="flex flex-wrap gap-2">
@@ -106,16 +109,16 @@ export function PayrollRecords({ entry, busy, setBusy, onPaid, onAdvance }) {
         <summary className="cursor-pointer">#{a.id} · {a.reference} · {formatCurrency(a.amount)} · {formatCurrency(a.outstanding)} outstanding</summary>
         {a.items.map(item=><p key={item.month}>{item.month} · {formatCurrency(item.amount)} · {item.recovered?'Recovered':'Pending payment'}</p>)}
       </details>)}
-      <form onSubmit={submit} className="space-y-3">
+      {canIssue && <form onSubmit={submit} className="space-y-3">
         <p>Record money already issued. Use one installment to recover the full advance in a single salary.</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label>Advance amount (RM)<input className={field} name="amount" type="number" min="0.01" step="0.01" required/></label>
-          <label>First deduction<input className={field} name="firstMonth" type="month" min="2000-01" max="2099-12" defaultValue={approved ? today().slice(0,7) : c.month} required/></label>
+          <label>First deduction<input className={field} name="firstMonth" type="month" min="2000-01" max="2099-12" defaultValue={nextMonth} required/></label>
           <label>Monthly installments<input className={field} name="installments" type="number" defaultValue="1" min="1" max="120" required/></label>
           <label>Advance reference<input className={field} name="reference" maxLength={100} required/></label>
         </div>
         <button className="btn-premium-primary" disabled={busy}>Record advance</button>
-      </form>
+      </form>}
     </>}
     {notice && <p role="status" className="text-emerald-700">{notice}</p>}
     {error && <p role="alert" className="text-rose-700">{error}</p>}

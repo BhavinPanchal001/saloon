@@ -6,7 +6,7 @@ import { cancelLeaveRequest, createLeaveRequest, fetchLeaveContext, fetchLeaveRe
 import { PageHeader } from '../../../components/ui/PageHeader';
 import { ListStatsBar, ListFilterBar } from '../../../components/ui/ListLayout';
 
-const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
 const field = 'w-full rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-2 text-xs font-medium text-[var(--ui-text)] focus:border-[var(--ui-accent)] focus:outline-none';
 const labelCls = 'mb-1 block text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)]';
 

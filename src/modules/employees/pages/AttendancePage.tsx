@@ -68,7 +68,8 @@ export default function AttendancePage() {
   const user = useAuthStore((state) => state.user);
   const navigate = useNavigate();
   const toast = useToastStore();
-  const [date, setDate] = useState(new Date());
+  const malaysiaToday = () => new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date()) + 'T00:00:00');
+  const [date, setDate] = useState(malaysiaToday);
   const [attendance, setAttendance] = useState<AttendanceMember[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -107,7 +108,7 @@ export default function AttendancePage() {
         outletId: (user?.role === "admin" || user?.role === "super_admin") ? undefined : user?.outlet_id,
       });
       setAttendance(data);
-      const today = new Date();
+      const today = malaysiaToday();
       today.setHours(0, 0, 0, 0);
       setIsToday(formatDateKey(date) === formatDateKey(today));
     } catch (error) {
@@ -250,7 +251,7 @@ export default function AttendancePage() {
   };
 
   const formatTime = (timestamp: string) => {
-    return new Date(timestamp).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    return new Date(timestamp).toLocaleTimeString("en-GB", { timeZone: "Asia/Kuala_Lumpur", hour: "2-digit", minute: "2-digit" });
   };
 
   const isOnBreak = (member: AttendanceMember) => {
@@ -319,7 +320,7 @@ export default function AttendancePage() {
                 <input
                   type="date"
                   value={formatDateKey(date)}
-                  max={formatDateKey(new Date())}
+                  max={formatDateKey(malaysiaToday())}
                   onChange={(e) => {
                     if (e.target.value) {
                       const [y, m, d] = e.target.value.split("-").map(Number);
@@ -338,11 +339,11 @@ export default function AttendancePage() {
                 onClick={() => {
                   const next = new Date(date);
                   next.setDate(next.getDate() + 1);
-                  const today = new Date();
+                  const today = malaysiaToday();
                   today.setHours(0, 0, 0, 0);
                   if (next <= today) setDate(next);
                 }}
-                disabled={formatDateKey(date) === formatDateKey(new Date())}
+                disabled={formatDateKey(date) === formatDateKey(malaysiaToday())}
                 className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)] hover:text-[var(--ui-text)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
                 title="Next day"
               >
@@ -569,8 +570,8 @@ export default function AttendancePage() {
                           )
                         )}
 
-                        {/* Half Day / Paid Leave - only for past dates without check-in */}
-                        {!isToday && !member.checkIn && (
+                        {/* Explicit attendance status for past days without punches */}
+                        {date < malaysiaToday() && !member.checkIn && (
                           <div className="relative">
                             <button
                               onClick={(e) => {
@@ -587,6 +588,12 @@ export default function AttendancePage() {
                             </button>
                             {openMenuId === member.id && (
                               <div className="absolute right-0 top-full z-[100] mt-1.5 w-44 overflow-hidden rounded-2xl border border-white/50 bg-white/90 p-1.5 shadow-2xl backdrop-blur-xl">
+                                <button
+                                  onClick={() => handleMark(member.id, "absent")}
+                                  className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-bold text-navy-700 hover:bg-rose-50 hover:text-rose-700"
+                                >
+                                  Mark absent
+                                </button>
                                 <button
                                   onClick={() => handleMark(member.id, "half_day")}
                                   className="w-full rounded-xl px-3 py-2.5 text-left text-sm font-bold text-navy-700 hover:bg-amber-50 hover:text-amber-700"
