@@ -14,14 +14,14 @@ const formatDate = (iso) => {
   if (!iso) return "—";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return d.toLocaleDateString("en-IN", { timeZone: 'Asia/Kuala_Lumpur', day: "2-digit", month: "short", year: "numeric" });
 };
 
 const formatTime = (iso) => {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString("en-IN", { timeZone: 'Asia/Kuala_Lumpur', hour: "2-digit", minute: "2-digit" });
 };
 
 export default function BillDetailPage() {
@@ -388,7 +388,7 @@ export default function BillDetailPage() {
                         <tr key={`${payment.id}-${dIdx}`}>
                           <td className="text-[var(--ui-muted)] tabular-nums">
                             {payment.paymentDate
-                              ? new Date(payment.paymentDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+                              ? new Date(payment.paymentDate).toLocaleDateString("en-IN", { timeZone: 'Asia/Kuala_Lumpur', day: "2-digit", month: "short", year: "numeric" })
                               : "—"}
                           </td>
                           <td className="font-semibold capitalize">{detail.paymentMode?.replace("_", " ")}</td>

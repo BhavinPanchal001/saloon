@@ -1,11 +1,13 @@
 """Independent Chromium tests against isolated SQL/API with a genuine linked manager login."""
 import json
 import sys
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright, expect
 
 config = json.load(sys.stdin)
 with sync_playwright() as p:
-    browser = p.chromium.launch(executable_path=config['browser'], args=['--no-sandbox'])
+    browser = p.chromium.launch(executable_path=config['browser'], args=['--no-sandbox', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'])
     manager = browser.new_page()
     manager.set_default_timeout(15000)
     try:
@@ -60,7 +62,7 @@ with sync_playwright() as p:
         expect(row).to_contain_text('2025-02-01')
         print('Browser: real linked manager login, navigation, scoped draft, refresh, approval, payment and reload passed')
         manager.close()
-        owner = browser.new_page()
+        owner = browser.new_page(timezone_id='Asia/Kolkata', permissions=['camera'])
         owner.set_default_timeout(15000)
         session = {'state': {'isAuthenticated': True, 'user': {'id': 1, 'name': 'Test', 'role': 'super_admin',
                   'permissions': ['*'], 'token': config['token']}}, 'version': 0}
@@ -90,6 +92,49 @@ with sync_playwright() as p:
         expect(owner.get_by_text('EMP001',exact=True)).to_have_count(0)
         expect(owner.get_by_text('ended',exact=True)).to_be_visible()
         print('Browser: distinct real contract identities and historical ended status passed')
+        # Actual billing UI filtering: bill is at 00:00 MYT May 1, still April 30 in India/UTC.
+        owner.goto(config['url']+'/pos/bills')
+        bill_row = owner.get_by_role('row').filter(has_text=config['otherBillNumber'])
+        expect(bill_row).to_be_visible()
+        owner.locator('input[title="From date"]').fill('2025-05-01')
+        owner.locator('input[title="To date"]').fill('2025-05-01')
+        expect(bill_row).to_be_visible()
+        expect(bill_row).to_contain_text('01 May 2025')
+        owner.locator('input[title="From date"]').fill('2025-04-30')
+        owner.locator('input[title="To date"]').fill('2025-04-30')
+        expect(bill_row).to_have_count(0)
+        print('Browser: bill dated and filtered by Malaysia midnight despite India browser timezone')
+        # Form must not submit when navigating from auth to bank tab.
+        owner.goto(config['url']+'/staff/edit/'+str(config['collaboratorId']))
+        owner.get_by_role('button',name='System Access').click()
+        owner.get_by_role('button',name='Next Step').click()
+        expect(owner.get_by_role('button',name='Update Employee')).to_be_visible()
+        assert '/staff/edit/' in owner.url
+        print('Browser: employee Next Step advances without accidental submission')
+        # Use Chromium fake media, never a physical camera or user photo.
+        owner.goto(config['url']+'/attendance')
+        owner.get_by_placeholder('Search employee name, role or outlet...').fill('Camera QA')
+        expect(owner.get_by_text('Camera QA',exact=True)).to_be_visible()
+        def punch(button, action):
+            owner.get_by_role('button',name=button,exact=True).click()
+            # MYT clock should be within one minute of actual Kuala Lumpur time.
+            now = datetime.now(ZoneInfo('Asia/Kuala_Lumpur'))
+            valid = [(now+timedelta(minutes=i)).strftime('%H:%M')+' MYT' for i in [-1,0,1]]
+            clock = owner.get_by_text(' MYT',exact=False)
+            expect(clock).to_be_visible()
+            assert clock.inner_text() in valid, clock.inner_text()
+            take = owner.get_by_role('button',name='Take Photo & '+action)
+            expect(take).to_be_enabled()
+            take.click()
+            owner.get_by_role('button',name='Confirm '+action,exact=True).click()
+            expect(owner.get_by_role('heading',name=action,exact=True)).to_have_count(0)
+        punch('Check In','Check In')
+        punch('Break','Break In')
+        punch('End Break','Break Out')
+        punch('Check Out','Check Out')
+        expect(owner.get_by_text('Out:',exact=False)).to_be_visible()
+        print('Browser: MYT clock, synthetic camera check-in, break in/out and checkout passed')
+
     except Exception:
         page = manager if not manager.is_closed() else owner
         print(page.url, page.locator('body').inner_text()[-1600:])

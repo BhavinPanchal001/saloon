@@ -435,7 +435,7 @@ const formatDate = (iso) => {
   if (!iso) return '--';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '--';
-  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', year: 'numeric' });
 };
 
 /**
@@ -445,7 +445,7 @@ const formatTime = (iso) => {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' });
 };
 
 /**
@@ -709,8 +709,8 @@ export const printBluetoothTestReceipt = async (options = {}) => {
     .line('*** BLUETOOTH TEST PRINT ***')
     .bold(false)
     .feed(1)
-    .line(`Date: ${now.toLocaleDateString('en-IN')}`)
-    .line(`Time: ${now.toLocaleTimeString('en-IN')}`)
+    .line(`Date: ${now.toLocaleDateString('en-IN', { timeZone: 'Asia/Kuala_Lumpur' })}`)
+    .line(`Time: ${now.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kuala_Lumpur' })}`)
     .line(`Mode: BLUETOOTH (Web Bluetooth API)`)
     .line(`Paper: ${Number(paperWidth) === 32 ? '58mm (32 cols)' : '80mm (48 cols)'}`)
     .feed(1)

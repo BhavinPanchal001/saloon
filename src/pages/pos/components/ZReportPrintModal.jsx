@@ -186,11 +186,11 @@ export function ZReportPrintModal({
             </div>
             <div className="flex justify-between">
               <span>Opened:</span>
-              <span>{shift.opened_at ? new Date(shift.opened_at).toLocaleString() : "-"}</span>
+              <span>{shift.opened_at ? new Date(shift.opened_at).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" }) : "-"}</span>
             </div>
             <div className="flex justify-between">
               <span>Closed:</span>
-              <span>{shift.closed_at ? new Date(shift.closed_at).toLocaleString() : "-"}</span>
+              <span>{shift.closed_at ? new Date(shift.closed_at).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" }) : "-"}</span>
             </div>
           </div>
 

@@ -200,8 +200,8 @@ function generateInvoicePDFBuffer(bill) {
   const customerPhone = sanitizeText(bill.customer?.phone || bill.customer_phone || '', 20);
   
   const createdDate = bill.createdAt ? new Date(bill.createdAt) : new Date();
-  const dateStr = sanitizeText(createdDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }));
-  const timeStr = sanitizeText(createdDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase());
+  const dateStr = sanitizeText(createdDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', year: 'numeric' }));
+  const timeStr = sanitizeText(createdDate.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase());
 
   const statusRaw = (bill.status || 'paid').toLowerCase();
   const statusLabel = statusRaw === 'paid' ? 'PAID' : statusRaw === 'partially_paid' ? 'PARTIAL' : statusRaw === 'unpaid' ? 'UNPAID' : 'REFUNDED';
@@ -535,8 +535,8 @@ function generateThermalInvoicePDFBuffer(bill, options = {}) {
   const customerPhone = sanitizeText(bill.customer?.phone || bill.customer_phone || '');
 
   const createdDate = bill.createdAt ? new Date(bill.createdAt) : new Date();
-  const dateStr = sanitizeText(createdDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }));
-  const timeStr = sanitizeText(createdDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase());
+  const dateStr = sanitizeText(createdDate.toLocaleDateString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', year: 'numeric' }));
+  const timeStr = sanitizeText(createdDate.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: true }).toLowerCase());
 
   let curSymbol = sanitizeText(bill.currency || 'RM ');
   if (!curSymbol.trim()) curSymbol = 'RM ';
@@ -953,7 +953,7 @@ function generateReportPDFBuffer(type, data, metadata = {}) {
       : 'Customer Credit & Dues Report'
   );
 
-  const generatedOn = sanitizeText(new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+  const generatedOn = sanitizeText(new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
   const outletInfo = sanitizeText(metadata.outletName || 'All Outlets');
   const dateRangeStr = sanitizeText(
     metadata.startDate && metadata.endDate
@@ -1434,9 +1434,9 @@ function generateZReportPDFBuffer(reportData) {
 
   const openedDate = shift.opened_at ? new Date(shift.opened_at) : new Date();
   const closedDate = shift.closed_at ? new Date(shift.closed_at) : new Date();
-  const openedStr = sanitizeText(openedDate.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }));
-  const closedStr = sanitizeText(closedDate.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }));
-  const generatedStr = sanitizeText(new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }));
+  const openedStr = sanitizeText(openedDate.toLocaleString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' }));
+  const closedStr = sanitizeText(closedDate.toLocaleString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' }));
+  const generatedStr = sanitizeText(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' }));
 
   const cur = sanitizeText(COMPANY_INFO.currency || 'RM');
   const fmt = (val) => `${cur} ${(Number(val) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

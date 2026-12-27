@@ -204,10 +204,10 @@ export function POSShiftHistoryPage() {
                         </span>
                       </td>
                       <td className="p-3.5 text-[11px] font-medium text-slate-600">
-                        {s.opened_at ? new Date(s.opened_at).toLocaleString() : "-"}
+                        {s.opened_at ? new Date(s.opened_at).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" }) : "-"}
                       </td>
                       <td className="p-3.5 text-[11px] font-medium text-slate-600">
-                        {s.closed_at ? new Date(s.closed_at).toLocaleString() : "-"}
+                        {s.closed_at ? new Date(s.closed_at).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" }) : "-"}
                       </td>
                       <td className="p-3.5 font-bold text-navy-900">
                         {formatCurrency(s.opening_cash)}

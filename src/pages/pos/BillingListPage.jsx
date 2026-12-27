@@ -5,6 +5,7 @@ import { fetchBillsFromAPI, printReceiptAPI, sendWhatsAppBillAPI, fetchOutletsFr
 import { useAuthStore } from "../../stores/authStore";
 import { useToastStore } from "../../stores/toastStore";
 import { formatCurrency } from "../../utils/format";
+import { withinBusinessDates } from "../../utils/businessDate";
 import { InvoiceModal } from "./InvoiceModal";
 import { EditInvoiceModal } from "./EditInvoiceModal";
 import { AddPaymentModal } from "../../components/pos/AddPaymentModal";
@@ -18,14 +19,14 @@ const formatDate = (iso) => {
   if (!iso) return "—";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
+  return d.toLocaleDateString("en-IN", { timeZone: 'Asia/Kuala_Lumpur', day: "2-digit", month: "short", year: "numeric" });
 };
 
 const formatTime = (iso) => {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
-  return d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleTimeString("en-IN", { timeZone: 'Asia/Kuala_Lumpur', hour: "2-digit", minute: "2-digit" });
 };
 
 export default function BillingListPage() {
@@ -117,10 +118,7 @@ export default function BillingListPage() {
       b.customer?.name?.toLowerCase().includes(search.toLowerCase()) ||
       b.customer?.phone?.includes(search);
     const matchesPayment = paymentFilter === "All" || b.paymentMethod === paymentFilter;
-    const billDate = new Date(b.createdAt);
-    const matchesDateFrom = !dateFrom || billDate >= new Date(dateFrom);
-    const matchesDateTo = !dateTo || billDate <= new Date(dateTo + "T23:59:59");
-    return matchesCashier && matchesSearch && matchesPayment && matchesDateFrom && matchesDateTo;
+    return matchesCashier && matchesSearch && matchesPayment && withinBusinessDates(b.createdAt, dateFrom, dateTo);
   });
 
   const handleDownload = (bill) => {

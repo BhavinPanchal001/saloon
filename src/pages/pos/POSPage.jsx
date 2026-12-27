@@ -1411,7 +1411,7 @@ export function POSPage() {
               <div className="text-xs text-[var(--ui-muted)] flex items-center gap-2">
                 {activeShift ? (
                   <span className="text-emerald-600 dark:text-emerald-400 font-semibold inline-flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> Shift Active ({new Date(activeShift.opened_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})
+                    <CheckCircle2 className="w-3 h-3" /> Shift Active ({new Date(activeShift.opened_at).toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' })})
                   </span>
                 ) : (
                   <span className="text-amber-600 dark:text-amber-400 font-semibold inline-flex items-center gap-1">

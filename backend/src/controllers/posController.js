@@ -4,6 +4,7 @@ const returns = require('../services/saleReturnService');
 const updateLock = require('../utils/updateLock');
 const { Op } = require('sequelize');
 const { checkOutlet } = require('../services/hrAccess');
+const { localToday } = require('../services/contractTimeline');
 const {
   Service,
   Package,
@@ -79,7 +80,7 @@ const convertToBase = (qty, conversionRatio, unit) => {
 
 // Helper: Generate bill number
 const generateBillNumber = async (outletId, outletCode) => {
-  const year = new Date().getFullYear();
+  const year = localToday().slice(0, 4);
   const prefix = `GL-${year}-${outletCode || 'XXX'}-`;
   
   // Find the last bill with this prefix
@@ -678,7 +679,7 @@ const checkout = async (req, res) => {
         status: totalPaid > 0 ? 'completed' : 'pending',
         transaction_reference: (transactionReference || '').trim() || null,
         notes: (paymentNotes || '').trim() || null,
-        payment_date: new Date().toISOString().split('T')[0],
+        payment_date: localToday(),
         bank_account_id: primaryBankId,
       },
       { transaction }
@@ -1175,7 +1176,7 @@ const addBillPayment = async (req, res) => {
         status: 'completed',
         transaction_reference: (transactionReference || '').trim() || null,
         notes: (paymentNotes || '').trim() || null,
-        payment_date: new Date().toISOString().split('T')[0],
+        payment_date: localToday(),
         bank_account_id: primaryBankId,
       },
       { transaction }
@@ -1440,7 +1441,7 @@ const updateBill = async (req, res) => {
           status: 'completed',
           transaction_reference: transactionReference || null,
           notes: paymentNotes || null,
-          payment_date: new Date(),
+          payment_date: localToday(),
         }, { transaction });
         await PaymentDetail.bulkCreate(
           newPaymentDetailRows.map((d) => ({ ...d, payment_id: newPayment.id })),

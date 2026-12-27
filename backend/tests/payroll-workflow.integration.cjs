@@ -1,7 +1,7 @@
 // Called only by run-payroll-isolated.cjs, which owns the database lifecycle.
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
-const { sequelize, Admin, Outlet, Contract, Attendance, LeaveType, Staff, Bill, BillLineItem, SalaryCalculation } = require('../src/models');
+const { sequelize, Admin, Outlet, Contract, Attendance, LeaveType, Staff, Bill, BillLineItem, SalaryCalculation, Payment, PosShift } = require('../src/models');
 const { localToday } = require('../src/services/contractTimeline');
 assert.equal(process.env.NODE_ENV, 'test');
 assert.match(sequelize.config.database, /^glowy_audit_\d+_[a-f0-9]{8}$/);
@@ -291,6 +291,7 @@ async function run() {
   await api('pos/checkout',400,{...sale,checkoutKey:'QA-payroll-invalid',lineItems:[{...line,staffEffort:[{staffId:'1',percentage:100}]}]},mine);
   const bill = await api('pos/checkout',201,sale,mine);
   assert.equal((await api('pos/checkout',200,sale,mine)).id,bill.id);
+  assert.equal((await Payment.findOne({where:{bill_id:bill.id}})).payment_date,localToday());
   await api('pos/bills/'+bill.id,403,null,theirs);
   const billNumber = (await Bill.findByPk(bill.id)).bill_number;
   const billLookup = 'search?type=bills&q='+encodeURIComponent(billNumber);
@@ -379,6 +380,14 @@ async function run() {
   await api('pos-shifts/shifts/'+shift.id+'/cash-movement',403,{type:'CASH_IN',amount:1},cashierToken);
   await api('dashboard/summary',403,null,cashierToken);
   await api('payroll?month=2025-01',403,null,cashierToken);
+  // Simulated Malaysia midnight: UTC April 30 16:00 is Malaysia May 1 00:00.
+  await PosShift.update({opened_at:new Date('2025-04-30T16:00:00Z')},{where:{id:shift.id}});
+  assert.deepEqual((await api('pos-shifts/shifts/history?startDate=2025-05-01&endDate=2025-05-01',200)).shifts.map(s=>s.id),[shift.id]);
+  assert.equal((await api('pos-shifts/shifts/history?startDate=2025-04-30&endDate=2025-04-30',200)).shifts.length,0);
+  await api('pos-shifts/shifts/history?startDate=2025-05-02&endDate=2025-05-01',400);
+  await Bill.update({createdAt:new Date('2025-04-30T16:00:00Z')},{where:{id:otherBill.id},silent:true});
+  console.log('Verified Malaysia business-date payment record and shift-history midnight boundary');
+
 
   assert.equal((await api('pos/catalog?outletId='+other.id,200)).find?.(item=>item.id===otherService.id && item.type==='service')?.commissionType,'percentage');
   await Staff.update({biometric_code:'QA-BIO-1'},{where:{id:1}});
@@ -387,6 +396,8 @@ async function run() {
   await Contract.update({group_id:g1.id,end_date:'2025-12-31'},{where:{id:1}});
   await ContractGroup.create({name:'Second employee group',start_date:'2025-01-01',employee_id:collaborator.id});
   if (process.env.PAYROLL_UI) {
+    const cameraStaff = await Staff.create({first_name:'Camera',last_name:'QA',phone:'9000000088',personal_email:'camera-qa@example.invalid',joining_date:localToday(),assigned_outlet_id:1});
+    await Contract.create({employee_id:cameraStaff.id,type_id:1,start_date:localToday(),status:'active',code:'CAM-QA',title:'Camera QA',terms_snapshot:terms});
     await Attendance.bulkCreate(Array.from({length:31},(_,i)=>{
       const date='2025-01-'+String(i+1).padStart(2,'0');
       return {staff_id:1,date,status:'present',check_in:{timestamp:date+'T09:00:00+08:00'},check_out:{timestamp:date+'T17:00:00+08:00'},breaks:[]};
@@ -395,11 +406,21 @@ async function run() {
     assert.equal(preview.calculation.totals.net,'3000.00');
     await api('payroll/1/save',200,{month:'2025-01',revision:0,sourceHash:preview.sourceHash,finalize:false},linked);
     const child = require('node:child_process').spawn('python',[require.resolve('./payroll-connected-regression.py')],{stdio:['pipe','inherit','inherit']});
-    child.stdin.end(JSON.stringify({token:admin,email,password,otherBillId:otherBill.id,otherOutletId:other.id,browser:process.env.CHROMIUM_PATH,url:'http://127.0.0.1:'+server.address().port}));
+    child.stdin.end(JSON.stringify({token:admin,email,password,otherBillId:otherBill.id,otherBillNumber:(await Bill.findByPk(otherBill.id)).bill_number,otherOutletId:other.id,collaboratorId:collaborator.id,browser:process.env.CHROMIUM_PATH,url:'http://127.0.0.1:'+server.address().port}));
     assert.equal(await new Promise(resolve=>child.on('exit',resolve)),0);
     const january = await api('payroll/1?month=2025-01',200,null,linked);
     assert.equal(january.calculation.totals.net,'3000.00');
     assert.equal(january.payment.reference,'QA-MANAGER-JAN');
+    const camera = await Attendance.findOne({where:{staff_id:cameraStaff.id,date:localToday()}});
+    assert.equal(camera.status,'present');
+    assert.ok(camera.check_in.photo.startsWith('data:image/jpeg;base64,'));
+    assert.ok(camera.check_out.photo.startsWith('data:image/jpeg;base64,'));
+    assert.equal(camera.breaks.length,1);
+    assert.ok(camera.breaks[0].out && camera.breaks[0].outPhoto.startsWith('data:image/jpeg;base64,'));
+    assert.ok(Date.parse(camera.check_in.timestamp)<Date.parse(camera.breaks[0].in));
+    assert.ok(Date.parse(camera.breaks[0].out)<Date.parse(camera.check_out.timestamp));
+    console.log('Verified synthetic camera attendance check-in, break and checkout persisted');
+
   }
   await linkedAccount.update({is_active:false});
   await api('payroll?month=2025-01',403,null,linked);

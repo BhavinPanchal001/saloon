@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { X, Camera, CheckCircle } from "lucide-react";
+import { attendanceClock } from "../../../utils/businessDate";
 
 interface CheckInOutModalProps {
   isOpen: boolean;
@@ -13,6 +14,8 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const cameraGeneration = useRef(0);
+  const [cameraReady, setCameraReady] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
   const [isCapturing, setIsCapturing] = useState(false);
@@ -26,8 +29,10 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
   }, []);
 
   const startCamera = useCallback(async () => {
+    const generation = ++cameraGeneration.current;
     try {
       setError(null);
+      setCameraReady(false);
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { 
           facingMode: "user",
@@ -36,17 +41,24 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
         }, 
         audio: false 
       });
+      if (generation !== cameraGeneration.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       streamRef.current = stream;
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
     } catch (err) {
+      if (generation !== cameraGeneration.current) return;
       setError("Could not access camera. Please ensure you have granted camera permissions.");
       console.error("Camera error:", err);
     }
   }, []);
 
   const stopCamera = useCallback(() => {
+    cameraGeneration.current++;
+    setCameraReady(false);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach(track => track.stop());
       streamRef.current = null;
@@ -57,15 +69,11 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
     if (isOpen && !capturedPhoto) {
       startCamera();
     }
-    return () => {
-      if (!isOpen) {
-        stopCamera();
-      }
-    };
+    return stopCamera;
   }, [isOpen, capturedPhoto, startCamera, stopCamera]);
 
   const capturePhoto = () => {
-    if (!videoRef.current || !canvasRef.current) return;
+    if (!videoRef.current || !canvasRef.current || !videoRef.current.videoWidth || !videoRef.current.videoHeight) return;
     
     setIsCapturing(true);
     const video = videoRef.current;
@@ -75,15 +83,15 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
     canvas.height = video.videoHeight;
     
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) { setIsCapturing(false); return; }
     
     // Draw video frame
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     
     // Add timestamp overlay
-    const now = new Date();
-    const dateStr = now.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-    const timeStr = now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const stamp = attendanceClock(new Date(), { seconds: true });
+    const dateStr = stamp.date;
+    const timeStr = `${stamp.time} MYT`;
     
     // Draw overlay background
     ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
@@ -104,13 +112,11 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
 
   const retakePhoto = () => {
     setCapturedPhoto(null);
-    startCamera();
   };
 
   const handleSubmit = () => {
     if (capturedPhoto) {
       onSubmit(capturedPhoto);
-      setCapturedPhoto(null);
     }
   };
 
@@ -121,10 +127,13 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
     onClose();
   };
 
+  useEffect(() => {
+    if (!isOpen) setCapturedPhoto(null);
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
-  const formattedDate = currentTime.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric" });
-  const formattedTime = currentTime.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const { date: formattedDate, time: formattedTime } = attendanceClock(currentTime, { longDate: true });
 
   const actionLabels = {
     "check-in": "Check In",
@@ -152,6 +161,8 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
             <p className="text-sm text-navy-500">{staffName}</p>
           </div>
           <button
+            type="button"
+            aria-label="Close attendance photo dialog"
             onClick={handleClose}
             className="flex h-9 w-9 items-center justify-center rounded-xl text-navy-400 transition-colors hover:bg-navy-50 hover:text-navy-600"
           >
@@ -163,7 +174,7 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
         <div className="bg-gradient-to-r from-navy-900 to-navy-800 px-6 py-3">
           <div className="flex items-center justify-between text-white">
             <span className="text-sm font-medium">{formattedDate}</span>
-            <span className="text-lg font-black">{formattedTime}</span>
+            <span className="text-lg font-black">{formattedTime} MYT</span>
           </div>
         </div>
 
@@ -185,6 +196,7 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
           ) : (
             <video
               ref={videoRef}
+              onCanPlay={() => setCameraReady(true)}
               autoPlay
               playsInline
               muted
@@ -221,7 +233,7 @@ export function CheckInOutModal({ isOpen, onClose, onSubmit, staffName, action }
           ) : (
             <button
               onClick={capturePhoto}
-              disabled={isCapturing || !!error}
+              disabled={isCapturing || !!error || !cameraReady}
               className={`w-full rounded-xl px-4 py-3 text-sm font-bold text-white transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed ${actionButtonClasses[action]}`}
             >
               {isCapturing ? "Capturing..." : `Take Photo & ${actionLabel}`}

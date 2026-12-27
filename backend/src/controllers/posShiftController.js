@@ -1,6 +1,7 @@
 const updateLock = require('../utils/updateLock');
 const { PosTerminal, PosShift, PosShiftMovement, Bill, Admin, Outlet, Payment, PaymentDetail, sequelize } = require('../models');
 const { Op } = require('sequelize');
+const { businessDateRange } = require('../services/contractTimeline');
 const { whatsappService } = require('../services/whatsappService');
 const { getWhatsAppConfig } = require('../services/whatsapp/config');
 
@@ -519,9 +520,10 @@ exports.getShiftHistory = async (req, res) => {
     if (status) where.status = status;
 
     if (startDate || endDate) {
+      const { start, endExclusive } = businessDateRange(startDate, endDate);
       where.opened_at = {};
-      if (startDate) where.opened_at[Op.gte] = new Date(startDate);
-      if (endDate) where.opened_at[Op.lte] = new Date(`${endDate}T23:59:59.999Z`);
+      if (start) where.opened_at[Op.gte] = start;
+      if (endExclusive) where.opened_at[Op.lt] = endExclusive;
     }
 
     const shifts = await PosShift.findAll({
@@ -537,6 +539,7 @@ exports.getShiftHistory = async (req, res) => {
 
     res.json({ success: true, shifts });
   } catch (error) {
+    if (error.status) return res.status(error.status).json({ success: false, message: error.message });
     console.error('Error fetching shift history:', error);
     res.status(500).json({ success: false, message: 'Server error fetching shift history', error: error.message });
   }

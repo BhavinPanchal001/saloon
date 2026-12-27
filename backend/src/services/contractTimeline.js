@@ -1,7 +1,14 @@
 const error = (message, status = 409) => { const err = new Error(message); err.status = status; throw err; };
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 const dayBefore = date => new Date(Date.parse(date) - 86400000).toISOString().slice(0, 10);
-const localToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
+const localToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(now);
+const businessDateRange = (from, to) => {
+  if ((from && !validDate(from)) || (to && !validDate(to)) || (from && to && from > to)) error('Enter valid, ordered business dates.', 400);
+  return {
+    ...(from && { start: new Date(from + 'T00:00:00+08:00') }),
+    ...(to && { endExclusive: new Date(Date.parse(to + 'T00:00:00+08:00') + 86400000) }),
+  };
+};
 const overlaps = (a, b) => a.start_date <= (b.end_date || '9999-12-31') && b.start_date <= (a.end_date || '9999-12-31');
 const contractForDate = (contracts, date) => {
   const matches = contracts.filter(c => c.status === 'active' && c.start_date <= date && (!c.end_date || c.end_date >= date));
@@ -28,4 +35,4 @@ const planContractChange = ({ candidate, previous, others, group, isEditing, tod
   }
   return { predecessorEnd };
 };
-module.exports = { error, validDate, dayBefore, localToday, overlaps, contractForDate, planContractChange };
+module.exports = { error, validDate, dayBefore, localToday, businessDateRange, overlaps, contractForDate, planContractChange };

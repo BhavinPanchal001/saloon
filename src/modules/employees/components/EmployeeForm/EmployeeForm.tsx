@@ -283,8 +283,10 @@ export const EmployeeForm: React.FC = () => {
                   Cancel
                 </button>
                 <button
+                  key="next-step"
                   type="button"
-                  onClick={() => {
+                  onClick={(event) => {
+                    event.preventDefault();
                     const tabErrors = Object.fromEntries(Object.entries(validateEmployee(formData, { isEditing: Boolean(id) })).filter(([field]) => fieldTab(field) === activeTab));
                     setErrors(tabErrors);
                     if (Object.keys(tabErrors).length) {
@@ -310,6 +312,7 @@ export const EmployeeForm: React.FC = () => {
                   Cancel
                 </button>
                 <button
+                  key="submit-employee"
                   type="submit"
                   disabled={isSaving}
                   className="btn-premium-primary"

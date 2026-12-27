@@ -247,7 +247,7 @@ export function POSTerminalsPage() {
                       </td>
                       <td className="text-[var(--ui-muted)] tabular-nums">
                         {activeShift
-                          ? new Date(activeShift.opened_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                          ? new Date(activeShift.opened_at).toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: "2-digit", minute: "2-digit" })
                           : "—"}
                       </td>
                       {canManageTerminals && (

@@ -143,7 +143,7 @@ const formatDate = (iso) => {
   if (!iso) return '--';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '--';
-  return d.toLocaleDateString('en-IN', {
+  return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kuala_Lumpur',
     day: '2-digit', month: 'short', year: 'numeric',
   });
 };
@@ -155,7 +155,7 @@ const formatTime = (iso) => {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
-  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' });
 };
 
 /**
@@ -494,8 +494,8 @@ const printTestReceipt = async () => {
       .text('*** TEST PRINT ***')
       .style('normal')
       .text('')
-      .text(`Date: ${now.toLocaleDateString('en-IN')}`)
-      .text(`Time: ${now.toLocaleTimeString('en-IN')}`)
+      .text(`Date: ${now.toLocaleDateString('en-IN', { timeZone: 'Asia/Kuala_Lumpur' })}`)
+      .text(`Time: ${now.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kuala_Lumpur' })}`)
       .text(`Mode: ${currentConfig.connectionType.toUpperCase()}`)
       .text('')
       .text('Your thermal printer is working!')
