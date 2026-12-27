@@ -1,3 +1,4 @@
+import { useReceiptBusiness } from "./ReceiptDetails";
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Printer, X, Bluetooth, Check, Loader2 } from "lucide-react";
@@ -12,7 +13,7 @@ import { useToastStore } from "../../stores/toastStore";
 import { ThermalReceiptTemplate } from "./ThermalReceiptTemplate";
 
 export function ThermalReceiptModal({ bill, onClose }) {
-  if (!bill) return null;
+  const { business, loadingBusiness } = useReceiptBusiness();
   const toast = useToastStore();
 
   const [btStatus, setBtStatus] = useState(getBluetoothPrinterStatus());
@@ -55,7 +56,7 @@ export function ThermalReceiptModal({ bill, onClose }) {
         }
         setConnectingBt(false);
       }
-      const res = await printBluetoothReceipt(bill, { paperWidth });
+      const res = await printBluetoothReceipt(bill, { paperWidth, business });
       toast.success(res.message || "Receipt printed via Bluetooth!");
     } catch (err) {
       if (err.name !== 'NotFoundError' && !err.message?.includes('User cancelled')) {
@@ -87,6 +88,7 @@ export function ThermalReceiptModal({ bill, onClose }) {
     }
   };
 
+  if (!bill) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 thermal-receipt-overlay">
       <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-5 space-y-3.5 border border-slate-100 max-h-[92vh] overflow-y-auto thermal-receipt-wrapper">
@@ -131,7 +133,7 @@ export function ThermalReceiptModal({ bill, onClose }) {
         {/* Printable Area Wrapper */}
         <div className="p-2 border border-slate-200 rounded-2xl bg-slate-50 flex justify-center shadow-inner thermal-preview-container">
           <div className="bg-white rounded-xl shadow-sm border border-slate-200/60 overflow-hidden thermal-receipt-card">
-            <ThermalReceiptTemplate bill={bill} paperWidth={paperWidth} />
+            <ThermalReceiptTemplate business={business} bill={bill} paperWidth={paperWidth} />
           </div>
         </div>
 
@@ -146,6 +148,7 @@ export function ThermalReceiptModal({ bill, onClose }) {
           
           <button
             onClick={handlePrintBrowser}
+            disabled={loadingBusiness}
             className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl"
           >
             <Printer className="w-3.5 h-3.5" /> Browser Print
@@ -153,7 +156,7 @@ export function ThermalReceiptModal({ bill, onClose }) {
 
           <button
             onClick={handlePrintBluetooth}
-            disabled={printingBt || connectingBt}
+            disabled={loadingBusiness || printingBt || connectingBt}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md disabled:opacity-50"
           >
             {printingBt ? (

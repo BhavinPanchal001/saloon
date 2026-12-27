@@ -36,6 +36,8 @@ const printBillReceipt = async (req, res) => {
       total: Number(bill.total),
       lineItems: (bill.lineItems || []).map((li) => ({
         itemName: li.item_name,
+        staffAssigned: li.staff_assigned,
+        includedServices: li.included_services,
         qty: li.item_type === 'product' && li.product_consumption?.abbr
           ? `${li.qty} ${li.product_consumption.abbr}`
           : li.qty,

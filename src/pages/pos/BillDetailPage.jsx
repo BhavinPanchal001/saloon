@@ -1,6 +1,7 @@
+import { ReceiptDetails } from "../../components/pos/ReceiptDetails";
 import React, { useEffect, useState } from "react";
 import { Link, useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Calendar, User, MapPin, Package, Scissors, CreditCard, Info, FlaskConical, Edit2, MessageCircle, Printer, RotateCcw } from "lucide-react";
+import { ArrowLeft, User, Package, Scissors, CreditCard, FlaskConical, Edit2, MessageCircle, Printer, RotateCcw } from "lucide-react";
 import { formatCurrency } from "../../utils/format";
 import { getUnitAbbr } from "../../utils/unitConversion";
 import { fetchBillByIdFromAPI, fetchProductsFromAPI, sendWhatsAppBillAPI } from "../../services/api";
@@ -141,9 +142,10 @@ export default function BillDetailPage() {
                   ? "Unpaid"
                   : bill.status}
               </span>
+              <span className="ml-auto text-xs tabular-nums">{formatTime(bill.createdAt)}</span>
             </div>
             <p className="text-xs text-[var(--ui-muted)] truncate">
-              {formatDate(bill.createdAt)} at {formatTime(bill.createdAt)} · {bill.outletName || "Main Outlet"}
+              {formatDate(bill.createdAt)} · {bill.outletName || "Main Outlet"}
             </p>
           </div>
         </div>
@@ -243,7 +245,6 @@ export default function BillDetailPage() {
                 <thead>
                   <tr>
                     <th>Item</th>
-                    <th>Served By</th>
                     <th className="text-center">Qty</th>
                     <th className="text-right">Price</th>
                   </tr>
@@ -277,15 +278,6 @@ export default function BillDetailPage() {
                               </div>
                             </div>
                           </td>
-                          <td>
-                            {item.staffAssigned ? (
-                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[var(--ui-accent-soft)] text-[var(--ui-accent)] text-[11px] font-semibold">
-                                {item.staffAssigned}
-                              </span>
-                            ) : (
-                              <span className="text-xs text-[var(--ui-muted)]">—</span>
-                            )}
-                          </td>
                           <td className="text-center tabular-nums font-semibold">
                             {item.qty}
                             {(() => {
@@ -314,7 +306,7 @@ export default function BillDetailPage() {
                           const unitAbbr = um ? getUnitAbbr(um, c.unit || "primary") : "";
                           return (
                             <tr key={`svc-c-${idx}-${cIdx}`} className="bg-[var(--ui-surface-2)]">
-                              <td className="pl-12" colSpan={2}>
+                              <td className="pl-12">
                                 <div className="flex items-center gap-2">
                                   <FlaskConical size={12} className="text-purple-500 shrink-0" />
                                   <div>
@@ -340,7 +332,7 @@ export default function BillDetailPage() {
                             const unitAbbr = um ? getUnitAbbr(um, c.unit || "primary") : "";
                             return (
                               <tr key={`pkg-c-${idx}-${sIdx}-${cIdx}`} className="bg-[var(--ui-surface-2)]">
-                                <td className="pl-12" colSpan={2}>
+                                <td className="pl-12">
                                   <div className="flex items-center gap-2">
                                     <FlaskConical size={12} className="text-amber-500 shrink-0" />
                                     <div>
@@ -524,18 +516,7 @@ export default function BillDetailPage() {
             </div>
 
             <div className="space-y-2 text-xs">
-              <div className="flex items-center gap-2.5">
-                <Info size={14} className="text-[var(--ui-muted)] shrink-0" />
-                <span className="font-semibold">#{bill.billNumber}</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Calendar size={14} className="text-[var(--ui-muted)] shrink-0" />
-                <span className="text-[var(--ui-muted)]">{formatDate(bill.createdAt)} at {formatTime(bill.createdAt)}</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <MapPin size={14} className="text-[var(--ui-muted)] shrink-0" />
-                <span>{bill.outletName || "Main Outlet"}</span>
-              </div>
+              <ReceiptDetails bill={bill} />
             </div>
 
             <div className="pt-2.5 border-t border-[var(--ui-border)] space-y-2 text-xs">
