@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Printer, CheckCircle, X, MessageCircle, Send, Check, AlertCircle, Loader2 } from "lucide-react";
+import { Printer, CheckCircle, FileText, X, MessageCircle, Send, Check, AlertCircle, Loader2 } from "lucide-react";
 import { formatCurrency } from "../../../utils/format";
 import { sendZReportWhatsAppAPI } from "../../../services/posShiftApi";
 import { useToastStore } from "../../../stores/toastStore";
@@ -37,13 +37,18 @@ export function ZReportPrintModal({
   const terminal = shift.terminal || {};
   const user = shift.user || {};
   const outlet = shift.outlet || {};
+  const isClosed = shift.status === "CLOSED";
+  const recorded = value => value != null && String(value).trim() !== "" && Number.isFinite(Number(value));
+  const hasFinalReconciliation = isClosed && Boolean(shift.closed_at) && !Number.isNaN(Date.parse(shift.closed_at)) &&
+    recorded(shift.expected_closing_cash) && recorded(shift.actual_closing_cash) && recorded(shift.variance);
+  const title = isClosed ? "Shift Closed — Z-Report" : "Active Shift — X-Report";
 
   const handlePrint = () => {
     window.print();
   };
 
   const handleSendWhatsApp = async (overridePhone = null) => {
-    if (!shift.id) return;
+    if (!shift.id || !hasFinalReconciliation) return;
     setSendingWhatsApp(true);
     try {
       const payload = overridePhone ? { phone: overridePhone } : {};
@@ -78,14 +83,16 @@ export function ZReportPrintModal({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/60 p-4 md:p-6 pt-12 pb-12 backdrop-blur-sm overflow-y-auto printable-z-modal">
-      <div className="relative w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl border border-navy-100 mt-8 mb-8 animate-in fade-in zoom-in-95 duration-200 printable-z-wrapper">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-navy-950/60 p-4 md:p-6 backdrop-blur-sm overflow-y-auto printable-z-modal">
+      <div className="relative w-full max-w-md shrink-0 rounded-3xl bg-white p-6 shadow-2xl border border-navy-100 my-auto animate-in fade-in zoom-in-95 duration-200 printable-z-wrapper">
         <div className="flex items-center justify-between border-b border-navy-100 pb-4 mb-4 print:hidden">
           <div className="flex items-center gap-2">
-            <CheckCircle className="w-5 h-5 text-emerald-600" />
-            <h3 className="font-black text-navy-900 text-base">Shift Closed — Z-Report</h3>
+            {isClosed ? <CheckCircle className="w-5 h-5 text-emerald-600" /> : <FileText className="w-5 h-5 text-blue-600" />}
+            <h3 className="font-black text-navy-900 text-base">{title}</h3>
           </div>
           <button
+            type="button"
+            aria-label="Close shift report"
             onClick={onClose}
             className="flex h-8 w-8 items-center justify-center rounded-xl bg-navy-50 text-navy-500 hover:bg-navy-100 hover:text-navy-800 transition"
           >
@@ -94,7 +101,7 @@ export function ZReportPrintModal({
         </div>
 
         {/* WhatsApp Delivery Status Badge */}
-        {whatsappSent ? (
+        {hasFinalReconciliation && (whatsappSent ? (
           <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center justify-between print:hidden">
             <div className="flex items-center gap-2">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white text-[10px]">
@@ -132,10 +139,10 @@ export function ZReportPrintModal({
               </button>
             </div>
           )
-        )}
+        ))}
 
         {/* Custom Phone Prompt (if owner phone was not set) */}
-        {showCustomPhoneModal && (
+        {hasFinalReconciliation && showCustomPhoneModal && (
           <form onSubmit={handleCustomPhoneSubmit} className="mb-4 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 print:hidden">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -173,7 +180,7 @@ export function ZReportPrintModal({
         <div className="p-6 font-mono text-xs text-slate-900 bg-slate-50 rounded-2xl border border-slate-200 space-y-4 printable-z-report">
           {/* Header */}
           <div className="text-center space-y-1 pb-3 border-b border-dashed border-slate-300">
-            <h2 className="font-bold text-base uppercase tracking-wider text-slate-900">END OF SHIFT Z-REPORT</h2>
+            <h2 className="font-bold text-base uppercase tracking-wider text-slate-900">{isClosed ? "END OF SHIFT Z-REPORT" : "MID-SHIFT X-REPORT"}</h2>
             <p className="font-sans text-xs text-slate-600 font-bold">{outlet.name || "Glowy Saloon"}</p>
             <p className="text-[11px] text-slate-500">Shift #{shift.id} • Terminal: {terminal.name || "Counter 1"}</p>
           </div>
@@ -190,7 +197,7 @@ export function ZReportPrintModal({
             </div>
             <div className="flex justify-between">
               <span>Closed:</span>
-              <span>{shift.closed_at ? new Date(shift.closed_at).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" }) : "-"}</span>
+              <span>{isClosed && shift.closed_at ? new Date(shift.closed_at).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur" }) : isClosed ? "Not recorded" : "Still open"}</span>
             </div>
           </div>
 
@@ -252,28 +259,30 @@ export function ZReportPrintModal({
             </div>
             <div className="flex justify-between font-bold border-t border-slate-300 pt-1 text-slate-900">
               <span>Expected Cash:</span>
-              <span>{formatCurrency(report.expectedCash)}</span>
+              <span>{isClosed ? recorded(shift.expected_closing_cash) ? formatCurrency(shift.expected_closing_cash) : "Not recorded" : formatCurrency(report.expectedCash)}</span>
             </div>
             <div className="flex justify-between font-bold text-sm text-slate-900">
               <span>Actual Cash Counted:</span>
-              <span>{formatCurrency(shift.actual_closing_cash || 0)}</span>
+              <span>{isClosed && recorded(shift.actual_closing_cash) ? formatCurrency(shift.actual_closing_cash) : "Not counted"}</span>
             </div>
             <div className={`flex justify-between font-bold ${
-              (shift.variance || 0) < 0 ? "text-rose-700" : "text-emerald-700"
+              !hasFinalReconciliation ? "text-slate-500" : Number(shift.variance) < 0 ? "text-rose-700" : "text-emerald-700"
             }`}>
               <span>Variance (Over/Short):</span>
-              <span>{formatCurrency(shift.variance || 0)}</span>
+              <span>{hasFinalReconciliation ? formatCurrency(shift.variance) : "Not finalized"}</span>
             </div>
           </div>
 
-          {shift.closing_notes && (
+          {isClosed && !hasFinalReconciliation && <p role="status" className="text-xs text-amber-700">Closing reconciliation is incomplete; final report dispatch is unavailable.</p>}
+
+          {isClosed && shift.closing_notes && (
             <div className="text-[11px] italic text-slate-600">
               Note: {shift.closing_notes}
             </div>
           )}
 
           <div className="text-center text-[10px] text-slate-400 pt-2 font-bold">
-            *** END OF SHIFT REPORT ***
+            {isClosed ? "*** END OF SHIFT REPORT ***" : "*** MID-SHIFT SUMMARY — NOT FINAL ***"}
           </div>
         </div>
 
@@ -286,7 +295,7 @@ export function ZReportPrintModal({
             >
               <Printer className="w-3.5 h-3.5" /> Print
             </button>
-            <button
+            {hasFinalReconciliation && <button
               onClick={() => handleSendWhatsApp()}
               disabled={sendingWhatsApp}
               className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-98 text-white rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition shadow-sm disabled:opacity-50"
@@ -300,14 +309,14 @@ export function ZReportPrintModal({
                   <MessageCircle className="w-3.5 h-3.5" /> {whatsappSent ? "Re-send WhatsApp" : "Send WhatsApp"}
                 </>
               )}
-            </button>
+            </button>}
           </div>
 
           <button
             onClick={onClose}
             className="px-4 py-2.5 bg-navy-50 hover:bg-navy-100 text-navy-800 rounded-xl text-xs font-bold transition"
           >
-            Done & Finish
+            {isClosed ? "Done & Finish" : "Close report"}
           </button>
         </div>
       </div>

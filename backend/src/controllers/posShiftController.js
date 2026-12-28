@@ -2,6 +2,7 @@ const updateLock = require('../utils/updateLock');
 const { PosTerminal, PosShift, PosShiftMovement, Bill, Admin, Outlet, Payment, PaymentDetail, sequelize } = require('../models');
 const { Op } = require('sequelize');
 const { businessDateRange } = require('../services/contractTimeline');
+const { hasFinalShiftReconciliation } = require('../services/shiftReportStatus');
 const { whatsappService } = require('../services/whatsappService');
 const { getWhatsAppConfig } = require('../services/whatsapp/config');
 
@@ -309,6 +310,7 @@ const computeShiftMetrics = async (shiftId, transaction) => {
     transaction,
     include: [
       { model: PosTerminal, as: 'terminal' },
+      { model: Outlet, as: 'outlet', attributes: ['id', 'name'] },
       { model: Admin, as: 'user', attributes: ['id', 'name', 'email'] },
       { model: PosShiftMovement, as: 'movements' },
     ],
@@ -384,7 +386,9 @@ const computeShiftMetrics = async (shiftId, transaction) => {
   });
 
   const openingCash = parseFloat(shift.opening_cash || 0);
-  const expectedCash = openingCash + cashSales + totalCashIn - totalCashOut;
+  const expectedCash = shift.status === 'CLOSED' && shift.expected_closing_cash != null
+    ? Number(shift.expected_closing_cash)
+    : openingCash + cashSales + totalCashIn - totalCashOut;
 
   return {
     shift,
@@ -489,6 +493,9 @@ exports.sendZReportWhatsApp = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Shift not found' });
     }
 
+    if (!hasFinalShiftReconciliation(metrics.shift)) {
+      return res.status(409).json({ success: false, message: 'A final Z-Report requires a closed shift with recorded cash reconciliation.' });
+    }
     const result = await whatsappService.sendZReportToOwner(metrics, { recipientPhone: phone });
     if (!result.success) {
       return res.status(400).json({

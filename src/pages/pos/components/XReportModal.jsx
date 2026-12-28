@@ -125,7 +125,7 @@ export function XReportModal({ isOpen, onClose, shiftId }) {
                 <span className="text-navy-400 block text-[10px] font-bold uppercase tracking-wider">Opened At</span>
                 <span className="font-bold text-navy-900 inline-flex items-center gap-1 mt-0.5">
                   <Calendar className="w-3.5 h-3.5 text-indigo-600 print:hidden" />
-                  {new Date(report.shift?.opened_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {new Date(report.shift?.opened_at).toLocaleTimeString([], { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
             </div>

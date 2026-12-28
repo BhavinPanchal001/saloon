@@ -1421,6 +1421,8 @@ function generateReportPDFBuffer(type, data, metadata = {}) {
  * @returns {Buffer} PDF binary buffer
  */
 function generateZReportPDFBuffer(reportData) {
+  const { hasFinalShiftReconciliation } = require('./shiftReportStatus');
+  if (!hasFinalShiftReconciliation(reportData?.shift)) throw new Error('A final Z-Report requires a closed shift with recorded cash reconciliation.');
   const COMPANY_INFO = getCompanyInfo();
   const shift = reportData?.shift || {};
   const terminal = shift.terminal || {};
@@ -1433,7 +1435,7 @@ function generateZReportPDFBuffer(reportData) {
   const cashierName = sanitizeText(user.name || 'Staff Member', 30);
 
   const openedDate = shift.opened_at ? new Date(shift.opened_at) : new Date();
-  const closedDate = shift.closed_at ? new Date(shift.closed_at) : new Date();
+  const closedDate = new Date(shift.closed_at);
   const openedStr = sanitizeText(openedDate.toLocaleString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' }));
   const closedStr = sanitizeText(closedDate.toLocaleString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' }));
   const generatedStr = sanitizeText(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' }));
@@ -1454,7 +1456,7 @@ function generateZReportPDFBuffer(reportData) {
   const cashSalesPlus = `+${fmt(reportData.cashSales)}`;
   const cashIn = `+${fmt(reportData.totalCashIn)}`;
   const cashOut = `-${fmt(reportData.totalCashOut)}`;
-  const expectedCash = fmt(reportData.expectedCash);
+  const expectedCash = fmt(shift.expected_closing_cash);
   const actualCash = fmt(shift.actual_closing_cash || 0);
   const varianceNum = Number(shift.variance) || 0;
   const varianceStr = fmt(varianceNum);

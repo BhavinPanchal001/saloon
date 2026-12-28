@@ -3,6 +3,7 @@ const BaileysProvider = require('./whatsapp/BaileysProvider');
 const { getWhatsAppConfig, updateWhatsAppConfig } = require('./whatsapp/config');
 const { getLogs } = require('./whatsapp/messageLogger');
 const { generateZReportPDFBuffer } = require('./pdfService');
+const { hasFinalShiftReconciliation } = require('./shiftReportStatus');
 const { getRuntimeBusinessInfo } = require('../controllers/businessSettingsController');
 
 class WhatsAppService {
@@ -171,6 +172,9 @@ class WhatsAppService {
   }
 
   async sendZReportToOwner(reportData, options = {}) {
+    if (!hasFinalShiftReconciliation(reportData?.shift)) {
+      return { success: false, reason: 'A final Z-Report requires a closed shift with recorded cash reconciliation.' };
+    }
     const whatsappConfig = getWhatsAppConfig();
     const bizInfo = getRuntimeBusinessInfo();
 
@@ -193,8 +197,8 @@ class WhatsAppService {
     const terminalName = terminal.name || terminal.code || 'Counter 1';
     const cashierName = user.name || 'Staff';
 
-    const openedStr = shift.opened_at ? new Date(shift.opened_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
-    const closedStr = shift.closed_at ? new Date(shift.closed_at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+    const openedStr = shift.opened_at ? new Date(shift.opened_at).toLocaleString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' }) : '-';
+    const closedStr = new Date(shift.closed_at).toLocaleString('en-IN', { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'medium', timeStyle: 'short' });
 
     const cur = bizInfo.currency || 'RM';
     const fmt = (num) => `${cur} ${(Number(num) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -211,7 +215,7 @@ class WhatsAppService {
     const openingCash = fmt(reportData.openingCash);
     const totalCashIn = fmt(reportData.totalCashIn);
     const totalCashOut = fmt(reportData.totalCashOut);
-    const expectedCash = fmt(reportData.expectedCash);
+    const expectedCash = fmt(shift.expected_closing_cash);
     const actualCash = fmt(shift.actual_closing_cash || 0);
     const varianceNum = Number(shift.variance) || 0;
     const varianceStatus = varianceNum === 0 ? 'Balanced' : varianceNum > 0 ? `Over (+${fmt(varianceNum)})` : `Short (-${fmt(Math.abs(varianceNum))})`;

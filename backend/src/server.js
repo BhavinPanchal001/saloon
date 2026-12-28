@@ -1,7 +1,9 @@
 require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
 
-if (!process.env.JWT_SECRET || !process.env.JWT_SECRET.trim()) {
-  console.error('Missing JWT_SECRET. Set a non-empty JWT_SECRET in backend/.env or the process environment, then restart the server.');
+const { jwtSecretError } = require('./config/jwtSecret');
+const secretError = jwtSecretError(process.env.JWT_SECRET, process.env.NODE_ENV);
+if (secretError) {
+  console.error(secretError);
   process.exit(1);
 }
 const { execSync } = require('child_process');

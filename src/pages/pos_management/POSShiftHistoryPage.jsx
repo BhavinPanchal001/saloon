@@ -80,8 +80,8 @@ export function POSShiftHistoryPage() {
   return (
     <div className="space-y-3">
       <PageHeader
-        title="POS Shift History & Z-Reports"
-        description="Audit past cashier shifts, register floats, and cash variances."
+        title="POS Shift History & Reports"
+        description="Audit active and closed cashier shifts, register floats, and cash variances."
       />
 
       {/* Filter Bar */}
@@ -213,10 +213,10 @@ export function POSShiftHistoryPage() {
                         {formatCurrency(s.opening_cash)}
                       </td>
                       <td className="p-3.5 font-bold text-navy-900">
-                        {s.status === "CLOSED" ? formatCurrency(s.actual_closing_cash) : "-"}
+                        {s.status === "CLOSED" && s.actual_closing_cash != null ? formatCurrency(s.actual_closing_cash) : "-"}
                       </td>
                       <td className="p-3.5 font-black">
-                        {s.status === "CLOSED" ? (
+                        {s.status === "CLOSED" && s.variance != null ? (
                           <span className={variance < 0 ? "text-rose-600" : "text-emerald-600"}>
                             {formatCurrency(variance)}
                           </span>

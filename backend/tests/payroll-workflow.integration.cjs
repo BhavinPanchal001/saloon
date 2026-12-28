@@ -9,7 +9,7 @@ assert.equal(sequelize.config.host, '127.0.0.1');
 const app = require('express')();
 if (process.env.PAYROLL_UI) {
   app.use(require('express').static(process.env.PAYROLL_UI));
-  app.get(['/payroll','/attendance/summary','/payroll/commission-masters','/login','/dashboard','/pos','/pos/bills','/contracts/list','/staff','/staff/add','/staff/edit/:id','/staff/:id','/contracts','/contracts/new','/contracts/view/:id','/contracts/masters','/attendance'], (_req, res) => res.sendFile('index.html', { root: process.env.PAYROLL_UI }));
+  app.get(['/payroll','/attendance/summary','/payroll/commission-masters','/login','/dashboard','/pos','/pos/bills','/contracts/list','/staff','/staff/add','/staff/edit/:id','/staff/:id','/contracts','/contracts/new','/contracts/view/:id','/contracts/masters','/attendance','/pos-management/shift-history'], (_req, res) => res.sendFile('index.html', { root: process.env.PAYROLL_UI }));
 }
 app.use(require('../src/app'));
 const actor = (role, userType) => jwt.sign({ id: 1, role, userType }, process.env.JWT_SECRET, { expiresIn: '10m' });
@@ -388,6 +388,45 @@ async function run() {
   await Bill.update({createdAt:new Date('2025-04-30T16:00:00Z')},{where:{id:otherBill.id},silent:true});
   console.log('Verified Malaysia business-date payment record and shift-history midnight boundary');
 
+  const shiftReportPath = id => 'pos-shifts/shifts/'+id+'/x-report';
+  const openReport = (await api(shiftReportPath(shift.id),200)).report;
+  assert.equal(openReport.shift.status,'OPEN');
+  assert.equal(openReport.shift.outlet.id,other.id);
+  assert.equal(Number(openReport.expectedCash),194.40);
+  assert.equal(openReport.shift.actual_closing_cash,null);
+  assert.equal(openReport.shift.variance,null);
+  const { whatsappService } = require('../src/services/whatsappService');
+  const { generateZReportPDFBuffer } = require('../src/services/pdfService');
+  // Guard is exercised against the real API; no outbound WhatsApp call is permitted.
+  const originalDispatch = whatsappService.sendZReportToOwner;
+  let attempts = 0;
+  whatsappService.sendZReportToOwner = async () => { attempts++; return {success:false,reason:'Test dispatch disabled'}; };
+  let closedShift;
+  try {
+    await api('pos-shifts/shifts/'+shift.id+'/send-whatsapp',409,{});
+    assert.equal(attempts,0);
+    await api('pos-shifts/shifts/'+shift.id+'/send-whatsapp',403,{},linked);
+    assert.equal(attempts,0);
+    assert.throws(()=>generateZReportPDFBuffer(openReport),/closed shift/);
+    assert.equal((await originalDispatch.call(whatsappService,openReport)).success,false);
+    closedShift = (await api('pos-shifts/shifts/open',201,{pos_terminal_id:t1.id,outlet_id:1,opening_cash:12.34})).shift;
+    const closedReport = (await api('pos-shifts/shifts/'+closedShift.id+'/close',200,{actual_closing_cash:0,closing_notes:'QA only; no funds moved'})).report;
+    assert.equal(closedReport.shift.status,'CLOSED');
+    assert.equal(Number(closedReport.shift.actual_closing_cash),0);
+    assert.equal(Number(closedReport.shift.expected_closing_cash),12.34);
+    assert.equal(Number(closedReport.shift.variance),-12.34);
+    assert.equal(Number(closedReport.expectedCash),12.34);
+    const reread = (await api(shiftReportPath(closedShift.id),200)).report;
+    assert.equal(reread.shift.outlet.id,1);
+    assert.equal(Number(reread.expectedCash),12.34);
+    assert.ok(generateZReportPDFBuffer(reread).subarray(0,5).equals(Buffer.from('%PDF-')));
+    assert.equal((await PosShift.findByPk(shift.id)).status,'OPEN');
+  } finally {
+    whatsappService.sendZReportToOwner = originalDispatch;
+  }
+  console.log('Verified open shift cannot dispatch a final report, outlet identity, and closed shift zero count / persisted variance; no external messages');
+
+
 
   assert.equal((await api('pos/catalog?outletId='+other.id,200)).find?.(item=>item.id===otherService.id && item.type==='service')?.commissionType,'percentage');
   await Staff.update({biometric_code:'QA-BIO-1'},{where:{id:1}});
@@ -406,7 +445,7 @@ async function run() {
     assert.equal(preview.calculation.totals.net,'3000.00');
     await api('payroll/1/save',200,{month:'2025-01',revision:0,sourceHash:preview.sourceHash,finalize:false},linked);
     const child = require('node:child_process').spawn('python',[require.resolve('./payroll-connected-regression.py')],{stdio:['pipe','inherit','inherit']});
-    child.stdin.end(JSON.stringify({token:admin,email,password,otherBillId:otherBill.id,otherBillNumber:(await Bill.findByPk(otherBill.id)).bill_number,otherOutletId:other.id,collaboratorId:collaborator.id,browser:process.env.CHROMIUM_PATH,url:'http://127.0.0.1:'+server.address().port}));
+    child.stdin.end(JSON.stringify({token:admin,email,password,otherBillId:otherBill.id,otherBillNumber:(await Bill.findByPk(otherBill.id)).bill_number,otherOutletId:other.id,openShiftId:shift.id,closedShiftId:closedShift.id,collaboratorId:collaborator.id,browser:process.env.CHROMIUM_PATH,url:'http://127.0.0.1:'+server.address().port}));
     assert.equal(await new Promise(resolve=>child.on('exit',resolve)),0);
     const january = await api('payroll/1?month=2025-01',200,null,linked);
     assert.equal(january.calculation.totals.net,'3000.00');
@@ -425,6 +464,41 @@ async function run() {
   await linkedAccount.update({is_active:false});
   await api('payroll?month=2025-01',403,null,linked);
   console.log('Verified linked manager login, POS original outlet, cross-outlet shift guards, and revoked account');
+
+  // Completed daily/hourly payroll using independently chosen 8h + 4h fixtures.
+  // Only this disposable database's salary setting changes; the local user's settings are untouched.
+  const currentSetting = await api('payroll/settings',200);
+  await api('payroll/settings',200,{policy:{...policy,shortHours:'hours'},revision:currentSetting.revision},admin,'PUT');
+  for (const [basis, rate, suffix] of [['daily','100.00','91'],['hourly','12.50','92']]) {
+    const employee = await Staff.create({first_name:'QA '+basis,last_name:'Completed',phone:'90000000'+suffix,
+      personal_email:basis+'-completed@example.invalid',joining_date:'2025-09-01',assigned_outlet_id:1});
+    await Contract.create({employee_id:employee.id,type_id:1,start_date:'2025-09-01',end_date:'2025-09-02',status:'active',
+      code:'QA-'+basis,title:'QA '+basis,terms_snapshot:{...terms,payBasis:basis,salaryComponents:[{...terms.salaryComponents[0],amount:rate}]}});
+    await Attendance.bulkCreate([
+      {staff_id:employee.id,date:'2025-09-01',status:'present',check_in:{timestamp:'2025-09-01T09:00:00+08:00'},check_out:{timestamp:'2025-09-01T18:00:00+08:00'},
+        breaks:[{in:'2025-09-01T12:00:00+08:00',out:'2025-09-01T13:00:00+08:00'}]},
+      {staff_id:employee.id,date:'2025-09-02',status:'half_day',check_in:{timestamp:'2025-09-02T09:00:00+08:00'},check_out:{timestamp:'2025-09-02T13:00:00+08:00'},breaks:[]}
+    ]);
+    const period = '2025-09', path = 'payroll/'+employee.id;
+    const draft = await api(path+'/preview',200,{month:period});
+    assert.deepEqual(draft.calculation.issues,[]);
+    assert.deepEqual(draft.calculation.totals,{earnings:'200.00',deductions:'50.00',net:'150.00'});
+    assert.equal(draft.calculation.summary.workedHours,12);
+    assert.equal(draft.calculation.summary.scheduledHours,16);
+    const finalized = await api(path+'/save',200,{month:period,revision:0,sourceHash:draft.sourceHash,finalize:true});
+    assert.equal(finalized.status,'finalized');
+    assert.equal(finalized.payment,null);
+    const pay = {month:period,revision:1,method:'other',paidOn:'2025-10-01',reference:'QA-'+basis+'-NO-TRANSFER'};
+    await api(path+'/paid',201,pay);
+    await api(path+'/paid',409,pay);
+    const reread = await api(path+'?month='+period,200);
+    assert.deepEqual(reread.calculation.totals,draft.calculation.totals);
+    assert.equal(reread.payment.reference,pay.reference);
+    assert.equal(reread.payment.amount,'150.00');
+    assert.equal(await SalaryPayment.count({where:{staff_id:employee.id,month_key:period}}),1);
+  }
+  console.log('Verified completed daily and hourly payroll via SQL/API: gross RM200, deduction RM50, net RM150, finalized and recorded once for each; no transfers');
+
 
 
 
