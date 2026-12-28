@@ -470,7 +470,7 @@ async function run() {
   const currentSetting = await api('payroll/settings',200);
   await api('payroll/settings',200,{policy:{...policy,shortHours:'hours'},revision:currentSetting.revision},admin,'PUT');
   for (const [basis, rate, suffix] of [['daily','100.00','91'],['hourly','12.50','92']]) {
-    const employee = await Staff.create({first_name:'QA '+basis,last_name:'Completed',phone:'90000000'+suffix,
+    const employee = await Staff.create({first_name:'QA '+basis,last_name:'Completed',employee_code:'QA-COMPLETE-'+basis.toUpperCase(),phone:'90000000'+suffix,
       personal_email:basis+'-completed@example.invalid',joining_date:'2025-09-01',assigned_outlet_id:1});
     await Contract.create({employee_id:employee.id,type_id:1,start_date:'2025-09-01',end_date:'2025-09-02',status:'active',
       code:'QA-'+basis,title:'QA '+basis,terms_snapshot:{...terms,payBasis:basis,salaryComponents:[{...terms.salaryComponents[0],amount:rate}]}});
@@ -498,6 +498,11 @@ async function run() {
     assert.equal(await SalaryPayment.count({where:{staff_id:employee.id,month_key:period}}),1);
   }
   console.log('Verified completed daily and hourly payroll via SQL/API: gross RM200, deduction RM50, net RM150, finalized and recorded once for each; no transfers');
+  if (process.env.PAYROLL_UI) {
+    const child = require('node:child_process').spawn('python',[require.resolve('./payroll-completed-payslips.py')],{stdio:['pipe','inherit','inherit']});
+    child.stdin.end(JSON.stringify({token:admin,browser:process.env.CHROMIUM_PATH,url:'http://127.0.0.1:'+server.address().port}));
+    assert.equal(await new Promise(resolve=>child.on('exit',resolve)),0);
+  }
 
 
 
