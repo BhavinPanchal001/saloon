@@ -1,8 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const escpos = require('escpos');
-escpos.USB = require('escpos-usb');
+const UsbPrinter = require('escpos-usb');
+const { sendReceipt } = require('./receiptEncoder');
+const { validSerialPort, serialDevicePath, openSerialStream } = require('./printerPort');
 
 // Try to load network adapter (optional — may not be installed)
 let escposNetwork = null;
@@ -15,14 +16,12 @@ try {
 // ComPort Adapter for Windows Virtual COM / Bluetooth Serial ports
 class ComPortAdapter {
   constructor(portPath) {
-    this.portPath = process.platform === 'win32' && portPath && !portPath.startsWith('\\\\.\\')
-      ? `\\\\.\\${portPath}`
-      : (portPath || (process.platform === 'win32' ? '\\\\.\\COM3' : '/dev/rfcomm0'));
+    this.portPath = serialDevicePath(portPath);
     this.stream = null;
   }
   open(callback) {
     try {
-      this.stream = fs.createWriteStream(this.portPath, { flags: 'w', autoClose: true });
+      this.stream = openSerialStream(this.portPath);
       this.stream.on('error', (err) => {
         if (callback) callback(err);
       });
@@ -185,9 +184,9 @@ const openDevice = () => {
   const pidInt = currentConfig.pid ? parseInt(currentConfig.pid, 16) : undefined;
 
   if (vidInt && pidInt) {
-    return new escpos.USB(vidInt, pidInt);
+    return new UsbPrinter(vidInt, pidInt);
   }
-  return new escpos.USB();
+  return new UsbPrinter();
 };
 
 /**
@@ -228,6 +227,16 @@ const getPrinterStatus = () => {
  * Save new printer configuration (saves to printerConfig.json and updates runtime state).
  */
 const savePrinterConfig = (newConfig = {}) => {
+  if (newConfig.comPort !== undefined && (typeof newConfig.comPort !== 'string' || (newConfig.comPort.trim() && !validSerialPort(newConfig.comPort.trim())))) {
+    const err = new Error('Invalid printer serial port. Use a local COM or /dev serial device name.');
+    err.status = 400;
+    throw err;
+  }
+  if (newConfig.paperWidth !== undefined && ![32, 48, '32', '48'].includes(newConfig.paperWidth)) {
+    const err = new Error('Printer paper width must be 32 or 48 characters.');
+    err.status = 400;
+    throw err;
+  }
   if (typeof newConfig.enabled === 'boolean') {
     currentConfig.enabled = newConfig.enabled;
   }
@@ -287,37 +296,13 @@ const setConnectionType = (type) => {
 /**
  * Helper: execute a print job on a given device.
  */
-const executePrint = (device, printFn) => {
+const executePrint = async (device, printFn) => {
   const lineWidth = currentConfig.paperWidth || 48;
-  const options = { encoding: 'GB18030', width: lineWidth };
-  const printer = new escpos.Printer(device, options);
-
-  return new Promise((resolve) => {
-    device.open((err) => {
-      if (err) {
-        console.warn('[ThermalPrinter] Failed to open printer:', err.message);
-        resolve({ success: false, reason: 'open_failed', message: err.message });
-        return;
-      }
-
-      try {
-        const separator = '='.repeat(lineWidth);
-        const dashLine = '-'.repeat(lineWidth);
-
-        printFn(printer, separator, dashLine, lineWidth);
-
-        printer
-          .cut()
-          .close(() => {
-            resolve({ success: true });
-          });
-      } catch (printErr) {
-        console.error('[ThermalPrinter] Error during printing:', printErr.message);
-        try { device.close(); } catch (_) { /* ignore */ }
-        resolve({ success: false, reason: 'print_error', message: printErr.message });
-      }
-    });
+  const result = await sendReceipt(device, printer => {
+    printFn(printer, '='.repeat(lineWidth), '-'.repeat(lineWidth), lineWidth);
   });
+  if (!result.success) console.warn('[ThermalPrinter] Print failed:', result.message);
+  return result;
 };
 
 /**

@@ -20,17 +20,17 @@
     "cors": "^2.8.5",
     "decimal.js": "^10.6.0",
     "dotenv": "^16.4.5",
-    "escpos": "^3.0.0-alpha.6",
     "escpos-usb": "^3.0.0-alpha.4",
     "express": "^4.19.2",
     "express-validator": "^7.1.0",
     "fraction.js": "^5.3.4",
+    "iconv-lite": "^0.7.3",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "msnodesqlv8": "^5.1.1",
     "multer": "^2.1.1",
     "mysql2": "^3.9.7",
-    "nodemailer": "^8.0.8",
+    "nodemailer": "^11.4.1",
     "pino": "^10.3.1",
     "qrcode": "^1.5.4",
     "sequelize": "^6.37.3",
@@ -40,5 +40,17 @@
   "devDependencies": {
     "nodemon": "^3.1.0",
     "sequelize-cli": "^6.6.2"
+  },
+  "overrides": {
+    "sequelize": {
+      "uuid": "^11.1.1"
+    },
+    "js-beautify": {
+      "glob": "^15.0.19"
+    },
+    "minimatch": "^11.0.8"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
   }
 }

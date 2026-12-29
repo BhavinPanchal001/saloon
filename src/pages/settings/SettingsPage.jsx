@@ -25,6 +25,7 @@ export function SettingsPage() {
   const user = useAuthStore((state) => state.user);
   const [searchParams, setSearchParams] = useSearchParams();
   const canManageSalary = ['admin', 'super_admin'].includes(user?.role);
+  const canManagePrinter = ['admin', 'super_admin'].includes(user?.role);
   const toast = useToastStore();
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -39,8 +40,9 @@ export function SettingsPage() {
   useEffect(() => {
     const requested = searchParams.get('tab');
     if (requested === 'salary' && canManageSalary) setActiveTab('salary');
-    else if (requested && ['profile', 'business', 'printer', 'whatsapp', 'rewards', 'inventory', 'notifications', 'appearance', 'security'].includes(requested)) setActiveTab(requested);
-  }, [searchParams, canManageSalary]);
+    else if (requested === 'printer') setActiveTab(canManagePrinter ? 'printer' : 'profile');
+    else if (requested && ['profile', 'business', 'whatsapp', 'rewards', 'inventory', 'notifications', 'appearance', 'security'].includes(requested)) setActiveTab(requested);
+  }, [searchParams, canManageSalary, canManagePrinter]);
 
   const setupTOTP = useAuthStore((state) => state.setupTOTP);
   const confirmTOTP = useAuthStore((state) => state.confirmTOTP);
@@ -177,16 +179,18 @@ export function SettingsPage() {
       }
     };
     loadSettings();
-    fetchPrinterStatus();
-    autoReconnectBluetoothPrinter().catch(() => {});
-  }, []);
-
-  useEffect(() => {
-    if (activeTab === "printer") {
+    if (canManagePrinter) {
       fetchPrinterStatus();
       autoReconnectBluetoothPrinter().catch(() => {});
     }
-  }, [activeTab]);
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "printer" && canManagePrinter) {
+      fetchPrinterStatus();
+      autoReconnectBluetoothPrinter().catch(() => {});
+    }
+  }, [activeTab, canManagePrinter]);
 
   const fetchPrinterStatus = async () => {
     setPrinterLoading(true);
@@ -331,7 +335,7 @@ export function SettingsPage() {
     { id: "profile", label: "Profile", icon: User },
     { id: "business", label: "Business & Store", icon: Building2 },
     ...(canManageSalary ? [{ id: 'salary', label: 'Salary Settings', icon: Calculator }] : []),
-    { id: "printer", label: "Printer & POS", icon: Printer },
+    ...(canManagePrinter ? [{ id: "printer", label: "Printer & POS", icon: Printer }] : []),
     { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
     { id: "rewards", label: "Reward System", icon: Award },
     { id: "inventory", label: "Inventory & POS", icon: Package },
@@ -857,7 +861,7 @@ export function SettingsPage() {
             )}
 
             {/* Printer Tab */}
-            {activeTab === "printer" && (
+            {activeTab === "printer" && canManagePrinter && (
               <form onSubmit={handleSavePrinterSettings} className="space-y-6">
                 <div>
                   <h3 className="text-xl font-semibold text-navy-900">Thermal Printer Settings</h3>

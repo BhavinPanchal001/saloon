@@ -54,6 +54,19 @@ async function run() {
   await api('contract-groups',403,null,rosterToken);
   await api('work-weeks',401,null,null);
   await api('users',403,null,rosterToken);
+  // Global hardware settings must reject unauthenticated, customer and non-admin requests;
+  // no printer is contacted or valid setting mutated by these tests.
+  await api('printer/status',401,null,null);
+  await api('printer/status',403,null,actor('admin','customer'));
+  await api('printer/status',403,null,rosterToken);
+  await api('printer/toggle',403,{enabled:true},rosterToken);
+  await api('printer/test-print',403,{},rosterToken);
+  await api('printer/settings',403,{comPort:'/tmp/not-a-printer'},rosterToken,'PUT');
+  const printerBefore = await api('printer/status',200);
+  await api('printer/settings',400,{comPort:'/tmp/not-a-printer'},admin,'PUT');
+  await api('printer/settings',400,{paperWidth:100000000},admin,'PUT');
+  assert.deepEqual(await api('printer/status',200), printerBefore);
+  console.log('Verified printer settings require a current administrator and reject unsafe configuration.');
   await rosterAccount.update({is_active:false});
   await api('staff',403,null,rosterToken);
   await api('staff/1/advances', 410, { totalAdvanceAmount: 100, duration: 3 });

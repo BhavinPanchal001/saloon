@@ -88,6 +88,7 @@ const saveSettings = async (req, res) => {
       ...updatedStatus,
     });
   } catch (err) {
+    if (err.status === 400) return res.status(400).json({ message: err.message });
     console.error('[PrinterSettings] Error saving settings:', err);
     return res.status(500).json({ message: 'Failed to save printer settings.' });
   }
