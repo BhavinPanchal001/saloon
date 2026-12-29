@@ -23,7 +23,7 @@ const authenticate = (req, res, next) => {
 
 const requireAdmin = (req, res, next) => {
   const user = req.user || req.admin;
-  if (!user || (!ADMIN_ROLES.includes(user.role) && user.userType !== 'admin')) {
+  if (!user || !ADMIN_ROLES.includes(user.role)) {
     return res.status(403).json({ message: 'Forbidden. Admin access required.' });
   }
   next();

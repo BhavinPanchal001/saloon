@@ -41,6 +41,10 @@ const Admin = sequelize.define('Admin', {
     type: DataTypes.DATE,
     allowNull: true,
   },
+  login_challenge_hash: { type: DataTypes.STRING(64), allowNull: true },
+  login_challenge_expires_at: { type: DataTypes.DATE, allowNull: true },
+  login_challenge_attempts: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  totp_last_step: { type: DataTypes.INTEGER, allowNull: true },
   totp_secret: {
     type: DataTypes.STRING(64),
     allowNull: true,

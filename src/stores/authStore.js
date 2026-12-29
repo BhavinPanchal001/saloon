@@ -12,6 +12,7 @@ export const useAuthStore = create(
       isLoading: false,
       loginError: null,
       pendingEmail: null,
+      pendingChallenge: null,
       hasPermission: (permKey) => {
         const user = get().user;
         if (!user) return false;
@@ -19,7 +20,7 @@ export const useAuthStore = create(
         return user.permissions?.includes(permKey) || false;
       },
       login: async (credentials) => {
-        set({ isLoading: true, loginError: null });
+        set({ isLoading: true, loginError: null, pendingEmail: null, pendingChallenge: null });
 
         try {
           const res = await fetch(`${API_BASE}/auth/login`, {
@@ -35,7 +36,8 @@ export const useAuthStore = create(
           }
 
           if (data.requires2FA) {
-            set({ isLoading: false, loginError: null, pendingEmail: data.email });
+            if (data.twoFaMethod !== "totp" || !data.challenge) throw new Error("Invalid sign-in challenge. Please sign in again.");
+            set({ user: null, isAuthenticated: false, isLoading: false, loginError: null, pendingEmail: data.email, pendingChallenge: data.challenge });
             return { requires2FA: true, email: data.email, twoFaMethod: data.twoFaMethod, redirectTo: "/verify-otp" };
           }
 
@@ -48,6 +50,7 @@ export const useAuthStore = create(
             isLoading: false,
             loginError: null,
             pendingEmail: null,
+            pendingChallenge: null,
           });
 
           return { user, redirectTo: getDefaultRouteForRole(user.role) };
@@ -60,18 +63,21 @@ export const useAuthStore = create(
         }
       },
       verifyOTP: async ({ email, otp }) => {
+        const { pendingEmail, pendingChallenge } = get();
+        if (!pendingChallenge || pendingEmail !== email) throw new Error("Please sign in again.");
         set({ isLoading: true, loginError: null });
 
         try {
           const res = await fetch(`${API_BASE}/auth/verify-otp`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email, otp }),
+            body: JSON.stringify({ email, otp, challenge: pendingChallenge }),
           });
 
           const data = await res.json();
 
           if (!res.ok) {
+            if (res.status === 401 || res.status === 429) set({ pendingEmail: null, pendingChallenge: null });
             throw new Error(data.message || "Verification failed.");
           }
 
@@ -83,6 +89,7 @@ export const useAuthStore = create(
             isLoading: false,
             loginError: null,
             pendingEmail: null,
+            pendingChallenge: null,
           });
 
           return { user, redirectTo: getDefaultRouteForRole(user.role) };
@@ -93,21 +100,6 @@ export const useAuthStore = create(
           });
           throw error;
         }
-      },
-      resendOTP: async (email) => {
-        const res = await fetch(`${API_BASE}/auth/resend-otp`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email }),
-        });
-
-        const data = await res.json();
-
-        if (!res.ok) {
-          throw new Error(data.message || "Could not resend code.");
-        }
-
-        return data;
       },
       setupTOTP: async () => {
         const { user } = useAuthStore.getState();
@@ -165,15 +157,16 @@ export const useAuthStore = create(
           isLoading: false,
           loginError: null,
           pendingEmail: null,
+          pendingChallenge: null,
         }),
       clearLoginError: () => set({ loginError: null }),
     }),
     {
       name: "glowy-auth",
+      merge: (persisted, current) => ({ ...current, user: persisted?.user ?? null, isAuthenticated: persisted?.isAuthenticated === true }),
       partialize: (state) => ({
         user: state.user,
         isAuthenticated: state.isAuthenticated,
-        pendingEmail: state.pendingEmail,
       }),
     },
   ),

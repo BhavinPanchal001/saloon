@@ -30,7 +30,7 @@ const getUsers = async (req, res) => {
 
     const users = await Admin.findAll({
       where,
-      attributes: { exclude: ['password', 'otp_code', 'totp_secret'] },
+      attributes: { exclude: ['password', 'otp_code', 'otp_expires_at', 'totp_secret', 'login_challenge_hash', 'login_challenge_expires_at', 'login_challenge_attempts', 'totp_last_step'] },
       include: [
         {
           model: Outlet,
@@ -66,7 +66,7 @@ const getUserById = async (req, res) => {
     await ensureColumnsFlexible();
     const { id } = req.params;
     const user = await Admin.findByPk(id, {
-      attributes: { exclude: ['password', 'otp_code', 'totp_secret'] },
+      attributes: { exclude: ['password', 'otp_code', 'otp_expires_at', 'totp_secret', 'login_challenge_hash', 'login_challenge_expires_at', 'login_challenge_attempts', 'totp_last_step'] },
       include: [{ model: Outlet, as: 'outlet' }],
     });
 
@@ -92,6 +92,9 @@ const createUser = async (req, res) => {
       return res.status(400).json({ message: 'Name, email, and password are required.' });
     }
 
+    if (typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72) {
+      return res.status(400).json({ message: 'Password must not exceed 72 UTF-8 bytes.' });
+    }
     const normalizedEmail = email.toLowerCase().trim();
 
     const existing = await Admin.findOne({ where: { email: normalizedEmail } });
@@ -113,7 +116,7 @@ const createUser = async (req, res) => {
     });
 
     const createdUser = await Admin.findByPk(newUser.id, {
-      attributes: { exclude: ['password', 'otp_code', 'totp_secret'] },
+      attributes: { exclude: ['password', 'otp_code', 'otp_expires_at', 'totp_secret', 'login_challenge_hash', 'login_challenge_expires_at', 'login_challenge_attempts', 'totp_last_step'] },
       include: [{ model: Outlet, as: 'outlet', attributes: ['id', 'name', 'code'] }],
     });
 
@@ -151,6 +154,9 @@ const updateUser = async (req, res) => {
         updateData.email = normalizedEmail;
       }
     }
+    if (password != null && (typeof password !== 'string' || Buffer.byteLength(password, 'utf8') > 72)) {
+      return res.status(400).json({ message: 'Password must not exceed 72 UTF-8 bytes.' });
+    }
     if (password && password.trim() !== '') {
       updateData.password = await bcrypt.hash(password, 10);
     }
@@ -172,7 +178,7 @@ const updateUser = async (req, res) => {
     });
 
     const updatedUser = await Admin.findByPk(id, {
-      attributes: { exclude: ['password', 'otp_code', 'totp_secret'] },
+      attributes: { exclude: ['password', 'otp_code', 'otp_expires_at', 'totp_secret', 'login_challenge_hash', 'login_challenge_expires_at', 'login_challenge_attempts', 'totp_last_step'] },
       include: [{ model: Outlet, as: 'outlet', attributes: ['id', 'name', 'code'] }],
     });
 

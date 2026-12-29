@@ -22,6 +22,11 @@ async function run() {
     await migrate();
     await sequelize.sync();
     await migrate();
+    const authMigration = require('../src/migrations/20261230000000-auth-login-challenges');
+    const qi=sequelize.getQueryInterface();
+    for (const field of ['login_challenge_hash','login_challenge_expires_at','login_challenge_attempts','totp_last_step']) await qi.removeColumn('admins',field);
+    await authMigration.up(qi,require('sequelize').DataTypes);
+    await authMigration.up(qi,require('sequelize').DataTypes);
     for (const migration of ['20261119000000-create-salary-calculations', '20261119000001-create-salary-settings']) {
       await require('../src/migrations/' + migration).up(sequelize.getQueryInterface(), require('sequelize').DataTypes);
     }
@@ -33,7 +38,7 @@ async function run() {
       personal_email: 'reference@example.invalid', joining_date: '2025-01-01', assigned_outlet_id: 1 });
     await ContractType.create({ name: 'QA', code: 'TEST' });
     await Contract.create({ employee_id: 1, type_id: 1, start_date: '2025-01-01', code: 'REF', title: 'Reference', status: 'active' });
-    for (const script of ['salary-api.integration.cjs', 'payroll-workflow.integration.cjs']) {
+    for (const script of ['salary-api.integration.cjs', 'payroll-workflow.integration.cjs', 'auth-security.integration.cjs']) {
       const result = spawnSync(process.execPath, [require.resolve('./' + script)], { stdio: 'inherit' });
       assert.equal(result.status, 0, script);
     }

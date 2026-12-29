@@ -1,35 +1,20 @@
-import { useState, useRef, useEffect } from "react";
-import { useNavigate, useLocation, Link } from "react-router-dom";
+import { useState, useRef } from "react";
+import { useNavigate, Navigate, Link } from "react-router-dom";
 import { useToastStore } from "../../stores/toastStore";
 import { useAuthStore } from "../../stores/authStore";
 
 export function OTPVerificationPage() {
   const navigate = useNavigate();
-  const location = useLocation();
   const toast = useToastStore();
   const verifyOTP = useAuthStore((state) => state.verifyOTP);
-  const resendOTP = useAuthStore((state) => state.resendOTP);
-  const pendingEmail = useAuthStore((state) => state.pendingEmail);
+  const email = useAuthStore((state) => state.pendingEmail);
+  const challenge = useAuthStore((state) => state.pendingChallenge);
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const [isLoading, setIsLoading] = useState(false);
-  const [isResending, setIsResending] = useState(false);
   const [otpError, setOtpError] = useState(null);
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
-  const [timer, setTimer] = useState(60);
   const inputRefs = useRef([]);
-
-  const email = location.state?.email || pendingEmail || "your email";
-  const twoFaMethod = location.state?.twoFaMethod || "email";
-  const isTOTP = twoFaMethod === "totp";
-
-  // Countdown timer for resend
-  useEffect(() => {
-    if (timer > 0) {
-      const interval = setInterval(() => {
-        setTimer((prev) => prev - 1);
-      }, 1000);
-      return () => clearInterval(interval);
-    }
-  }, [timer]);
+  const submitting = useRef(false);
 
   const handleChange = (index, value) => {
     // Only allow numbers
@@ -44,15 +29,6 @@ export function OTPVerificationPage() {
       inputRefs.current[index + 1]?.focus();
     }
 
-    // Auto-submit when all digits entered
-    if (index === 5 && value) {
-      const completeOtp = [...newOtp];
-      completeOtp[5] = value.slice(-1);
-      const otpString = completeOtp.join("");
-      if (otpString.length === 6) {
-        setTimeout(() => handleVerify(otpString), 200);
-      }
-    }
   };
 
   const handleKeyDown = (index, event) => {
@@ -93,10 +69,6 @@ export function OTPVerificationPage() {
       const focusIndex = Math.min(pastedData.length, 5);
       inputRefs.current[focusIndex]?.focus();
 
-      // Auto-submit if complete
-      if (pastedData.length === 6) {
-        setTimeout(() => handleVerify(pastedData), 200);
-      }
     }
   };
 
@@ -108,6 +80,8 @@ export function OTPVerificationPage() {
       return;
     }
 
+    if (submitting.current) return;
+    submitting.current = true;
     setIsLoading(true);
     setOtpError(null);
 
@@ -116,30 +90,15 @@ export function OTPVerificationPage() {
       toast.success("Verification successful!");
       navigate(result.redirectTo);
     } catch (error) {
-      setOtpError(error.message || "Invalid verification code. Please try again.");
+      if (!useAuthStore.getState().pendingChallenge) {
+        toast.error(error.message || "Please sign in again.");
+        navigate("/login", { replace: true });
+      } else setOtpError(error.message || "Invalid verification code. Please try again.");
       setOtp(["", "", "", "", "", ""]);
       inputRefs.current[0]?.focus();
     } finally {
+      submitting.current = false;
       setIsLoading(false);
-    }
-  };
-
-  const handleResend = async () => {
-    if (timer > 0) return;
-
-    setIsResending(true);
-    setOtpError(null);
-
-    try {
-      await resendOTP(email);
-      setTimer(60);
-      toast.success(`New verification code sent to ${email}`);
-      setOtp(["", "", "", "", "", ""]);
-      inputRefs.current[0]?.focus();
-    } catch (error) {
-      toast.error(error.message || "Could not resend code. Please try again.");
-    } finally {
-      setIsResending(false);
     }
   };
 
@@ -147,6 +106,8 @@ export function OTPVerificationPage() {
     event.preventDefault();
     handleVerify();
   };
+
+  if (!challenge && !isAuthenticated) return <Navigate to="/login" replace />;
 
   return (
     <div className="min-h-screen px-4 py-8 md:px-10">
@@ -163,15 +124,15 @@ export function OTPVerificationPage() {
             </h1>
             <p className="mt-6 max-w-xl text-base leading-8 text-slate-300">
               Two-factor authentication adds an extra layer of security to your salon
-              management system. Verify your identity with a one-time code sent to
-              your device.
+              management system. Verify your identity with a one-time code from
+              your authenticator app.
             </p>
 
             <div className="mt-10 grid gap-4 md:grid-cols-3">
               {[
                 ["Enhanced Security", "2FA prevents unauthorized access even if your password is compromised."],
-                ["Easy Verification", "Receive codes via email or SMS. Quick and hassle-free authentication."],
-                ["Trusted Access", "Only verified devices can access your sensitive salon data."],
+                ["Easy Verification", "Use your authenticator app to generate your verification code."],
+                ["Trusted Access", "Your password and authenticator code are required when two-factor authentication is enabled."],
               ].map(([title, description]) => (
                 <div
                   key={title}
@@ -192,18 +153,9 @@ export function OTPVerificationPage() {
               Two-Factor Authentication
             </p>
             <h2 className="mt-4 text-4xl text-slate-900">Verify your identity</h2>
-            {isTOTP ? (
-              <p className="mt-4 text-sm leading-7 text-slate-600">
-                Open your authenticator app (Google Authenticator, Authy, etc.) and enter the{" "}
-                <span className="font-semibold text-slate-900">6-digit code</span> for Glowy Saloon.
-              </p>
-            ) : (
-              <p className="mt-4 text-sm leading-7 text-slate-600">
-                We've sent a 6-digit verification code to{" "}
-                <span className="font-semibold text-slate-900">{email}</span>. Enter the
-                code below to continue.
-              </p>
-            )}
+            <p className="mt-4 text-sm leading-7 text-slate-600">
+              Open your authenticator app and enter the <span className="font-semibold text-slate-900">6-digit code</span> for Glowy Saloon.
+            </p>
 
             <form className="mt-8" onSubmit={handleSubmit}>
               {/* OTP Input Fields */}
@@ -214,6 +166,7 @@ export function OTPVerificationPage() {
                     ref={(el) => (inputRefs.current[index] = el)}
                     type="text"
                     inputMode="numeric"
+                    aria-label={`Verification digit ${index + 1}`}
                     maxLength={1}
                     value={digit}
                     onChange={(e) => handleChange(index, e.target.value)}
@@ -224,29 +177,6 @@ export function OTPVerificationPage() {
                   />
                 ))}
               </div>
-
-              {/* Timer and Resend — email only */}
-              {!isTOTP && (
-                <div className="mt-6 text-center">
-                  {timer > 0 ? (
-                    <p className="text-sm text-slate-500">
-                      Resend code in{" "}
-                      <span className="font-semibold text-brand-700">
-                        {Math.floor(timer / 60)}:{String(timer % 60).padStart(2, "0")}
-                      </span>
-                    </p>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleResend}
-                      disabled={isResending}
-                      className="text-sm font-medium text-brand-700 transition-colors hover:text-brand-800 disabled:opacity-50"
-                    >
-                      {isResending ? "Sending..." : "Didn't receive it? Resend code"}
-                    </button>
-                  )}
-                </div>
-              )}
 
               {otpError ? (
                 <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
@@ -269,6 +199,7 @@ export function OTPVerificationPage() {
                   Wrong email?{" "}
                   <Link
                     to="/login"
+                    onClick={() => useAuthStore.setState({ pendingEmail: null, pendingChallenge: null })}
                     className="font-medium text-brand-700 transition-colors hover:text-brand-800"
                   >
                     Start over

@@ -12,14 +12,11 @@ const createTransporter = () => {
   });
 };
 
+const escapeHtml=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
 const sendOTPEmail = async (toEmail, adminName, otpCode) => {
   if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    console.log('\n========================================================');
-    console.log(`[DEV MODE] Email credentials not configured in .env.`);
-    console.log(`Sent OTP to: ${toEmail} (${adminName})`);
-    console.log(`Verification Code (OTP): ${otpCode}`);
-    console.log('========================================================\n');
-    return;
+    throw new Error('Verification email transport is not configured.');
   }
 
   const transporter = createTransporter();
@@ -36,12 +33,12 @@ const sendOTPEmail = async (toEmail, adminName, otpCode) => {
         </div>
         <div style="padding: 32px 40px;">
           <p style="color: #475569; font-size: 15px; line-height: 1.7; margin: 0 0 24px;">
-            Hi <strong style="color: #0f172a;">${adminName}</strong>,<br>
+            Hi <strong style="color: #0f172a;">${escapeHtml(adminName)}</strong>,<br>
             Use the code below to complete your sign-in. This code expires in <strong>10 minutes</strong>.
           </p>
           <div style="background: #f8fafc; border: 2px solid #e2e8f0; border-radius: 12px; padding: 24px; text-align: center; margin: 0 0 24px;">
             <p style="margin: 0 0 8px; font-size: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: 2px;">Verification Code</p>
-            <p style="margin: 0; font-size: 40px; font-weight: 700; color: #0f172a; letter-spacing: 12px; font-family: monospace;">${otpCode}</p>
+            <p style="margin: 0; font-size: 40px; font-weight: 700; color: #0f172a; letter-spacing: 12px; font-family: monospace;">${escapeHtml(otpCode)}</p>
           </div>
           <p style="color: #94a3b8; font-size: 13px; line-height: 1.6; margin: 0;">
             If you did not attempt to sign in, please ignore this email. Your account remains secure.
