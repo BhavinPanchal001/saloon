@@ -5,7 +5,7 @@ import { fetchStaff, fetchSettings, fetchPOSCatalogFromAPI, checkoutBillAPI, fet
 import { useAuthStore } from "../../stores/authStore";
 import { useToastStore } from "../../stores/toastStore";
 import { formatCurrency } from "../../utils/format";
-import { getAvailableUnits, getUnitAbbr, convertToBase } from "../../utils/unitConversion";
+import { getAvailableUnits, getUnitAbbr, convertToBase, formatStock } from "../../utils/unitConversion";
 import { InvoiceModal } from "./InvoiceModal";
 import { CustomerLastOrder } from "./components/CustomerLastOrder";
 import { TerminalSelectModal } from "./components/TerminalSelectModal";
@@ -1024,7 +1024,7 @@ export function POSPage() {
     // While editing, the server accounts for the invoice's original allocations before validating.
     if (selectedOutlet && !editingBillId) for (const [id, required] of requirements) {
       const available = stockByProductId[id] ?? 0;
-      if (required > available + 0.00001) errors.push({ lineId: id, itemName: productNameById[id] || id, type: "product", required, available, shortfall: required - available });
+      if (required > available + 0.00001) errors.push({ lineId: id, itemName: productNameById[id] || id, type: "product", product: productMasters.find(p => String(p.id) === id), required, available, shortfall: required - available });
     }
     return { errors, hasErrors: errors.length > 0 };
   }, [cart, stockByProductId, productNameById, selectedOutlet, productMasters, editingBillId]);
@@ -1687,7 +1687,7 @@ export function POSPage() {
                                 <span>{item.serviceCount} items · {item.duration} min</span>
                               ) : (
                                 <span className={currentStock <= 0 ? "text-rose-500 font-semibold" : ""}>
-                                  {currentStock} in stock
+                                  {formatStock(currentStock, item)} in stock
                                 </span>
                               )}
                               {item.barcode && <span className="font-mono text-[11px]">· {item.barcode}</span>}
@@ -2565,7 +2565,7 @@ export function POSPage() {
                 <div className="space-y-1 max-h-24 overflow-y-auto custom-scrollbar text-[11px]">
                   {stockErrors.map((error, idx) => (
                     <div key={idx}>
-                      <span className="font-semibold">{error.itemName}</span>: need {error.required}, have {error.available} (short {error.shortfall})
+                      <span className="font-semibold">{error.itemName}</span>: need {formatStock(error.required, error.product)}, have {formatStock(error.available, error.product)} (short {formatStock(error.shortfall, error.product)})
                     </div>
                   ))}
                 </div>

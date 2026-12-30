@@ -119,7 +119,7 @@ export function AuditHistoryModal({
       if (val === null || val === undefined) return '—';
       if (typeof val === 'object') return JSON.stringify(val);
       if (typeof val === 'boolean') return val ? 'Yes' : 'No';
-      if (key.toLowerCase().includes('price') || key.toLowerCase().includes('cost')) {
+      if (/price|cost/i.test(key) && Number.isFinite(Number(val))) {
         return formatCurrency(val);
       }
       if (key === 'operation' && typeof val === 'string') {
@@ -225,7 +225,13 @@ export function AuditHistoryModal({
 
                             {log.metadata && formatMetadata(log.metadata)}
 
-                            {formatChangedFields(log.changed_fields)}
+                            {entityType === 'outlet_product_price' ? (
+                              <div className="mt-1 font-medium">
+                                {log.old_values?.price != null ? formatCurrency(log.old_values.price) : 'Base price'}
+                                {' → '}
+                                {log.new_values?.price != null ? formatCurrency(log.new_values.price) : 'Base price'}
+                              </div>
+                            ) : formatChangedFields(log.changed_fields)}
                           </div>
                         </div>
                       </div>

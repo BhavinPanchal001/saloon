@@ -30,14 +30,15 @@ test('bill effort persists per line and package service across invoice edits', a
     const stylist = await Staff.create({first_name:'QA',last_name:'Stylist',phone:'9000000098',personal_email:'stylist@example.invalid',
       assigned_outlet_id:outlet.id,joining_date:'2025-01-01'}, {transaction});
     const serviceRule = await Service.create({service_name:'Haircut',price:20,commission_type:'percentage',commission_value:10},{transaction});
-    const staffIds = ['1', String(stylist.id)];
-    const staffEffort = [{ staffId: '1', percentage: 62.25 }, { staffId: staffIds[1], percentage: 37.75 }];
-    const packageEffort = [{ staffId: '1', percentage: 30 }, { staffId: staffIds[1], percentage: 70 }];
+    const lead = await Staff.create({first_name:'QA',last_name:'Lead',phone:'9000000097',personal_email:'lead@example.invalid',assigned_outlet_id:outlet.id,joining_date:'2025-01-01'},{transaction});
+    const staffIds = [String(lead.id), String(stylist.id)];
+    const staffEffort = [{ staffId: staffIds[0], percentage: 62.25 }, { staffId: staffIds[1], percentage: 37.75 }];
+    const packageEffort = [{ staffId: staffIds[0], percentage: 30 }, { staffId: staffIds[1], percentage: 70 }];
     const input = [
       { itemId: serviceRule.id, itemType: 'service', itemName: 'Haircut', qty: 1, price: 20, staffIds, staffEffort },
       { itemId: 1, itemType: 'package', itemName: 'Package', qty: 1, price: 30, includedServices: [
         { serviceId: 1, staffIds, staffEffort: packageEffort },
-        { serviceId: 2, staffIds: ['2'] },
+        { serviceId: 2, staffIds: [staffIds[1]] },
       ] },
     ];
 
@@ -52,7 +53,7 @@ test('bill effort persists per line and package service across invoice edits', a
 
     const edit = [
       { ...input[0], billLineId: service.id, staffEffort: undefined },
-      { ...input[1], billLineId: pack.id, includedServices: [{ serviceId: 1, staffIds }, { serviceId: 2, staffIds: ['2'] }] },
+      { ...input[1], billLineId: pack.id, includedServices: [{ serviceId: 1, staffIds }, { serviceId: 2, staffIds: [staffIds[1]] }] },
     ];
     await costs.applyBillLines(bill, edit, [service, pack], transaction);
     const [editedService, editedPack] = await readLines();
@@ -61,7 +62,7 @@ test('bill effort persists per line and package service across invoice edits', a
     assert.deepEqual(editedPack.included_services[0].staffEffort, packageEffort);
 
     const invalid = [{ ...input[1], includedServices: [{ serviceId: 1, staffIds, staffEffort: [
-      { staffId: '1', percentage: 29 }, { staffId: staffIds[1], percentage: 70 },
+      { staffId: staffIds[0], percentage: 29 }, { staffId: staffIds[1], percentage: 70 },
     ] }] }];
     await assert.rejects(() => costs.applyBillLines(bill, invalid, [editedService, editedPack], transaction), /must total 100%/);
     assert.deepEqual((await readLines())[1].included_services[0].staffEffort, packageEffort);

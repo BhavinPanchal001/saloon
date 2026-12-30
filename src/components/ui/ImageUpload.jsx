@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Upload, X, Image as ImageIcon, Plus } from 'lucide-react';
 
 export function ImageUpload({ 
@@ -10,7 +10,8 @@ export function ImageUpload({
   className = "",
   showPreview = true,
   multiple = false,
-  maxImages = 5
+  maxImages = 5,
+  onReadingChange
 }) {
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState("");
@@ -19,51 +20,51 @@ export function ImageUpload({
   // Handle both single image (string) and multiple images (array)
   const images = multiple ? (Array.isArray(value) ? value : []) : (value ? [value] : []);
 
-  const validateFile = (file) => {
-    if (!file.type.startsWith('image/')) {
-      setError('Please upload an image file');
-      return false;
-    }
-    
-    if (file.size > maxSize) {
-      setError(`File size must be less than ${Math.round(maxSize / 1024 / 1024)}MB`);
-      return false;
-    }
-
-    if (multiple && images.length >= maxImages) {
-      setError(`Maximum ${maxImages} images allowed`);
-      return false;
-    }
-    
-    setError('');
-    return true;
-  };
-
-  const handleFile = (file) => {
-    if (validateFile(file)) {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const newImageUrl = e.target.result;
-        if (multiple) {
-          onChange([...images, newImageUrl]);
-        } else {
-          onChange(newImageUrl);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleChange = (e) => {
-    const files = Array.from(e.target.files || []);
-    if (multiple) {
-      files.forEach(file => handleFile(file));
-    } else {
-      const file = files[0];
-      if (file) {
-        handleFile(file);
+  const [reading, setReading] = useState(false);
+  const busy = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const readImage = file => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reader.onabort = reject;
+    reader.readAsDataURL(file);
+  });
+  const handleFiles = async files => {
+    if (busy.current || !files.length) return;
+    busy.current = true;
+    setReading(true);
+    onReadingChange?.(true);
+    try {
+      const errors = new Set();
+      const limit = multiple ? Math.max(0, maxImages - images.length) : 1;
+      const valid = (multiple ? files : files.slice(0,1)).filter(file => {
+        if (!file.type.startsWith('image/')) errors.add('Please upload an image file');
+        else if (file.size > maxSize) errors.add(`File size must be less than ${Math.round(maxSize / 1024 / 1024)}MB`);
+        else return true;
+        return false;
+      });
+      if (valid.length > limit) errors.add(`Maximum ${maxImages} images allowed`);
+      const results = await Promise.allSettled(valid.slice(0,limit).map(readImage));
+      const urls = results.filter(result => result.status === 'fulfilled').map(result => result.value);
+      if (urls.length !== results.length) errors.add('Some images could not be read.');
+      if (!mounted.current) return;
+      if (urls.length) onChange(multiple ? [...images,...urls] : urls[0]);
+      setError([...errors].join(' '));
+    } finally {
+      busy.current = false;
+      if (mounted.current) {
+        setReading(false);
+        onReadingChange?.(false);
       }
     }
+  };
+  const handleChange = e => {
+    handleFiles(Array.from(e.target.files || []));
+    e.target.value = '';
   };
 
   const handleDrag = (e) => {
@@ -81,18 +82,11 @@ export function ImageUpload({
     e.stopPropagation();
     setDragActive(false);
     
-    const files = Array.from(e.dataTransfer.files || []);
-    if (multiple) {
-      files.forEach(file => handleFile(file));
-    } else {
-      const file = files[0];
-      if (file) {
-        handleFile(file);
-      }
-    }
+    handleFiles(Array.from(e.dataTransfer.files || []));
   };
 
   const removeImage = (index) => {
+    if (busy.current) return;
     if (multiple) {
       const newImages = images.filter((_, i) => i !== index);
       onChange(newImages);
@@ -182,6 +176,7 @@ export function ImageUpload({
         </div>
       )}
 
+      {reading && <p role="status">Reading images…</p>}
       {/* Upload area */}
       {showUploadArea && (
         <div
@@ -200,6 +195,7 @@ export function ImageUpload({
             ref={fileInputRef}
             type="file"
             accept={accept}
+            disabled={reading}
             multiple={multiple}
             onChange={handleChange}
             className="hidden"

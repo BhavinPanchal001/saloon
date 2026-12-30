@@ -1,5 +1,14 @@
 const express = require('express');
 const router = express.Router();
+const {authenticate,requirePermission} = require('../middleware/auth');
+router.use(authenticate, requirePermission('inventory:view'), (req,res,next) => {
+  if (req.user.customerId || req.user.userType === 'customer') return res.status(403).json({message:'Inventory access denied.'});
+  if (!['admin','super_admin'].includes(req.user.role)) {
+    if (!req.user.outlet_id) return res.status(403).json({message:'Inventory access denied.'});
+    req.inventoryOutlet = req.user.outlet_id;
+  }
+  next();
+});
 const auditLogController = require('../controllers/auditLogController');
 
 // Get audit logs with filtering and pagination

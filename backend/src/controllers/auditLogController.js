@@ -27,7 +27,7 @@ const getAuditLogs = async (req, res) => {
       entityId: entityId ? parseInt(entityId) : undefined,
       operation,
       userId: userId ? parseInt(userId) : undefined,
-      outletId: outletId ? parseInt(outletId) : undefined,
+      outletId: req.inventoryOutlet || (outletId ? parseInt(outletId) : undefined),
       productId: productId ? parseInt(productId) : undefined,
       referenceType,
       referenceId: referenceId ? parseInt(referenceId) : undefined,
@@ -77,11 +77,12 @@ const getEntityAuditTrail = async (req, res) => {
     const { entityType, entityId } = req.params;
     const { limit = 50, offset = 0, operation, startDate, endDate } = req.query;
 
-    if (!entityType || !entityId) {
+    if (!entityType || !/^[1-9]\d*$/.test(entityId) || !Number.isSafeInteger(Number(entityId))) {
       return res.status(400).json({ message: 'entityType and entityId are required.' });
     }
 
-    const result = await AuditService.getEntityAuditTrail(entityType, parseInt(entityId), {
+    const result = await AuditService.getEntityAuditTrail(entityType, Number(entityId), {
+      outletId: req.inventoryOutlet,
       operation,
       startDate: startDate ? new Date(startDate) : undefined,
       endDate: endDate ? new Date(endDate) : undefined,
@@ -121,7 +122,7 @@ const getInventoryAuditSummary = async (req, res) => {
       }
     };
 
-    if (outletId) where.outlet_id = parseInt(outletId);
+    if (req.inventoryOutlet || outletId) where.outlet_id = req.inventoryOutlet || Number(outletId);
     if (productId) where.product_id = parseInt(productId);
 
     // Get operation counts
@@ -206,7 +207,7 @@ const getStockMovementHistory = async (req, res) => {
       if (endDate) where.created_at[Op.lte] = new Date(endDate);
     }
 
-    if (outletId) where.outlet_id = parseInt(outletId);
+    if (req.inventoryOutlet || outletId) where.outlet_id = req.inventoryOutlet || Number(outletId);
     if (productId) where.product_id = parseInt(productId);
 
     const movements = await InventoryAuditLog.findAll({

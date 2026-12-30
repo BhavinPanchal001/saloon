@@ -1,7 +1,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const jwt = require('jsonwebtoken');
-const { sequelize, Product, UnitMaster, InventoryLot, Admin, Outlet, OutletInventory, Service, Package, PackageService, BillLineItem } = require('../src/models');
+const { sequelize, Staff, Product, UnitMaster, InventoryLot, Admin, Outlet, OutletInventory, Service, Package, PackageService, BillLineItem } = require('../src/models');
 process.env.THERMAL_PRINTER_ENABLED = 'false';
 process.env.WHATSAPP_ENABLED = 'false';
 let server, baseUrl, token, unit;
@@ -126,10 +126,11 @@ test('product edits preserve purchase, issue, mixed POS consumption, invoice sna
   assert.equal(card.unitMaster.conversionRatio, 1000);
   assert.ok(catalog.data.some(item => item.type === 'service' && item.id === service.id));
   assert.ok(catalog.data.some(item => item.type === 'package' && item.id === pack.id));
+  const staff = await Staff.create({first_name:'QA',last_name:'Product',phone:'9000000096',personal_email:'product-staff@example.invalid',assigned_outlet_id:outlet.id,joining_date:'2025-01-01'});
   const consumption = [{ productId: product.id, qty: 250, unit: 'secondary' }];
   const lines = [
     { itemId: product.id, itemType: 'product', itemName: product.item_name, qty: 1, price: 49.95, unit: 'pack' },
-    { itemId: service.id, itemType: 'service', staffIds:['1'], staffEffort:[{staffId:'1',percentage:100}], itemName: service.service_name, qty: 1, price: 20, productConsumption: consumption },
+    { itemId: service.id, itemType: 'service', staffIds:[String(staff.id)], staffEffort:[{staffId:String(staff.id),percentage:100}], itemName: service.service_name, qty: 1, price: 20, productConsumption: consumption },
     { itemId: pack.id, itemType: 'package', itemName: pack.package_name, qty: 1, price: 30,
       includedServices: [{ serviceId: service.id, serviceName: service.service_name, productConsumption: consumption }] },
   ];
@@ -192,4 +193,160 @@ test('existing inactive unit groups do not block saving valid products', async (
   assert.equal(edited.status, 200);
   assert.equal(edited.data.unit_master_id, oldUnit.id);
   assert.equal(Number(edited.data.central_stock), 2);
+});
+
+test('purchase edits and deletion reverse specific unused receipt lots and preserve replacement sale profit', async () => {
+  const outlet = await Outlet.findOne();
+  const product = await create({item_name:'Balm costing',opening_stock:0,unit_price:15});
+  const order = (qty,unitPrice) => ({supplierName:'QA',items:[{productId:product.id,qty,unitPrice}]});
+  const first = await api('POST','/purchase-orders',order(10,4.35));
+  assert.equal(first.status,201,JSON.stringify(first.data));
+  const path = '/purchase-orders/'+first.data.id;
+  const assertBalance = async n => {
+    assert.equal(Number((await Product.findByPk(product.id)).central_stock),n);
+    assert.equal(Number(await InventoryLot.sum('remaining_qty',{where:{product_id:product.id,location_id:0}})),n);
+  };
+  assert.equal((await api('PUT',path,order(12,4.35))).status,200);
+  await assertBalance(12);
+  assert.equal((await api('DELETE',path)).status,200);
+  await assertBalance(0);
+  const second = await api('POST','/purchase-orders',order(5,9.75));
+  assert.equal(second.status,201);
+  assert.equal((await api('POST','/outlet-inventory/issue',{outletId:outlet.id,productId:product.id,qty:2})).status,201);
+  const sale = await api('POST','/pos/checkout',{outletId:outlet.id,paymentMethod:'Cash',
+    lineItems:[{itemId:product.id,itemType:'product',itemName:product.item_name,qty:1,price:15,unit:'pack'}],
+    paymentDetails:[{paymentMode:'cash',amount:15}],tax:0,sendWhatsApp:false});
+  assert.equal(sale.status,201,JSON.stringify(sale.data));
+  const line = await BillLineItem.findOne({where:{bill_id:sale.data.id}});
+  assert.equal(Number(line.cost_total),9.75);
+  assert.equal(Number(line.price)-Number(line.cost_total),5.25);
+  assert.equal((await api('DELETE','/purchase-orders/'+second.data.id)).status,400);
+  await assertBalance(3);
+});
+
+test('consumed receipt cannot be edited or deleted even with other stock, but metadata can change', async () => {
+  const outlet=await Outlet.findOne();
+  const product=await create({opening_stock:0});
+  const order=qty=>({supplierName:'QA',items:[{productId:product.id,qty,unitPrice:6.25}]});
+  const first=await api('POST','/purchase-orders',order(8));
+  assert.equal(first.status,201);
+  const path='/purchase-orders/'+first.data.id;
+  assert.equal((await api('POST','/outlet-inventory/issue',{outletId:outlet.id,productId:product.id,qty:3})).status,201);
+  assert.equal((await api('DELETE',path)).status,400);
+  assert.equal(Number((await Product.findByPk(product.id)).central_stock),5);
+  assert.equal((await api('POST','/purchase-orders',order(9))).status,201);
+  assert.equal((await api('PUT',path,order(5))).status,400);
+  assert.equal((await api('DELETE',path)).status,400);
+  assert.equal((await api('PUT',path,{...order(8),notes:'metadata only'})).status,200);
+  assert.equal(Number((await Product.findByPk(product.id)).central_stock),14);
+  assert.equal((await api('GET',path)).data.items[0].qty,8);
+});
+
+test('invalid transfer inputs do not move stock or silently ignore an invalid price', async () => {
+  const outlet=await Outlet.findOne();
+  const product=await create({opening_stock:8});
+  const ref={outletId:outlet.id,productId:product.id};
+  for(const qty of [undefined,'',' ',null,0,-1,true]) assert.equal((await api('POST','/outlet-inventory/issue',{...ref,qty})).status,400);
+  for(const sellingPrice of [-2,'2.555',null,true]) assert.equal((await api('POST','/outlet-inventory/issue',{...ref,qty:3,sellingPrice})).status,400);
+  assert.equal(Number((await Product.findByPk(product.id)).central_stock),8);
+  assert.equal(await OutletInventory.count({where:{product_id:product.id}}),0);
+});
+
+test('price history identifies the actual product/outlet price row; archived stock and prices retain their status', async () => {
+  const first=await Outlet.findOne();
+  const second=await Outlet.create({code:'PRICE-QA',name:'Price test',city:'Test'});
+  const a=await create({unit_price:26.75,opening_stock:2}),b=await create({unit_price:12});
+  const path='/outlet-inventory/prices';
+  const save=(outletId,productId,price)=>api('POST',path,{outletId,productId,price});
+  assert.equal((await save(first.id,b.id,14.35)).status,200);
+  const saved=await save(second.id,a.id,28.95);
+  assert.equal(saved.status,200);
+  const updated=await save(second.id,a.id,29.15);
+  assert.equal(updated.data.data.id,saved.data.data.id);
+  const audit='/audit-logs/entity/outlet_product_price/';
+  assert.equal((await api('GET',audit+second.id+'-'+a.id)).status,400);
+  const logs=(await api('GET',audit+saved.data.data.id)).data.data;
+  assert.equal(logs.length,2);
+  assert.ok(logs.every(log=>log.outlet_id===second.id&&log.product_id===a.id&&log.user_id));
+  assert.equal(Number(logs.find(log=>log.operation==='UPDATE').new_values.price),29.15);
+  assert.equal((await api('POST','/outlet-inventory/issue',{outletId:second.id,productId:a.id,qty:1})).status,201);
+  await request('DELETE','/'+a.id);
+  assert.equal((await api('GET',path+'?productId='+a.id)).data[0].Product.status,'inactive');
+  const stock=(await api('GET','/outlet-inventory?outletId='+second.id)).data;
+  assert.equal(stock.find(row=>row.product_id===a.id).Product.status,'inactive');
+  assert.equal((await save(second.id,a.id,101)).status,400);
+});
+
+test('outlet overrides for services and packages apply to POS and revert independently, including zero', async () => {
+  const outlet=await Outlet.findOne();
+  const service=await Service.create({service_name:'Price test',price:40,commission_type:'fixed',commission_value:2});
+  const pack=await Package.create({package_code:'PRICES-TEST',package_name:'Price pack',price:80});
+  const path='/outlet-inventory/prices';
+  const getPrice=async(type,id)=>(await api('GET','/pos/catalog?outletId='+outlet.id)).data.find(item=>item.type===type&&item.id===id).price;
+  for(const [type,id,base] of [['service',service.id,40],['package',pack.id,80]]) {
+    for(const price of [0,56.50]){
+      const result=await api('POST',path,{type,outletId:outlet.id,[type+'Id']:id,price});
+      assert.equal(result.status,200,JSON.stringify(result.data));
+      assert.equal(await getPrice(type,id),price);
+    }
+    const rows=(await api('GET',path+'?type=all')).data;
+    assert.ok(rows.some(row=>row.type===type&&row[type+'_id']===id&&Number(row.price)===56.5));
+    assert.equal((await api('DELETE',path+'/'+outlet.id+'/'+id+'?type='+type)).status,200);
+    assert.equal(await getPrice(type,id),base);
+  }
+});
+
+test('manager stock and price history are limited to the assigned outlet', async () => {
+  const own=await Outlet.findOne();
+  const other=await Outlet.create({code:'SCOPE-QA',name:'Other location',city:'Test'});
+  const product=await create({opening_stock:10});
+  const manager=await Admin.create({name:'Manager',email:'manager-scope@example.invalid',password:'unused-test-fixture',role:'manager',outlet_id:own.id});
+  const bearer=jwt.sign({id:manager.id,role:'manager',userType:'admin',outlet_id:own.id,permissions:['inventory:view']},process.env.JWT_SECRET);
+  const access=async path=>{
+    const res=await fetch(baseUrl.replace(/\/products$/,'')+path,{headers:{Authorization:'Bearer '+bearer}});
+    assert.equal(res.status,200);
+    return res.json();
+  };
+  for(const [outlet,price] of [[own,10],[other,20]]){
+    assert.equal((await api('POST','/outlet-inventory/issue',{outletId:outlet.id,productId:product.id,qty:1,sellingPrice:price})).status,201);
+  }
+  const path='/outlet-inventory/prices?productId='+product.id;
+  const all=(await api('GET',path)).data;
+  assert.equal(all.length,2);
+  const stock=await access('/outlet-inventory?outletId='+other.id);
+  assert.ok(stock.length&&stock.every(row=>row.outlet_id===own.id));
+  const prices=await access(path+'&outletId='+other.id);
+  assert.equal(prices.length,1);assert.equal(Number(prices[0].price),10);
+  for(const price of all) {
+    const audit=await access('/audit-logs/entity/outlet_product_price/'+price.id);
+    assert.equal(audit.data.length,price.outlet_id===own.id?1:0);
+  }
+});
+
+test('multi-product receipt reversal failure rolls back the entire transaction', async () => {
+  const outlet=await Outlet.findOne();
+  const a=await create({opening_stock:0}),b=await create({opening_stock:0});
+  const order=await api('POST','/purchase-orders',{supplierName:'Atomic QA',items:[{productId:a.id,qty:8,unitPrice:4},{productId:b.id,qty:8,unitPrice:6}]});
+  assert.equal(order.status,201);
+  await api('POST','/outlet-inventory/issue',{outletId:outlet.id,productId:b.id,qty:3});
+  assert.equal((await api('DELETE','/purchase-orders/'+order.data.id)).status,400);
+  for(const [product,expected] of [[a,8],[b,5]]){
+    assert.equal(Number((await Product.findByPk(product.id)).central_stock),expected);
+    assert.equal(Number(await InventoryLot.sum('remaining_qty',{where:{product_id:product.id,location_id:0}})),expected);
+  }
+});
+
+test('the intentional authorized out-of-stock checkout option still works, unlike unsafe receipt reversal', async () => {
+  const outlet=await Outlet.findOne();
+  const product=await create({opening_stock:1,opening_unit_cost:5,unit_price:10});
+  assert.equal((await api('POST','/outlet-inventory/issue',{outletId:outlet.id,productId:product.id,qty:1})).status,201);
+  const sale={outletId:outlet.id,paymentMethod:'Cash',
+    lineItems:[{itemId:product.id,itemType:'product',itemName:product.item_name,qty:2,price:10,unit:'pack'}],
+    paymentDetails:[{paymentMode:'cash',amount:20}],tax:0,sendWhatsApp:false};
+  const stock=async()=>Number((await OutletInventory.findOne({where:{outlet_id:outlet.id,product_id:product.id}})).current_stock);
+  assert.equal((await api('POST','/pos/checkout',{...sale,allowOutOfStockCheckout:false})).status,400);
+  assert.equal(await stock(),1);
+  assert.equal((await api('POST','/pos/checkout',{...sale,allowOutOfStockCheckout:true})).status,201);
+  assert.equal(await stock(),-1);
+  assert.equal(Number((await Product.findByPk(product.id)).central_stock),0);
 });

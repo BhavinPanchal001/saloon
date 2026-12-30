@@ -272,7 +272,7 @@ export function ProductSaleHistoryPage() {
         items={[
           { label: "Base Price", value: formatCurrency(product.unitPrice), tone: "accent" },
           { label: "Central Stock", value: centralStockDisplay, tone: "success" },
-          { label: "Issued to Outlets", value: issuedStockDisplay, tone: "warning" },
+          { label: isAdmin ? "Issued to Outlets" : "This Outlet", value: issuedStockDisplay, tone: "warning" },
           { label: "Transactions", value: filteredHistory.length },
         ]}
       />
@@ -439,7 +439,7 @@ export function ProductSaleHistoryPage() {
                 <span className="font-semibold tabular-nums">{centralStockDisplay}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[var(--ui-muted)]">Issued to Outlets</span>
+                <span className="text-[var(--ui-muted)]">{isAdmin ? "Issued to Outlets" : "This Outlet"}</span>
                 <span className="font-semibold tabular-nums">{issuedStockDisplay}</span>
               </div>
             </div>

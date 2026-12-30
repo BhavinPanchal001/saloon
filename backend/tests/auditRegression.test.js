@@ -1,6 +1,6 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { sequelize, Product, Outlet, Bill, InventoryLot, OutletInventory, UnitMaster } = require('../src/models');
+const { sequelize, Service, Staff, Product, Outlet, Bill, InventoryLot, OutletInventory, UnitMaster } = require('../src/models');
 const costs = require('../src/services/inventoryCostService');
 after(() => sequelize.close());
 async function fixture(transaction) {
@@ -8,6 +8,11 @@ async function fixture(transaction) {
   const product = await Product.create({ item_name: 'Audit rollback product', barcode: `AUDIT-${Date.now()}-${Math.random()}`, unit_price: 200, central_stock: 0 }, { transaction });
   const bill = await Bill.create({ bill_number: `AUDIT-${Date.now()}-${product.id}`, outlet_id: outlet.id }, { transaction });
   return { product, outlet, bill };
+}
+async function serviceFixture(bill, transaction) {
+  const service = await Service.create({service_name:'Audit treatment',price:20,commission_type:'fixed',commission_value:2},{transaction});
+  const staff = await Staff.create({first_name:'QA',last_name:'Audit',phone:'9000000091',personal_email:'audit-staff@example.invalid',assigned_outlet_id:bill.outlet_id,joining_date:'2025-01-01'},{transaction});
+  return {itemId:service.id,itemType:'service',staffIds:[String(staff.id)],staffEffort:[{staffId:String(staff.id),percentage:100}]};
 }
 test('increasing a sold quantity must not reprice original units from another lot', async () => {
   const transaction = await sequelize.transaction();
@@ -29,7 +34,7 @@ test('zero product consumption is valid and does not invalidate a service sale',
   const transaction = await sequelize.transaction();
   try {
     const { product, bill } = await fixture(transaction);
-    const [line] = await costs.applyBillLines(bill, [{ itemId: 1, itemType: 'service', staffIds:['1'], staffEffort:[{staffId:'1',percentage:100}], itemName: 'No material used', qty: 1, price: 20,
+    const [line] = await costs.applyBillLines(bill, [{ ...await serviceFixture(bill, transaction), itemName: 'No material used', qty: 1, price: 20,
       productConsumption: [{ productId: product.id, qty: 0, unit: 'primary' }] }], [], transaction);
     assert.equal(Number(line.cost_total), 0);
   } finally { if (!transaction.finished) await transaction.rollback(); }
@@ -51,7 +56,7 @@ test('material conversion snapshots survive service quantity edits after unit ch
     await product.update({ unit_master_id: unit.id }, { transaction });
     await costs.addLot({ productId: product.id, locationId: outlet.id, quantity: 1, unitCost: 100, source: `audit-service:${product.id}` }, transaction);
     await costs.changeBalance(product, outlet.id, 1, transaction);
-    const input = { itemId: 1, itemType: 'service', staffIds:['1'], staffEffort:[{staffId:'1',percentage:100}], itemName: 'Treatment', qty: 1, price: 200, productConsumption: [{ productId: product.id, qty: 100, unit: 'secondary' }] };
+    const input = { ...await serviceFixture(bill, transaction), itemName: 'Treatment', qty: 1, price: 200, productConsumption: [{ productId: product.id, qty: 100, unit: 'secondary' }] };
     const [line] = await costs.applyBillLines(bill, [input], [], transaction);
     await unit.update({ conversion_ratio: 100 }, { transaction });
     const [edited] = await costs.applyBillLines(bill, [{ ...input, billLineId: line.id, qty: 2, productConsumption: [{ productId: product.id, qty: 200, unit: 'secondary' }] }], [line], transaction);

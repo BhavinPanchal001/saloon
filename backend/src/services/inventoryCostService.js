@@ -312,12 +312,28 @@ async function applyBillLines(bill, items, oldLines, transaction, options = {}) 
   await BillLineItem.destroy({ where: { bill_id: bill.id }, transaction });
   return BillLineItem.bulkCreate(records, { transaction });
 }
-async function receivePurchase(item, transaction) {
+// Only reverse the receipt's own unused lot. Stock issued or sold cannot
+// be replaced with another receipt's balance or lose its historical cost.
+async function reversePurchase(items, products, transaction) {
+  for (const item of items) {
+    const product = products.get(Number(item.product_id));
+    const lot = await InventoryLot.findOne({
+      where: { source_key: `po-item:${item.id}`, product_id: item.product_id, location_id: 0 },
+      ...updateLock(transaction),
+    });
+    if (!lot || !product || !D(lot.remaining_qty).eq(item.qty) || D(product.central_stock).lt(item.qty)) {
+      invalid(`Cannot reverse ${item.product_name}: the receipt is missing or stock has already been issued. Keep the original order and make a stock correction.`);
+    }
+    await consume(product, 0, item.qty, `po-reversal:${item.id}`, transaction, false, [lot.id]);
+  }
+}
+
+async function receivePurchase(item, transaction, receivedAt) {
   const products = await lockProducts([item.product_id], transaction);
   const product = products.get(Number(item.product_id));
   const source = `po-item:${item.id}`;
   if (await InventoryLot.findOne({ where: { source_key: source }, transaction })) return;
-  await addLot({ productId: product.id, quantity: item.qty, unitCost: item.unit_price, source }, transaction);
+  await addLot({ productId: product.id, quantity: item.qty, unitCost: item.unit_price, source, receivedAt }, transaction);
   await changeBalance(product, 0, item.qty, transaction);
 }
 async function transfer(product, outletId, quantity, issueId, transaction) {
@@ -393,4 +409,4 @@ async function restockReturnedProduct({ bill, line, previousQty, returnedQty, pr
 }
 
 function saleSnapshot(line) { return { barcode: line.barcode, baseQty: line.base_qty === null ? null : Number(line.base_qty) }; }
-module.exports = { D, qty, money, positive, baseQuantity, signature, lockProducts, addLot, consume, changeBalance, applyBillLines, receivePurchase, transfer, adjustOpening, saleSnapshot, restockReturnedProduct, invalid, numeric, validateLines };
+module.exports = { D, qty, money, positive, baseQuantity, signature, lockProducts, addLot, consume, changeBalance, applyBillLines, receivePurchase, reversePurchase, transfer, adjustOpening, saleSnapshot, restockReturnedProduct, invalid, numeric, validateLines };

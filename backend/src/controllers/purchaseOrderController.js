@@ -1,3 +1,4 @@
+const updateLock = require("../utils/updateLock");
 const costs = require("../services/inventoryCostService");
 const { Op } = require('sequelize');
 const { sequelize } = require('../models/db');
@@ -379,7 +380,7 @@ const approve = async (req, res) => {
 const receive = async (req, res) => {
   const t = await sequelize.transaction();
   try {
-    await PurchaseOrder.findByPk(req.params.id, { transaction: t, lock: t.LOCK.UPDATE });
+    await PurchaseOrder.findByPk(req.params.id, updateLock(t));
     const po = await PurchaseOrder.findByPk(req.params.id, {
       include: [{ model: PurchaseOrderItem, as: 'items' }],
       transaction: t,
@@ -461,10 +462,7 @@ const update = async (req, res) => {
     const payment = typeof body.payment === 'string' ? JSON.parse(body.payment) : body.payment;
     const poId = req.params.id;
 
-    const po = await PurchaseOrder.findByPk(poId, {
-      include: [{ model: PurchaseOrderItem, as: 'items' }],
-      transaction: t,
-    });
+    const po = await PurchaseOrder.findByPk(poId, updateLock(t));
     if (!po) { await t.rollback(); return res.status(404).json({ message: 'Purchase order not found.' }); }
 
     if (!supplierName || !supplierName.trim()) {
@@ -482,27 +480,9 @@ const update = async (req, res) => {
       return res.status(400).json({ message: 'taxRate cannot exceed 100.' });
     }
 
-    // If PO was received, reverse the stock changes from old items
-    if (po.status === 'received') {
-      for (const oldItem of po.items) {
-        await Product.increment(
-          { central_stock: -oldItem.qty },
-          { where: { id: oldItem.product_id }, transaction: t }
-        );
-      }
-    }
-
-    // Delete old items
-    await PurchaseOrderItem.destroy({ where: { purchase_order_id: poId }, transaction: t });
-
-    // Validate product IDs and create new items
-    const productIds = [...new Set(items.map((i) => Number(i.productId)))];
-    const products = [...(await costs.lockProducts(productIds, t)).values()];
-    if (products.length !== productIds.length) {
-      await t.rollback();
-      return res.status(400).json({ message: 'One or more product IDs are invalid.' });
-    }
-    const productMap = Object.fromEntries(products.map((p) => [p.id, p]));
+    const previous = await PurchaseOrderItem.findAll({ where: { purchase_order_id: poId }, ...updateLock(t) });
+    const products = await costs.lockProducts([...previous.map(item => item.product_id), ...items.map(item => item.productId)], t);
+    const productMap = Object.fromEntries(products);
 
     // Calculate new totals
     let subtotal = 0;
@@ -546,17 +526,23 @@ const update = async (req, res) => {
       ...(req.file ? { attachment_path: `po-attachments/${req.file.filename}` } : {}),
     }, { transaction: t });
 
-    // Create new items
-    await PurchaseOrderItem.bulkCreate(itemRows, { transaction: t });
-
-    // If PO was received, apply stock changes for new items
-    if (po.status === 'received') {
-      for (const item of itemRows) {
-        await Product.increment(
-          { central_stock: item.qty },
-          { where: { id: item.product_id }, transaction: t }
-        );
-      }
+    // Keep unchanged receipts intact, including on supplier/payment-only edits.
+    const removed = [...previous];
+    const added = [];
+    for (const row of itemRows) {
+      const index = removed.findIndex(old => Number(old.product_id) === row.product_id
+        && costs.D(old.qty).eq(row.qty) && costs.D(old.unit_price).eq(row.unit_price)
+        && costs.D(old.line_total).eq(row.line_total));
+      if (index < 0) added.push(row);
+      else removed.splice(index, 1);
+    }
+    if (removed.length) {
+      if (po.status === 'received') await costs.reversePurchase(removed, products, t);
+      await PurchaseOrderItem.destroy({ where: { id: removed.map(item => item.id) }, transaction: t });
+    }
+    for (const row of added) {
+      const item = await PurchaseOrderItem.create(row, { transaction: t });
+      if (po.status === 'received') await costs.receivePurchase(item, t, po.received_at || po.createdAt);
     }
 
     // Handle payments - delete old ones and create new if provided, or delete all if disabled
@@ -634,9 +620,9 @@ const update = async (req, res) => {
     });
     return res.json(toResponse(updated));
   } catch (err) {
-    await t.rollback();
+    if (!t.finished) await t.rollback();
     console.error(err);
-    return res.status(500).json({ message: err.message || 'Server error.' });
+    return res.status(err.status || 500).json({ message: err.status ? err.message : 'Server error.' });
   }
 };
 
@@ -645,20 +631,13 @@ const remove = async (req, res) => {
   try {
     const poId = req.params.id;
 
-    const po = await PurchaseOrder.findByPk(poId, {
-      include: [{ model: PurchaseOrderItem, as: 'items' }],
-      transaction: t,
-    });
+    const po = await PurchaseOrder.findByPk(poId, updateLock(t));
     if (!po) { await t.rollback(); return res.status(404).json({ message: 'Purchase order not found.' }); }
 
-    // If PO was received, reverse stock changes
     if (po.status === 'received') {
-      for (const item of po.items) {
-        await Product.increment(
-          { central_stock: -item.qty },
-          { where: { id: item.product_id }, transaction: t }
-        );
-      }
+      const items = await PurchaseOrderItem.findAll({ where: { purchase_order_id: poId }, ...updateLock(t) });
+      const products = await costs.lockProducts(items.map(item => item.product_id), t);
+      await costs.reversePurchase(items, products, t);
     }
 
     // Delete payments (cascade will delete payment details)
@@ -673,7 +652,7 @@ const remove = async (req, res) => {
     await t.commit();
     return res.json({ message: 'Purchase order deleted successfully.' });
   } catch (err) {
-    await t.rollback();
+    if (!t.finished) await t.rollback();
     console.error(err);
     return res.status(err.status || 500).json({ message: err.status ? err.message : 'Server error.' });
   }

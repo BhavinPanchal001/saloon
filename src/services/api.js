@@ -488,6 +488,7 @@ export const fetchOutletInventoryFromAPI = async (params = {}) => {
     outletName: item.Outlet?.name || '',
     productId: item.product_id,
     itemName: item.Product?.item_name || '',
+    archived: item.Product?.status === "inactive",
     unitPrice: Number(item.Product?.unit_price || 0),
     unitMasterId: item.Product?.unit_master_id,
     currentStock: Number(item.current_stock || 0),
@@ -529,14 +530,16 @@ export const fetchOutletProductPricesFromAPI = async (params = {}) => {
     headers: authHeaders(),
   });
   const data = await handleResponse(res);
-  // Backend only returns product prices for now - map to expected format
   return data.map((item) => ({
     id: item.id,
-    type: 'product',
+    type: item.type || 'product',
     outletId: item.outlet_id,
     productId: item.product_id,
-    itemName: item.Product?.item_name || '',
-    basePrice: Number(item.Product?.unit_price || 0),
+    serviceId: item.service_id,
+    packageId: item.package_id,
+    archived: (item.Product ?? item.Service ?? item.Package)?.status === 'inactive',
+    itemName: item.Product?.item_name ?? item.Service?.service_name ?? item.Package?.package_name ?? '',
+    basePrice: Number(item.Product?.unit_price ?? item.Service?.price ?? item.Package?.price ?? 0),
     price: Number(item.price || 0),
     createdAt: item.created_at,
     updatedAt: item.updated_at,
@@ -554,8 +557,7 @@ export const saveOutletProductPriceAPI = async (payload) => {
 
 export const deleteOutletProductPriceAPI = async (outletId, itemId, type = 'product') => {
   // type can be 'product', 'service', or 'package'
-  // Backend currently only supports product prices
-  const res = await fetch(`${API_BASE}/outlet-inventory/prices/${outletId}/${itemId}`, {
+  const res = await fetch(`${API_BASE}/outlet-inventory/prices/${outletId}/${itemId}?type=${encodeURIComponent(type)}`, {
     method: "DELETE",
     headers: authHeaders(),
   });

@@ -135,3 +135,11 @@ export const formatWithConversion = (qty, unitMaster, unitRole) => {
   const baseDisplay = formatUnitDisplay(baseQty, unitMaster, "primary");
   return `${display} (= ${baseDisplay})`;
 };
+
+// Inventory stock is stored in primary units.
+export const formatStock = (baseQty, product) => {
+  const master = product?.unitMaster;
+  if (!master) return `${Number(Number(baseQty).toFixed(4))} units`;
+  const role = product.consumptionUnit || "primary";
+  return formatUnitDisplay(convertFromBase(baseQty, master.conversionRatio, role), master, role);
+};

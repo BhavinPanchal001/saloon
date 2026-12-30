@@ -1,5 +1,5 @@
 import { useConfirm } from "../../components/ui/ConfirmProvider";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { X, ArrowLeftRight, Pencil, Trash2, Tag, Images, ChevronLeft, ChevronRight, Scissors, ShoppingBag, Barcode } from "lucide-react";
 import { PageHeader } from "../../components/ui/PageHeader";
@@ -26,7 +26,7 @@ import {
 } from "../../services/api";
 import { useAuthStore } from "../../stores/authStore";
 import { formatCurrency } from "../../utils/format";
-import { getAvailableUnits, getUnitAbbr, convertToBase, convertFromBase } from "../../utils/unitConversion";
+import { getAvailableUnits, getUnitAbbr, convertToBase, convertFromBase, formatStock } from "../../utils/unitConversion";
 
 import { generateProductBarcode } from "../../utils/barcodeLabels";
 import { BarcodePrintModal } from "./components/BarcodePrintModal";
@@ -61,7 +61,7 @@ const initialIssueForm = {
 };
 
 const initialOutletPriceForm = {
-  type: "service",
+  type: "product",
   outletId: "",
   serviceId: "",
   packageId: "",
@@ -97,6 +97,7 @@ export function InventoryPage() {
   const [editingOutletPrice, setEditingOutletPrice] = useState(null);
   const [productForm, setProductForm] = useState(initialProductForm);
   const [poForm, setPoForm] = useState(initialPoForm);
+  const [readingImages, setReadingImages] = useState(false);
   const [issueForm, setIssueForm] = useState(initialIssueForm);
   const [outletPriceForm, setOutletPriceForm] = useState(initialOutletPriceForm);
   const [feedback, setFeedback] = useState("");
@@ -124,7 +125,9 @@ export function InventoryPage() {
     setAuditModalOpen(true);
   };
 
+  const latestLoad = useRef(0);
   const loadInventoryPage = async () => {
+    const request = ++latestLoad.current;
     try {
       const [productList, inventoryItems, outletList, unitMasters, serviceList, packageList, priceList] = await Promise.all([
         fetchProductsFromAPI({ status: 'active' }),
@@ -133,41 +136,23 @@ export function InventoryPage() {
         fetchUnitMastersFromAPI({ status: 'active' }),
         fetchServicesFromAPI(),
         fetchPackagesFromAPI(),
-        fetchOutletProductPricesFromAPI(),
+        fetchOutletProductPricesFromAPI(isAdmin ? {type:"all"} : {outletId: scopedOutletId}),
       ]);
 
-      console.log('[Inventory] Loaded outlets:', outletList);
-
-      // Calculate issued stock for each product
-      console.log('[Inventory] Inventory items structure:', inventoryItems);
-      console.log('[Inventory] Products structure:', productList);
-      
-      const productsWithIssuedStock = productList.map(product => {
-        const matchingItems = inventoryItems.filter(item => item.productId === product.id);
-        console.log(`[Inventory] Product ${product.id} (${product.itemName}) - matching inventory items:`, matchingItems);
-        
-        const issuedStock = matchingItems
-          .reduce((total, item) => {
-            console.log(`[Inventory] Item details:`, {
-              productId: item.productId,
-              currentStock: item.currentStock,
-              currentStockType: typeof item.currentStock,
-              parsedValue: parseFloat(item.currentStock)
-            });
-            return total + (parseFloat(item.currentStock) || 0);
-          }, 0);
-        
-        console.log(`[Inventory] Product ${product.id} (${product.itemName}) - calculated issuedStock:`, issuedStock);
-        
-        return {
-          ...product,
-          issuedStock,
-          totalNetworkStock: product.centralStock + issuedStock
-        };
-      });
-
-      setProductMasters(productsWithIssuedStock);
-      setInventory(inventoryItems);
+      if (request !== latestLoad.current) return;
+      const issuedByProduct = new Map();
+      for (const item of inventoryItems) {
+        issuedByProduct.set(item.productId, (issuedByProduct.get(item.productId) || 0) + Number(item.currentStock));
+      }
+      setProductMasters(productList.map(product => {
+        const issuedStock = Number((issuedByProduct.get(product.id) || 0).toFixed(4));
+        return {...product, issuedStock, totalNetworkStock: Number((product.centralStock + issuedStock).toFixed(4))};
+      }));
+      const overrides = new Map(priceList.filter(row => row.type === 'product')
+        .map(row => [`${row.outletId}:${row.productId}`, row.price]));
+      setInventory(inventoryItems.map(row => ({
+        ...row, unitPrice: overrides.get(`${row.outletId}:${row.productId}`) ?? row.unitPrice,
+      })));
       setOutlets(outletList || []);
       setUnitMasterList(unitMasters.map((u) => ({
         id: u.id,
@@ -183,26 +168,27 @@ export function InventoryPage() {
       setPackagesList(packageList);
       setOutletPrices(priceList);
     } catch (err) {
+      if (request !== latestLoad.current) return;
       console.error('[Inventory] Failed to load data:', err);
       setErrorMessage('Failed to load inventory data: ' + (err.message || 'Unknown error'));
     }
   };
 
   useEffect(() => {
-    if (user) {
-      loadInventoryPage();
-    }
+    if (!user) return;
+    loadInventoryPage();
+    window.addEventListener("focus", loadInventoryPage);
+    return () => {
+      latestLoad.current++;
+      window.removeEventListener("focus", loadInventoryPage);
+    };
   }, [isAdmin, user]);
 
-  useEffect(() => {
-    if (outlets.length > 0) {
-      const defaultOutletId = isAdmin ? outlets[0].id : user?.outlet_id || outlets[0].id;
-      setIssueForm((current) => ({
-        ...current,
-        outletId: defaultOutletId,
-      }));
-    }
-  }, [outlets, isAdmin, user?.outlet_id]);
+  const closeIssue = () => {
+    setIssueForm(initialIssueForm);
+    setIsIssueModalOpen(false);
+    setErrorMessage("");
+  };
 
   const outletNameById = useMemo(
     () => Object.fromEntries(outlets.map((outlet) => [outlet.id, outlet.name])),
@@ -252,6 +238,7 @@ export function InventoryPage() {
       productMeasureUnit: item.productMeasureUnit || "primary",
       images: Array.isArray(item.images) ? item.images : [],
     });
+    setReadingImages(false);
     setIsEditProductModalOpen(true);
   };
 
@@ -435,13 +422,13 @@ export function InventoryPage() {
 
   const outletPriceFormBasePrice = useMemo(() => {
     if (outletPriceForm.type === "service") {
-      return servicesList.find((s) => s.id === outletPriceForm.serviceId)?.price || 0;
+      return servicesList.find((s) => String(s.id) === String(outletPriceForm.serviceId))?.price || 0;
     }
     if (outletPriceForm.type === "package") {
-      return packagesList.find((p) => p.id === outletPriceForm.packageId)?.price || 0;
+      return packagesList.find((p) => String(p.id) === String(outletPriceForm.packageId))?.price || 0;
     }
     if (outletPriceForm.type === "product") {
-      return productMasters.find((p) => p.id === outletPriceForm.productId)?.unitPrice || 0;
+      return productMasters.find((p) => String(p.id) === String(outletPriceForm.productId))?.unitPrice || 0;
     }
     return 0;
   }, [outletPriceForm.type, outletPriceFormItemId, servicesList, packagesList, productMasters]);
@@ -461,11 +448,16 @@ export function InventoryPage() {
     }
 
     try {
-      const selectedProd = productMasters.find((p) => p.id === issueForm.productId);
+      const quantity = Number(issueForm.qty);
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        setErrorMessage("Enter a quantity greater than zero.");
+        return;
+      }
+      const selectedProd = productMasters.find((p) => String(p.id) === String(issueForm.productId));
       const isSecondary = selectedProd?.consumptionUnit === 'secondary';
       const qtyToIssue = isSecondary && selectedProd?.unitMaster
-        ? (Number(issueForm.qty) || 1) / selectedProd.unitMaster.conversionRatio
-        : (Number(issueForm.qty) || 1);
+        ? quantity / selectedProd.unitMaster.conversionRatio
+        : quantity;
 
       const issuedStock = await issueProductToOutletAPI({
         outletId: issueForm.outletId,
@@ -494,7 +486,7 @@ export function InventoryPage() {
         const { productName, outletName, currentStock, isOutOfStock } = issuedStock.lowStockWarning;
         const warningMsg = isOutOfStock
           ? `⚠️ ${productName} is now OUT OF STOCK at ${outletName}.`
-          : `⚠️ Low stock alert: ${productName} has only ${currentStock} units left at ${outletName}.`;
+          : `⚠️ Low stock alert: ${productName} has only ${formatStock(currentStock, selectedProd)} left at ${outletName}.`;
         setErrorMessage(warningMsg);
       }
       await loadInventoryPage();
@@ -504,12 +496,14 @@ export function InventoryPage() {
   };
 
   const openAddOutletPrice = () => {
+    resetMessages();
     setEditingOutletPrice(null);
     setOutletPriceForm(initialOutletPriceForm);
     setIsOutletPriceModalOpen(true);
   };
 
   const openEditOutletPrice = (record) => {
+    resetMessages();
     setEditingOutletPrice(record);
     setOutletPriceForm({
       type: record.type,
@@ -526,14 +520,10 @@ export function InventoryPage() {
     event.preventDefault();
     resetMessages();
     try {
-      // Backend currently only supports product prices
-      if (outletPriceForm.type !== 'product') {
-        setErrorMessage("Service and package outlet prices are not yet supported. Only product prices can be saved.");
-        return;
-      }
       await saveOutletProductPriceAPI({
         outletId: outletPriceForm.outletId,
-        productId: outletPriceForm.productId,
+        type: outletPriceForm.type,
+        [outletPriceForm.type + "Id"]: outletPriceFormItemId,
         price: outletPriceForm.price,
       });
       setIsOutletPriceModalOpen(false);
@@ -550,11 +540,7 @@ export function InventoryPage() {
     if (!await confirmAction("Remove this outlet price? The base price will be used.", { title: "Remove outlet price", confirmText: "Remove" })) return;
     resetMessages();
     try {
-      if (record.type !== 'product') {
-        setErrorMessage("Service and package outlet prices are not yet supported.");
-        return;
-      }
-      await deleteOutletProductPriceAPI(record.outletId, record.productId, record.type);
+      await deleteOutletProductPriceAPI(record.outletId, record[record.type + "Id"], record.type);
       setFeedback("Outlet price removed. Base price will be used.");
       await loadInventoryPage();
     } catch (error) {
@@ -563,7 +549,7 @@ export function InventoryPage() {
   };
 
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       <PageHeader
         eyebrow="Inventory Flow"
         title="Inventory"
@@ -574,7 +560,7 @@ export function InventoryPage() {
               <button type="button" className="btn-premium-outline" onClick={() => setBarcodePrintProducts(productMasters)} disabled={!productMasters.length}>
                 <Barcode size={16} className="mr-2" /> Print Barcodes
               </button>
-              <button type="button" className="btn-premium-primary" onClick={() => { resetMessages(); setIsProductModalOpen(true); }}>
+              <button type="button" className="btn-premium-primary" onClick={() => { resetMessages(); setReadingImages(false); setProductForm(initialProductForm); setIsProductModalOpen(true); }}>
                 Add Product Master
               </button>
             </div>
@@ -594,9 +580,9 @@ export function InventoryPage() {
         </div>
       ) : null}
 
-      <div className="grid gap-8">
-        <div className="space-y-8">
-          <section className="table-container">
+      <div className="grid min-w-0 grid-cols-1 gap-8">
+        <div className="min-w-0 space-y-8">
+          <section className="table-container min-w-0 max-w-full">
             <div className="flex flex-col gap-6 p-8 md:flex-row md:items-center md:justify-between">
               <div>
                 <h2 className="text-3xl text-navy-900">Inventory views</h2>
@@ -636,10 +622,10 @@ export function InventoryPage() {
             {activeTab === "outlet_prices" ? (
               <>
                 <div className="px-8 pb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <label className="text-sm font-medium text-slate-500">Filter by Outlet:</label>
                     <select
-                      className="premium-input !py-2 !text-sm appearance-none min-w-[200px]"
+                      className="premium-input !py-2 !text-sm appearance-none max-w-full sm:min-w-[200px]"
                       value={outletPriceFilter}
                       onChange={(e) => setOutletPriceFilter(e.target.value)}
                     >
@@ -662,7 +648,7 @@ export function InventoryPage() {
                     No outlet-specific prices set. Items use their base price everywhere.
                   </div>
                 ) : (
-                  <table className="premium-table">
+                  <div className="max-w-full overflow-x-auto" tabIndex={0}><table className="premium-table">
                     <thead>
                       <tr>
                         <th>Type</th>
@@ -675,15 +661,15 @@ export function InventoryPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {filteredOutletPrices.map((record, idx) => (
-                        <tr key={idx}>
+                      {filteredOutletPrices.map((record) => (
+                        <tr key={`${record.type}-${record.id}`}>
                           <td>
                             <span className={`rounded-md px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${record.type === "service" ? "bg-navy-50 text-navy-600"
                               : record.type === "package" ? "bg-gold-50 text-gold-700"
                                 : "bg-emerald-50 text-emerald-700"
                               }`}>{record.type}</span>
                           </td>
-                          <td className="font-bold text-navy-900">{record.itemName}</td>
+                          <td className="font-bold text-navy-900">{record.itemName}{record.archived && <span className="ml-2 text-slate-500">(Archived)</span>}</td>
                           <td>{outletNameById[record.outletId] || record.outletId}</td>
                           <td className="text-slate-400 line-through">{formatCurrency(record.basePrice)}</td>
                           <td className="font-bold text-navy-800">{formatCurrency(record.price)}</td>
@@ -693,6 +679,7 @@ export function InventoryPage() {
                                 type="button"
                                 onClick={() => openEditOutletPrice(record)}
                                 className="flex items-center justify-center rounded-lg border border-navy-200 bg-white p-2 text-navy-700 hover:bg-navy-50 hover:text-navy-900 transition-colors"
+                                disabled={record.archived}
                                 title="Edit Price"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
@@ -708,21 +695,21 @@ export function InventoryPage() {
                             </div>
                           </td>
                           <td>
-                            <AuditHistoryButton
-                              onClick={() => openAuditHistory('outlet_product_price', `${record.outletId}-${record.productId}`, `${record.itemName} - ${outletNameById[record.outletId]}`)}
+                            {record.type === 'product' ? <AuditHistoryButton
+                              onClick={() => openAuditHistory('outlet_product_price', record.id, `${record.itemName} - ${outletNameById[record.outletId]}`)}
                               size="sm"
                               variant="ghost"
                               showText={false}
-                            />
+                            /> : '—'}
                           </td>
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 )}
               </>
             ) : activeTab === "product_master" ? (
-              <table className="premium-table">
+              <div className="max-w-full overflow-x-auto" tabIndex={0}><table className="premium-table">
                 <thead>
                   <tr>
                     <th>Item Name</th>
@@ -730,8 +717,8 @@ export function InventoryPage() {
                     <th>Unit Group</th>
                     <th>Unit Price</th>
                     <th>Central Stock</th>
-                    <th>Issued to Outlets</th>
-                    <th>Network Stock</th>
+                    <th>{isAdmin ? 'Issued to Outlets' : 'This Outlet'}</th>
+                    <th>{isAdmin ? 'Network Stock' : 'Central + This Outlet'}</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
@@ -844,10 +831,8 @@ export function InventoryPage() {
                               <button
                                 type="button"
                                 onClick={() => {
-                                  setIssueForm((current) => ({ 
-                                    ...current, 
-                                    productId: item.id 
-                                  }));
+                                  resetMessages();
+                                  setIssueForm({...initialIssueForm, productId:item.id, outletId:scopedOutletId});
                                   setIsIssueModalOpen(true);
                                 }}
                                 className="flex items-center justify-center rounded-lg border border-navy-200 bg-white p-2 text-navy-700 hover:bg-navy-50 hover:text-navy-900 transition-colors"
@@ -884,15 +869,15 @@ export function InventoryPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             ) : (
               <>
                 {isAdmin && (
                   <div className="px-8 pb-4">
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <label className="text-sm font-medium text-slate-500">Filter by Outlet:</label>
                       <select
-                        className="premium-input !py-2 !text-sm appearance-none min-w-[200px]"
+                        className="premium-input !py-2 !text-sm appearance-none max-w-full sm:min-w-[200px]"
                         value={outletFilter}
                         onChange={(e) => setOutletFilter(e.target.value)}
                       >
@@ -915,7 +900,7 @@ export function InventoryPage() {
                     </div>
                   </div>
                 )}
-                <table className="premium-table">
+                <div className="max-w-full overflow-x-auto" tabIndex={0}><table className="premium-table">
                   <thead>
                     <tr>
                       <th>Item Name</th>
@@ -928,7 +913,7 @@ export function InventoryPage() {
                   <tbody>
                     {filteredInventory.map((item) => (
                       <tr key={item.id}>
-                        <td className="font-bold text-navy-900">{item.itemName}</td>
+                        <td className="font-bold text-navy-900">{item.itemName}{item.archived && <span className="ml-2 text-slate-500">(Archived)</span>}</td>
                         {isAdmin ? (
                           <td>{outletNameById[item.outletId] || "Outlet"}</td>
                         ) : null}
@@ -954,7 +939,7 @@ export function InventoryPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               </>
             )}
           </section>
@@ -1086,6 +1071,7 @@ export function InventoryPage() {
                 </>
               ) : null}
               <ImageUpload
+                onReadingChange={setReadingImages}
                 label="Product Images"
                 value={editProductForm.images}
                 onChange={(images) => setEditProductForm((c) => ({ ...c, images }))}
@@ -1094,7 +1080,7 @@ export function InventoryPage() {
                 multiple={true}
                 maxImages={5}
               />
-              <button type="submit" className="btn-premium-primary w-full">
+              <button type="submit" disabled={readingImages} className="btn-premium-primary w-full">
                 Save Changes
               </button>
             </form>
@@ -1240,6 +1226,7 @@ export function InventoryPage() {
                 }
 
                 <ImageUpload
+                  onReadingChange={setReadingImages}
                   label="Product Images"
                   value={productForm.images}
                   onChange={(images) =>
@@ -1250,7 +1237,7 @@ export function InventoryPage() {
                   multiple={true}
                   maxImages={5}
                 />
-                <button type="submit" className="btn-premium-primary w-full">
+                <button type="submit" disabled={readingImages} className="btn-premium-primary w-full">
                   Save Product Master
                 </button>
               </form >
@@ -1383,12 +1370,13 @@ export function InventoryPage() {
                 <div>
                   <h2 className="text-3xl text-navy-900">Issue product to outlet</h2>
                 </div>
-                <button type="button" className="btn-premium-outline !p-2 rounded-full flex-shrink-0" onClick={() => setIsIssueModalOpen(false)}>
+                <button type="button" className="btn-premium-outline !p-2 rounded-full flex-shrink-0" onClick={closeIssue} aria-label="Close transfer">
                   <X size={20} />
                 </button>
               </div>
               <div className="overflow-y-auto flex-1 pr-1 mt-4 custom-scrollbar">
                 <form className="space-y-4 pb-2" onSubmit={handleIssueSubmit}>
+                  {errorMessage && <p role="alert" className="text-sm text-rose-700">{errorMessage}</p>}
                   <div>
                     <label className="premium-label">Product Master</label>
                     {issueForm.productId && productMasters.find((p) => p.id === issueForm.productId) ? (
@@ -1401,7 +1389,7 @@ export function InventoryPage() {
                         className="premium-input appearance-none"
                         value={issueForm.productId}
                         onChange={(event) =>
-                          setIssueForm((current) => ({ ...current, productId: event.target.value }))
+                          setIssueForm({...initialIssueForm, productId:Number(event.target.value)})
                         }
                       >
                         <option value="">Choose a product</option>
@@ -1436,11 +1424,12 @@ export function InventoryPage() {
                       )}
                     </div>
                     <div>
-                      <label className="premium-label">Qty to Issue</label>
+                      <label className="premium-label">Qty to Issue ({getUnitAbbr(selectedIssueProduct?.unitMaster, selectedIssueProduct?.consumptionUnit) || "units"})</label>
                       <input
                         type="number"
                         min="1"
                         className="premium-input"
+                        required
                         value={issueForm.qty}
                         onChange={(event) =>
                           setIssueForm((current) => ({ ...current, qty: event.target.value }))
@@ -1464,12 +1453,12 @@ export function InventoryPage() {
                         }
                       />
                     </div>
-                    <p className="mt-1.5 text-xs text-slate-400">Set a custom price for this product at the selected outlet. Leave blank to use the default unit price.</p>
+                    <p className="mt-1.5 text-xs text-slate-400">Set a custom price for this product at the selected outlet. Leave blank to keep an existing outlet price, or use the base price if none exists.</p>
                   </div>
                   {selectedIssueProduct ? (
                     <div className="flex items-center gap-2 rounded-2xl bg-gold-50/50 p-4 text-xs font-semibold text-gold-700">
                       <span className="h-2 w-2 rounded-full bg-gold-400"></span>
-                      Available central stock: {selectedIssueProduct.centralStock}
+                      Available central stock: {formatStock(selectedIssueProduct.centralStock, selectedIssueProduct)}
                     </div>
                   ) : null}
                   <button type="submit" className="btn-premium-primary w-full shadow-gold-500/20">
@@ -1500,6 +1489,7 @@ export function InventoryPage() {
 
               <div className="overflow-y-auto flex-1 pr-1 mt-4 custom-scrollbar">
                 <form className="space-y-4 pb-2" onSubmit={handleOutletPriceSubmit}>
+                  {errorMessage && <p role="alert" className="text-sm text-rose-700">{errorMessage}</p>}
                   <div>
                     <label className="premium-label">Item Type</label>
                     <div className="flex gap-2">
@@ -1547,7 +1537,7 @@ export function InventoryPage() {
                         onChange={(e) => setOutletPriceForm((f) => ({ ...f, serviceId: e.target.value }))}
                       >
                         <option value="">Choose a service</option>
-                        {servicesList.map((s) => (
+                        {servicesList.filter(s => s.status === "active").map((s) => (
                           <option key={s.id} value={s.id}>{s.serviceName}</option>
                         ))}
                       </select>
@@ -1565,7 +1555,7 @@ export function InventoryPage() {
                         onChange={(e) => setOutletPriceForm((f) => ({ ...f, packageId: e.target.value }))}
                       >
                         <option value="">Choose a package</option>
-                        {packagesList.map((p) => (
+                        {packagesList.filter(p => p.status === "active").map((p) => (
                           <option key={p.id} value={p.id}>{p.packageName}</option>
                         ))}
                       </select>
@@ -1759,6 +1749,7 @@ export function InventoryPage() {
 
       {/* Audit History Modal */}
       <AuditHistoryModal
+        key={`${auditEntity.type}-${auditEntity.id}`}
         isOpen={auditModalOpen}
         onClose={() => setAuditModalOpen(false)}
         entityType={auditEntity.type}

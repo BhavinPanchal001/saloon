@@ -8,18 +8,25 @@ const {
   saveOutletProductPrice,
   deleteOutletProductPrice,
 } = require('../controllers/outletInventoryController');
-const { authenticate, requireAdmin } = require('../middleware/auth');
+const { authenticate, requireBusinessAdmin, requirePermission } = require('../middleware/auth');
+
+router.use(authenticate, (req,res,next) => {
+  if (req.user.customerId || req.user.userType === 'customer' ||
+      (!['admin','super_admin'].includes(req.user.role) && !req.user.outlet_id))
+    return res.status(403).json({message:'Inventory access denied.'});
+  next();
+}, requirePermission('inventory:view'));
 
 // Inventory routes
-router.get('/', authenticate, getInventory);
-router.post('/issue', authenticate, requireAdmin, issueProduct);
+router.get('/', getInventory);
+router.post('/issue', requireBusinessAdmin, issueProduct);
 
 // Stock issue history
-router.get('/issues', authenticate, getStockIssues);
+router.get('/issues', getStockIssues);
 
 // Outlet product prices
-router.get('/prices', authenticate, getOutletProductPrices);
-router.post('/prices', authenticate, requireAdmin, saveOutletProductPrice);
-router.delete('/prices/:outletId/:productId', authenticate, requireAdmin, deleteOutletProductPrice);
+router.get('/prices', getOutletProductPrices);
+router.post('/prices', requireBusinessAdmin, saveOutletProductPrice);
+router.delete('/prices/:outletId/:productId', requireBusinessAdmin, deleteOutletProductPrice);
 
 module.exports = router;
