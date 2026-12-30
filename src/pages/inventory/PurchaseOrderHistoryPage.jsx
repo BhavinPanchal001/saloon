@@ -1,8 +1,9 @@
 import { useConfirm } from "../../components/ui/ConfirmProvider";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LoadingState } from "../../components/ui/LoadingState";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { ListStatsBar, ListFilterBar } from "../../components/ui/ListLayout";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useToastStore } from "../../stores/toastStore";
 import { formatCurrency } from "../../utils/format";
@@ -89,6 +90,16 @@ export function PurchaseOrderHistoryPage() {
     }
   };
 
+  const getPaymentStatus = (order) => {
+    if (!order.payments?.length) return "unpaid";
+    const paid = order.payments.reduce((sum, payment) => sum + Number(payment.totalAmount || 0), 0);
+    return order.payments.some(payment => payment.status === "pending") || paid < Number(order.totalCost || 0) ? "partial" : "paid";
+  };
+  const paymentCounts = orders.reduce((counts, order) => {
+    counts[getPaymentStatus(order)]++;
+    return counts;
+  }, { paid: 0, partial: 0, unpaid: 0 });
+
   const filteredOrders = orders.filter((order) => {
     const matchesSearch =
       !searchQuery ||
@@ -112,26 +123,14 @@ export function PurchaseOrderHistoryPage() {
       }
     }
 
-    let matchesPayment = true;
-    if (paymentFilter !== "all") {
-      const totalPaid = order.payments?.reduce((sum, p) => sum + (p.totalAmount || 0), 0) ?? 0;
-      const hasPending = order.payments?.some(p => p.status === 'pending');
-      const hasPayments = order.payments && order.payments.length > 0;
-      if (paymentFilter === "paid") {
-        matchesPayment = hasPayments && totalPaid >= order.totalCost && !hasPending;
-      } else if (paymentFilter === "partial") {
-        matchesPayment = hasPayments && (totalPaid < order.totalCost || hasPending);
-      } else if (paymentFilter === "unpaid") {
-        matchesPayment = !hasPayments;
-      }
-    }
+    const matchesPayment = paymentFilter === "all" || getPaymentStatus(order) === paymentFilter;
 
     return matchesSearch && matchesDate && matchesPayment;
   });
 
   const stats = {
     total: orders.length,
-    totalValue: orders.reduce((sum, o) => sum + (o.totalCost || 0), 0),
+    totalValue: orders.reduce((sum, o) => sum + Number(o.totalCost || 0), 0),
   };
 
 
@@ -145,7 +144,7 @@ export function PurchaseOrderHistoryPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       {/* Header */}
       <PageHeader
         title="Purchase Orders"
@@ -160,59 +159,34 @@ export function PurchaseOrderHistoryPage() {
         }
       />
 
-      {/* Stats Cards */}
-      <div className="grid gap-2 grid-cols-2 mb-3">
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Total Orders</span>
-          <span className="text-base font-bold text-navy-900">{stats.total}</span>
-        </div>
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Total Value</span>
-          <span className="text-base font-bold text-navy-900">{formatCurrency(stats.totalValue)}</span>
-        </div>
-      </div>
+      <ListStatsBar items={[
+        { label: "Total Orders", value: stats.total },
+        { label: "Paid", value: paymentCounts.paid, tone: "success" },
+        { label: "Unpaid", value: paymentCounts.unpaid, tone: "warning" },
+        { label: "Total Value", value: formatCurrency(stats.totalValue), tone: "accent" },
+      ]} />
 
-      {/* Filters */}
-      <div className="glass-card p-3">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder="Search by PO number or supplier..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="premium-input pl-10 w-full"
-            />
-          </div>
-          <div className="flex items-center gap-2">
-            <Calendar className="h-4 w-4 text-slate-400" />
-            <select
-              value={dateRange}
-              onChange={(e) => setDateRange(e.target.value)}
-              className="premium-input"
-            >
-              <option value="all">All Time</option>
-              <option value="thisMonth">This Month</option>
-              <option value="lastMonth">Last Month</option>
-              <option value="thisYear">This Year</option>
-            </select>
-          </div>
-          <div className="flex items-center gap-2">
-            <Banknote className="h-4 w-4 text-slate-400" />
-            <select
-              value={paymentFilter}
-              onChange={(e) => setPaymentFilter(e.target.value)}
-              className="premium-input"
-            >
-              <option value="all">All Payments</option>
-              <option value="paid">Paid</option>
-              <option value="partial">Partial</option>
-              <option value="unpaid">Unpaid</option>
-            </select>
-          </div>
-        </div>
-      </div>
+      <ListFilterBar
+        searchValue={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder="Search PO number or supplier..."
+        statusOptions={[
+          { value: "all", label: "All", count: orders.length },
+          { value: "paid", label: "Paid", count: paymentCounts.paid },
+          { value: "partial", label: "Partial", count: paymentCounts.partial },
+          { value: "unpaid", label: "Unpaid", count: paymentCounts.unpaid },
+        ]}
+        statusValue={paymentFilter}
+        onStatusChange={setPaymentFilter}
+        rightSlot={
+          <select aria-label="Filter by date" value={dateRange} onChange={(e) => setDateRange(e.target.value)} className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs text-[var(--ui-text)]">
+            <option value="all">All Time</option>
+            <option value="thisMonth">This Month</option>
+            <option value="lastMonth">Last Month</option>
+            <option value="thisYear">This Year</option>
+          </select>
+        }
+      />
 
       {/* Orders List */}
       {filteredOrders.length === 0 ? (
@@ -220,106 +194,46 @@ export function PurchaseOrderHistoryPage() {
           icon="package"
           title="No purchase orders found"
           description="Try adjusting your filters or create a new purchase order."
-          action={<a href="/inventory" className="btn-premium-primary">Create PO</a>}
+          action={<button onClick={() => navigate("/inventory/purchase-orders/new")} className="btn-premium-primary">Create PO</button>}
         />
       ) : (
-        <div className="space-y-4">
+        <div className="table-container overflow-x-auto">
+          <table className="premium-table min-w-[760px]">
+            <thead><tr><th>PO Number</th><th>Supplier</th><th>Order Date</th><th>Items</th><th>Payment</th><th className="text-right">Total</th><th className="text-right">Actions</th></tr></thead>
+            <tbody>
           {filteredOrders.map((order) => {
-            const statusStyle = statusColors[order.status] || statusColors.received;
-            const StatusIcon = statusStyle.icon;
             const isExpanded = expandedOrder === order.id;
-
+            const status = getPaymentStatus(order);
+            const paymentStatus = status.charAt(0).toUpperCase() + status.slice(1);
             return (
-              <div
-                key={order.id}
-                className="glass-card overflow-hidden"
-              >
-                {/* Order Header - Always visible */}
-                <div
-                  className="flex items-center justify-between p-5 cursor-pointer hover:bg-slate-50/50 transition-colors"
-                  onClick={() => setExpandedOrder(isExpanded ? null : order.id)}
-                >
-                  <div className="flex items-center gap-4">
-                    <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${statusStyle.bg}`}>
-                      <Package className={`h-6 w-6 ${statusStyle.text}`} />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-navy-900">{order.poNumber}</span>
-                      </div>
-                      <p className="text-sm text-slate-500">{order.supplierName}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-6">
-                    <div className="text-right">
-                      <p className="font-bold text-navy-900">{formatCurrency(order.totalCost)}</p>
-                      <p className="text-xs text-slate-500">{order.items?.length || 0} items</p>
-                    </div>
-                    {/* Payment Summary */}
-                    <div className="text-right hidden md:block">
-                      {order.payments && order.payments.length > 0 ? (
-                        (() => {
-                          const hasPending = order.payments.some(p => p.status === 'pending');
-                          const hasCompleted = order.payments.some(p => p.status === 'completed');
-                          const totalPaid = order.payments.reduce((sum, p) => sum + (p.totalAmount || 0), 0);
-                          const isPartial = totalPaid < order.totalCost;
-
-                          if (hasPending || isPartial) {
-                            return (
-                              <>
-                                <p className="text-sm font-medium text-amber-600 flex items-center gap-1 justify-end">
-                                  <Banknote className="h-3 w-3" />
-                                  Partial
-                                </p>
-                                <p className="text-xs text-slate-400">
-                                  {formatCurrency(totalPaid)} / {formatCurrency(order.totalCost)}
-                                </p>
-                              </>
-                            );
-                          }
-                          return (
-                            <>
-                              <p className="text-sm font-medium text-green-600 flex items-center gap-1 justify-end">
-                                <Banknote className="h-3 w-3" />
-                                Paid
-                              </p>
-                              <p className="text-xs text-slate-400">
-                                {order.payments.length} payment{order.payments.length > 1 ? 's' : ''}
-                              </p>
-                            </>
-                          );
-                        })()
-                      ) : (
-                        <>
-                          <p className="text-sm font-medium text-slate-500">Unpaid</p>
-                          <p className="text-xs text-slate-400">No payment</p>
-                        </>
-                      )}
-                    </div>
-                    <div className="text-right hidden sm:block">
-                      <p className="text-sm text-slate-600">{new Date(order.orderDate).toLocaleDateString()}</p>
-                      <p className="text-xs text-slate-400">Order Date</p>
-                    </div>
-                    <ChevronDown
-                      className={`h-5 w-5 text-slate-400 transition-transform ${isExpanded ? "rotate-180" : ""}`}
-                    />
-                  </div>
-                </div>
-
+              <Fragment key={order.id}>
+                <tr>
+                  <td><span className="inline-block rounded-lg border border-amber-200 bg-amber-100 px-2.5 py-1 text-xs font-bold tracking-wider text-amber-800">{order.poNumber}</span></td>
+                  <td className="text-[var(--ui-text)]">{order.supplierName}</td>
+                  <td className="text-[var(--ui-muted)]">{order.orderDate ? new Date(order.orderDate).toLocaleDateString() : "?"}</td>
+                  <td className="text-[var(--ui-muted)]">{order.items?.length || 0}</td>
+                  <td><span className={paymentStatus === "Paid" ? "status-badge status-success" : paymentStatus === "Partial" ? "status-badge status-warning" : "status-badge bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300"}>{paymentStatus}</span></td>
+                  <td className="text-right font-semibold text-[var(--ui-text)]">{formatCurrency(order.totalCost)}</td>
+                  <td className="text-right"><div className="flex items-center justify-end gap-1">
+                    <button type="button" onClick={() => setExpandedOrder(isExpanded ? null : order.id)} aria-expanded={isExpanded} aria-label={isExpanded ? "Hide order details" : "View order details"} title={isExpanded ? "Hide details" : "View details"} className="rounded-xl p-2 text-[var(--ui-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"><ChevronDown className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`} /></button>
+                    <button type="button" onClick={() => handleEdit(order.id)} title="Edit order" aria-label="Edit order" className="rounded-xl p-2 text-[var(--ui-muted)] hover:bg-[var(--ui-surface-2)] hover:text-[var(--ui-text)]"><Pencil size={16} /></button>
+                    <button type="button" onClick={() => handleDelete(order.id)} title="Delete order" aria-label="Delete order" className="rounded-xl p-2 text-rose-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15"><Trash2 size={16} /></button>
+                  </div></td>
+                </tr>
                 {/* Expanded Details */}
                 {isExpanded && (
-                  <div className="border-t border-slate-100 bg-slate-50/30 p-5">
+                  <tr><td colSpan={7}><div className="border-t border-[var(--ui-border)] bg-[var(--ui-surface-2)] p-5">
                     <div className="grid gap-6 md:grid-cols-2">
                       <div>
-                        <h4 className="text-sm font-semibold text-navy-900 mb-3">Order Details</h4>
+                        <h4 className="text-sm font-semibold text-[var(--ui-text)] mb-3">Order Details</h4>
                         <div className="space-y-2 text-sm">
                           <div className="flex justify-between">
-                            <span className="text-slate-500">PO Number:</span>
-                            <span className="font-medium text-navy-900">{order.poNumber}</span>
+                            <span className="text-[var(--ui-muted)]">PO Number:</span>
+                            <span className="font-medium text-[var(--ui-text)]">{order.poNumber}</span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-500">Order Date:</span>
-                            <span className="font-medium text-navy-900">
+                            <span className="text-[var(--ui-muted)]">Order Date:</span>
+                            <span className="font-medium text-[var(--ui-text)]">
                               {new Date(order.orderDate).toLocaleDateString()}
                             </span>
                           </div>
@@ -327,53 +241,53 @@ export function PurchaseOrderHistoryPage() {
                       </div>
 
                       <div>
-                        <h4 className="text-sm font-semibold text-navy-900 mb-3">Supplier Information</h4>
+                        <h4 className="text-sm font-semibold text-[var(--ui-text)] mb-3">Supplier Information</h4>
                         <div className="space-y-2 text-sm">
                           <div className="flex justify-between">
-                            <span className="text-slate-500">Supplier:</span>
-                            <span className="font-medium text-navy-900">{order.supplierName}</span>
+                            <span className="text-[var(--ui-muted)]">Supplier:</span>
+                            <span className="font-medium text-[var(--ui-text)]">{order.supplierName}</span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-500">Contact:</span>
-                            <span className="font-medium text-navy-900">{order.supplierContact || "N/A"}</span>
+                            <span className="text-[var(--ui-muted)]">Contact:</span>
+                            <span className="font-medium text-[var(--ui-text)]">{order.supplierContact || "N/A"}</span>
                           </div>
                           <div className="flex justify-between">
-                            <span className="text-slate-500">Phone:</span>
-                            <span className="font-medium text-navy-900">{order.supplierPhone || "N/A"}</span>
+                            <span className="text-[var(--ui-muted)]">Phone:</span>
+                            <span className="font-medium text-[var(--ui-text)]">{order.supplierPhone || "N/A"}</span>
                           </div>
                         </div>
                       </div>
                     </div>
 
                     {/* Items Table */}
-                    <div className="mt-6 overflow-hidden rounded-xl border border-slate-200">
+                    <div className="mt-6 overflow-hidden rounded-xl border border-[var(--ui-border)]">
                       <table className="w-full">
-                        <thead className="bg-slate-50">
+                        <thead className="bg-[var(--ui-surface-2)]">
                           <tr>
-                            <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600">Product</th>
-                            <th className="px-4 py-3 text-center text-xs font-semibold text-slate-600">Qty</th>
-                            <th className="px-4 py-3 text-right text-xs font-semibold text-slate-600">Unit Price</th>
-                            <th className="px-4 py-3 text-right text-xs font-semibold text-slate-600">Total</th>
+                            <th className="px-4 py-3 text-left text-xs font-semibold text-[var(--ui-muted)]">Product</th>
+                            <th className="px-4 py-3 text-center text-xs font-semibold text-[var(--ui-muted)]">Qty</th>
+                            <th className="px-4 py-3 text-right text-xs font-semibold text-[var(--ui-muted)]">Unit Price</th>
+                            <th className="px-4 py-3 text-right text-xs font-semibold text-[var(--ui-muted)]">Total</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100 bg-white">
+                        <tbody className="divide-y divide-[var(--ui-border)] bg-[var(--ui-surface)]">
                           {order.items?.map((item, idx) => (
                             <tr key={idx}>
-                              <td className="px-4 py-3 text-sm text-navy-900">{item.productName}</td>
-                              <td className="px-4 py-3 text-center text-sm text-slate-600">{item.qty}</td>
-                              <td className="px-4 py-3 text-right text-sm text-slate-600">
+                              <td className="px-4 py-3 text-sm text-[var(--ui-text)]">{item.productName}</td>
+                              <td className="px-4 py-3 text-center text-sm text-[var(--ui-muted)]">{item.qty}</td>
+                              <td className="px-4 py-3 text-right text-sm text-[var(--ui-muted)]">
                                 {formatCurrency(item.unitPrice)}
                               </td>
-                              <td className="px-4 py-3 text-right text-sm font-medium text-navy-900">
+                              <td className="px-4 py-3 text-right text-sm font-medium text-[var(--ui-text)]">
                                 {formatCurrency(item.qty * item.unitPrice)}
                               </td>
                             </tr>
                           ))}
-                          <tr className="bg-slate-50 font-semibold">
-                            <td colSpan={3} className="px-4 py-3 text-right text-sm text-navy-900">
+                          <tr className="bg-[var(--ui-surface-2)] font-semibold">
+                            <td colSpan={3} className="px-4 py-3 text-right text-sm text-[var(--ui-text)]">
                               Total
                             </td>
-                            <td className="px-4 py-3 text-right text-sm text-navy-900">
+                            <td className="px-4 py-3 text-right text-sm text-[var(--ui-text)]">
                               {formatCurrency(order.totalCost)}
                             </td>
                           </tr>
@@ -383,8 +297,8 @@ export function PurchaseOrderHistoryPage() {
 
                     {/* Attachment */}
                     {order.attachmentPath && (
-                      <div className="mt-4 flex items-center gap-2 p-3 rounded-lg border border-slate-200 bg-slate-50">
-                        <Paperclip className="h-4 w-4 text-slate-400 shrink-0" />
+                      <div className="mt-4 flex items-center gap-2 p-3 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)]">
+                        <Paperclip className="h-4 w-4 text-[var(--ui-muted)] shrink-0" />
                         <a
                           href={`http://localhost:5001/uploads/${order.attachmentPath}`}
                           target="_blank"
@@ -399,31 +313,31 @@ export function PurchaseOrderHistoryPage() {
                     {/* Payment Details */}
                     {order.payments && order.payments.length > 0 && (
                       <div className="mt-6">
-                        <h4 className="text-sm font-semibold text-navy-900 mb-3 flex items-center gap-2">
-                          <CreditCard className="h-4 w-4 text-gold-500" />
+                        <h4 className="text-sm font-semibold text-[var(--ui-text)] mb-3 flex items-center gap-2">
+                          <CreditCard className="h-4 w-4 text-[var(--ui-accent)]" />
                           Payment Details
                         </h4>
-                        <div className="overflow-hidden rounded-xl border border-slate-200">
+                        <div className="overflow-hidden rounded-xl border border-[var(--ui-border)]">
                           <table className="w-full">
-                            <thead className="bg-slate-50">
+                            <thead className="bg-[var(--ui-surface-2)]">
                               <tr>
-                                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600">Date</th>
-                                <th className="px-4 py-3 text-left text-xs font-semibold text-slate-600">Mode</th>
-                                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-600">Amount</th>
-                                <th className="px-4 py-3 text-center text-xs font-semibold text-slate-600">Status</th>
+                                <th className="px-4 py-3 text-left text-xs font-semibold text-[var(--ui-muted)]">Date</th>
+                                <th className="px-4 py-3 text-left text-xs font-semibold text-[var(--ui-muted)]">Mode</th>
+                                <th className="px-4 py-3 text-right text-xs font-semibold text-[var(--ui-muted)]">Amount</th>
+                                <th className="px-4 py-3 text-center text-xs font-semibold text-[var(--ui-muted)]">Status</th>
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100 bg-white">
+                            <tbody className="divide-y divide-[var(--ui-border)] bg-[var(--ui-surface)]">
                               {order.payments.map((payment, idx) => (
                                 payment.details?.map((detail, dIdx) => (
                                   <tr key={`${idx}-${dIdx}`}>
-                                    <td className="px-4 py-3 text-sm text-slate-600">
+                                    <td className="px-4 py-3 text-sm text-[var(--ui-muted)]">
                                       {new Date(payment.paymentDate).toLocaleDateString()}
                                     </td>
-                                    <td className="px-4 py-3 text-sm text-navy-900 capitalize">
+                                    <td className="px-4 py-3 text-sm text-[var(--ui-text)] capitalize">
                                       {detail.paymentMode?.replace('_', ' ')}
                                     </td>
-                                    <td className="px-4 py-3 text-right text-sm font-medium text-navy-900">
+                                    <td className="px-4 py-3 text-right text-sm font-medium text-[var(--ui-text)]">
                                       {formatCurrency(detail.amount)}
                                     </td>
                                     <td className="px-4 py-3 text-center">
@@ -439,8 +353,8 @@ export function PurchaseOrderHistoryPage() {
                                   </tr>
                                 ))
                               ))}
-                              <tr className="bg-slate-50 font-semibold">
-                                <td colSpan={2} className="px-4 py-3 text-right text-sm text-navy-900">
+                              <tr className="bg-[var(--ui-surface-2)] font-semibold">
+                                <td colSpan={2} className="px-4 py-3 text-right text-sm text-[var(--ui-text)]">
                                   Total Paid
                                 </td>
                                 <td className="px-4 py-3 text-right text-sm text-green-600">
@@ -452,12 +366,12 @@ export function PurchaseOrderHistoryPage() {
                           </table>
                         </div>
                         {order.payments[0]?.transactionReference && (
-                          <p className="mt-2 text-xs text-slate-500">
+                          <p className="mt-2 text-xs text-[var(--ui-muted)]">
                             Transaction Ref: {order.payments[0].transactionReference}
                           </p>
                         )}
                         {order.payments[0]?.notes && (
-                          <p className="mt-1 text-xs text-slate-500">
+                          <p className="mt-1 text-xs text-[var(--ui-muted)]">
                             Notes: {order.payments[0].notes}
                           </p>
                         )}
@@ -481,11 +395,12 @@ export function PurchaseOrderHistoryPage() {
                         Delete
                       </button>
                     </div>
-                  </div>
+                  </div></td></tr>
                 )}
-              </div>
+              </Fragment>
             );
           })}
+            </tbody></table>
         </div>
       )}
     </div>

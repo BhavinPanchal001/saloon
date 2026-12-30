@@ -291,15 +291,15 @@ export default function PurchaseOrderPage() {
       <div className="flex items-center gap-4">
         <Link
           to="/inventory/purchase-orders"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)] transition-colors hover:bg-[var(--ui-surface-2)]"
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
-          <h1 className="text-xl md:text-2xl font-bold text-navy-900">
+          <h1 className="text-xl md:text-2xl font-bold text-[var(--ui-text)]">
             {isEditMode ? "Edit Purchase Order" : "New Purchase Order"}
           </h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[var(--ui-muted)]">
             {isEditMode
               ? "Modify order details, products, and payment information"
               : "Fill in the details below to place a new purchase order"}
@@ -309,13 +309,13 @@ export default function PurchaseOrderPage() {
 
       {/* ─── Step 1: Order Details ─── */}
       <div className="glass-card">
-        <h2 className="text-lg font-bold text-navy-900 mb-4 flex items-center gap-2">
-          <FileText className="h-5 w-5 text-gold-500" />
+        <h2 className="text-lg font-bold text-[var(--ui-text)] mb-4 flex items-center gap-2">
+          <FileText className="h-5 w-5 text-[var(--ui-accent)]" />
           Order Details
         </h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)] mb-1.5">
               Supplier Name *
             </label>
             <input
@@ -327,7 +327,7 @@ export default function PurchaseOrderPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)] mb-1.5">
               Supplier Phone (optional)
             </label>
             <input
@@ -343,7 +343,7 @@ export default function PurchaseOrderPage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)] mb-1.5">
               Purchase Date *
             </label>
             <input
@@ -354,7 +354,7 @@ export default function PurchaseOrderPage() {
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)] mb-1.5">
               Description / Notes (optional)
             </label>
             <textarea
@@ -366,11 +366,11 @@ export default function PurchaseOrderPage() {
             />
           </div>
           <div className="sm:col-span-2">
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)] mb-1.5">
               Attachment (optional)
             </label>
             {existingAttachment && !attachmentFile && (
-              <div className="flex items-center gap-3 mb-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50">
+              <div className="flex items-center gap-3 mb-2 p-2.5 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface-2)]">
                 <a
                   href={`http://localhost:5001/uploads/${existingAttachment}`}
                   target="_blank"
@@ -404,7 +404,7 @@ export default function PurchaseOrderPage() {
               className="premium-input w-full text-sm"
             />
             {attachmentFile && (
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-[var(--ui-muted)]">
                 Selected: {attachmentFile.name} ({(attachmentFile.size / 1024).toFixed(1)} KB)
               </p>
             )}
@@ -415,8 +415,8 @@ export default function PurchaseOrderPage() {
       {/* ─── Step 2: Item Selection ─── */}
       <div className="glass-card">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-bold text-navy-900 flex items-center gap-2">
-            <Package className="h-5 w-5 text-gold-500" />
+          <h2 className="text-lg font-bold text-[var(--ui-text)] flex items-center gap-2">
+            <Package className="h-5 w-5 text-[var(--ui-accent)]" />
             Products
           </h2>
           <button
@@ -430,9 +430,9 @@ export default function PurchaseOrderPage() {
 
         {/* Product search dropdown */}
         {showProductPicker && (
-          <div className="mb-5 rounded-2xl border border-slate-200 bg-white shadow-lg overflow-hidden">
-            <div className="relative p-3 border-b border-slate-100">
-              <Search className="absolute left-6 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <div className="mb-5 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] shadow-lg overflow-hidden">
+            <div className="relative p-3 border-b border-[var(--ui-border)]">
+              <Search className="absolute left-6 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ui-muted)]" />
               <input
                 type="text"
                 autoFocus
@@ -444,21 +444,21 @@ export default function PurchaseOrderPage() {
             </div>
             <div className="max-h-60 overflow-y-auto">
               {filteredProducts.length === 0 ? (
-                <p className="p-4 text-center text-sm text-slate-400">No products available</p>
+                <p className="p-4 text-center text-sm text-[var(--ui-muted)]">No products available</p>
               ) : (
                 filteredProducts.map((product) => (
                   <button
                     key={product.id}
                     onClick={() => addProduct(product)}
-                    className="flex w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-slate-50"
+                    className="flex w-full items-center justify-between px-4 py-3 text-left transition-colors hover:bg-[var(--ui-surface-2)]"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-navy-900">{product.itemName}</p>
-                      <p className="text-xs text-slate-400">
+                      <p className="text-sm font-semibold text-[var(--ui-text)]">{product.itemName}</p>
+                      <p className="text-xs text-[var(--ui-muted)]">
                         Stock: {product.centralStock} &middot; Network: {product.totalNetworkStock}
                       </p>
                     </div>
-                    <span className="text-sm font-bold text-navy-900">
+                    <span className="text-sm font-bold text-[var(--ui-text)]">
                       {formatCurrency(product.unitPrice)}
                     </span>
                   </button>
@@ -472,33 +472,33 @@ export default function PurchaseOrderPage() {
         {orderItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center">
             <ShoppingCart className="h-12 w-12 text-slate-300 mb-3" />
-            <p className="text-sm font-semibold text-slate-500">No products added yet</p>
-            <p className="text-xs text-slate-400 mt-1">Click "Add Product" to start building your order</p>
+            <p className="text-sm font-semibold text-[var(--ui-muted)]">No products added yet</p>
+            <p className="text-xs text-[var(--ui-muted)] mt-1">Click "Add Product" to start building your order</p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-slate-200">
+          <div className="overflow-hidden rounded-xl border border-[var(--ui-border)]">
             {/* Desktop table */}
             <table className="hidden sm:table w-full">
-              <thead className="bg-slate-50">
+              <thead className="bg-[var(--ui-surface-2)]">
                 <tr>
-                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-slate-600">Product</th>
-                  <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-600">Qty</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-600">Unit Price</th>
-                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-600">Total</th>
-                  <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-slate-600">Action</th>
+                  <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)]">Product</th>
+                  <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)]">Qty</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)]">Unit Price</th>
+                  <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)]">Total</th>
+                  <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)]">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
+              <tbody className="divide-y divide-[var(--ui-border)] bg-[var(--ui-surface)]">
                 {orderItems.map((item) => (
                   <tr key={item.productId}>
                     <td className="px-4 py-3">
-                      <p className="text-sm font-semibold text-navy-900">{item.productName}</p>
+                      <p className="text-sm font-semibold text-[var(--ui-text)]">{item.productName}</p>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           onClick={() => updateQty(item.productId, -1)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 transition"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)] hover:bg-[var(--ui-surface-2)] transition"
                         >
                           <Minus className="h-3.5 w-3.5" />
                         </button>
@@ -507,11 +507,11 @@ export default function PurchaseOrderPage() {
                           min="0.0001" step="any"
                           value={item.qty}
                           onChange={(e) => setQty(item.productId, e.target.value)}
-                          className="w-14 rounded-lg border border-slate-200 px-2 py-1.5 text-center text-sm font-semibold text-navy-900"
+                          className="w-14 bg-[var(--ui-surface)] rounded-lg border border-[var(--ui-border)] px-2 py-1.5 text-center text-sm font-semibold text-[var(--ui-text)]"
                         />
                         <button
                           onClick={() => updateQty(item.productId, 1)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50 transition"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)] hover:bg-[var(--ui-surface-2)] transition"
                         >
                           <Plus className="h-3.5 w-3.5" />
                         </button>
@@ -523,10 +523,10 @@ export default function PurchaseOrderPage() {
                         min="0"
                         value={item.unitPrice}
                         onChange={(e) => setUnitPrice(item.productId, e.target.value)}
-                        className="w-24 ml-auto block rounded-lg border border-slate-200 px-2 py-1.5 text-right text-sm font-medium text-navy-900"
+                        className="w-24 ml-auto block bg-[var(--ui-surface)] rounded-lg border border-[var(--ui-border)] px-2 py-1.5 text-right text-sm font-medium text-[var(--ui-text)]"
                       />
                     </td>
-                    <td className="px-4 py-3 text-right text-sm font-bold text-navy-900">
+                    <td className="px-4 py-3 text-right text-sm font-bold text-[var(--ui-text)]">
                       {formatCurrency(item.qty * item.unitPrice)}
                     </td>
                     <td className="px-4 py-3 text-center">
@@ -544,29 +544,29 @@ export default function PurchaseOrderPage() {
             </table>
 
             {/* Mobile cards */}
-            <div className="sm:hidden divide-y divide-slate-100">
+            <div className="sm:hidden divide-y divide-[var(--ui-border)]">
               {orderItems.map((item) => (
                 <div key={item.productId} className="p-4 space-y-3">
                   <div className="flex items-start justify-between">
-                    <p className="text-sm font-semibold text-navy-900">{item.productName}</p>
+                    <p className="text-sm font-semibold text-[var(--ui-text)]">{item.productName}</p>
                     <button onClick={() => removeProduct(item.productId)} className="text-rose-400 hover:text-rose-600 transition">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="flex items-center gap-1.5">
-                      <button onClick={() => updateQty(item.productId, -1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500">
+                      <button onClick={() => updateQty(item.productId, -1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)]">
                         <Minus className="h-3.5 w-3.5" />
                       </button>
-                      <input type="number" min="0.0001" step="any" value={item.qty} onChange={(e) => setQty(item.productId, e.target.value)} className="w-12 rounded-lg border border-slate-200 px-2 py-1.5 text-center text-sm font-semibold" />
-                      <button onClick={() => updateQty(item.productId, 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500">
+                      <input type="number" min="0.0001" step="any" value={item.qty} onChange={(e) => setQty(item.productId, e.target.value)} className="w-12 rounded-lg border border-[var(--ui-border)] px-2 py-1.5 text-center text-sm font-semibold" />
+                      <button onClick={() => updateQty(item.productId, 1)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-muted)]">
                         <Plus className="h-3.5 w-3.5" />
                       </button>
                     </div>
-                    <span className="text-xs text-slate-400">×</span>
-                    <input type="number" min="0" value={item.unitPrice} onChange={(e) => setUnitPrice(item.productId, e.target.value)} className="w-20 rounded-lg border border-slate-200 px-2 py-1.5 text-right text-sm font-medium" />
+                    <span className="text-xs text-[var(--ui-muted)]">×</span>
+                    <input type="number" min="0" value={item.unitPrice} onChange={(e) => setUnitPrice(item.productId, e.target.value)} className="w-20 rounded-lg border border-[var(--ui-border)] px-2 py-1.5 text-right text-sm font-medium" />
                   </div>
-                  <p className="text-right text-sm font-bold text-navy-900">{formatCurrency(item.qty * item.unitPrice)}</p>
+                  <p className="text-right text-sm font-bold text-[var(--ui-text)]">{formatCurrency(item.qty * item.unitPrice)}</p>
                 </div>
               ))}
             </div>
@@ -588,10 +588,10 @@ export default function PurchaseOrderPage() {
                 setBankAccountId('');
               }
             }}
-            className="h-4 w-4 accent-gold-500"
+            className="h-4 w-4 accent-blue-600"
           />
-          <span className="text-lg font-bold text-navy-900 flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-gold-500" />
+          <span className="text-lg font-bold text-[var(--ui-text)] flex items-center gap-2">
+            <CreditCard className="h-5 w-5 text-[var(--ui-accent)]" />
             Add Payment Now
           </span>
         </label>
@@ -600,12 +600,12 @@ export default function PurchaseOrderPage() {
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               {paymentDetails.map((detail, index) => (
-                <div key={index} className="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
+                <div key={index} className="p-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-2)] space-y-2">
                   <div className="flex items-center gap-2">
                     <select
                       value={detail.paymentMode}
                       onChange={(e) => updatePaymentDetail(index, "paymentMode", e.target.value)}
-                      className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm bg-white"
+                      className="flex-1 rounded-lg border border-[var(--ui-border)] px-2 py-1.5 text-sm bg-[var(--ui-surface)]"
                     >
                       <option value="cash">Cash</option>
                       <option value="card">Card</option>
@@ -620,7 +620,7 @@ export default function PurchaseOrderPage() {
                     )}
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-slate-500 text-sm font-bold">RM</span>
+                    <span className="text-[var(--ui-muted)] text-sm font-bold">RM</span>
                     <input
                       type="number"
                       min="0"
@@ -633,7 +633,7 @@ export default function PurchaseOrderPage() {
                         updatePaymentDetail(index, "amount", capped >= 0 ? capped : 0);
                       }}
                       placeholder="Amount"
-                      className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+                      className="flex-1 min-w-0 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1.5 text-sm text-[var(--ui-text)]"
                     />
                   </div>
                 </div>
@@ -642,7 +642,7 @@ export default function PurchaseOrderPage() {
 
             <button
               onClick={addPaymentMethod}
-              className="text-sm text-gold-600 hover:text-gold-700 font-medium flex items-center gap-1"
+              className="text-sm text-[var(--ui-accent)] hover:text-[var(--ui-accent-hover)] font-medium flex items-center gap-1"
             >
               <Plus className="h-4 w-4" />
               Add Another Payment Method
@@ -650,7 +650,7 @@ export default function PurchaseOrderPage() {
 
             <div className="grid gap-4 sm:grid-cols-2 pt-2">
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)] mb-1.5">
                   Transaction Ref (optional)
                 </label>
                 <input
@@ -662,7 +662,7 @@ export default function PurchaseOrderPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-500 mb-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--ui-muted)] mb-1.5">
                   Payment Notes (optional)
                 </label>
                 <input
@@ -689,31 +689,31 @@ export default function PurchaseOrderPage() {
 
       {/* ─── Step 4: Summary & Submit ─── */}
       <div className="glass-card">
-        <h2 className="text-lg font-bold text-navy-900 mb-4 flex items-center gap-2">
-          <Receipt className="h-5 w-5 text-gold-500" />
+        <h2 className="text-lg font-bold text-[var(--ui-text)] mb-4 flex items-center gap-2">
+          <Receipt className="h-5 w-5 text-[var(--ui-accent)]" />
           Order Summary
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 text-sm mb-4">
           <div className="flex justify-between">
-            <span className="text-slate-500">Items</span>
-            <span className="font-semibold text-navy-900">{orderItems.length}</span>
+            <span className="text-[var(--ui-muted)]">Items</span>
+            <span className="font-semibold text-[var(--ui-text)]">{orderItems.length}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-500">Total Qty</span>
-            <span className="font-semibold text-navy-900">{orderItems.reduce((s, i) => s + i.qty, 0)}</span>
+            <span className="text-[var(--ui-muted)]">Total Qty</span>
+            <span className="font-semibold text-[var(--ui-text)]">{orderItems.reduce((s, i) => s + i.qty, 0)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-slate-500">Subtotal</span>
-            <span className="font-semibold text-navy-900">{formatCurrency(subtotal)}</span>
+            <span className="text-[var(--ui-muted)]">Subtotal</span>
+            <span className="font-semibold text-[var(--ui-text)]">{formatCurrency(subtotal)}</span>
           </div>
         </div>
-        <div className="flex justify-between text-base py-3 border-t border-slate-200 mb-2">
-          <span className="font-bold text-navy-900">Grand Total</span>
-          <span className="font-black text-xl text-navy-900">{formatCurrency(grandTotal)}</span>
+        <div className="flex justify-between text-base py-3 border-t border-[var(--ui-border)] mb-2">
+          <span className="font-bold text-[var(--ui-text)]">Grand Total</span>
+          <span className="font-black text-xl text-[var(--ui-text)]">{formatCurrency(grandTotal)}</span>
         </div>
         {enablePayment && (
-          <div className="flex justify-between text-sm py-2 border-t border-slate-200 mb-4">
-            <span className="text-slate-500">Balance</span>
+          <div className="flex justify-between text-sm py-2 border-t border-[var(--ui-border)] mb-4">
+            <span className="text-[var(--ui-muted)]">Balance</span>
             <span className={`font-semibold ${paymentBalance === 0 ? "text-green-600" :
               paymentBalance > 0 ? "text-amber-500" : "text-rose-500"
               }`}>

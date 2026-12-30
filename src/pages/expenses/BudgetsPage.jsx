@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { ListStatsBar } from "../../components/ui/ListLayout";
 import { Calendar, History, Store, Plus, X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -125,9 +126,8 @@ export function BudgetsPage() {
   const selectedOutletBudget = budgetData?.budgets?.find(b => String(b.outletId) === String(selectedOutlet))?.amount || 0;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-700">
+    <div className="space-y-3">
       <PageHeader
-        eyebrow="Finance & Treasury"
         title={selectedOutletName ? `${selectedOutletName} Budget` : "Monthly Budgets"}
         description={selectedOutletName
           ? `View and manage budget for ${selectedOutletName}. Use the filter to see other outlets or all outlets.`
@@ -149,65 +149,36 @@ export function BudgetsPage() {
         }
       />
 
-      {/* Month & Outlet Selector */}
-      <div className="glass-card !p-6">
-        <div className="flex flex-wrap items-center gap-6">
-          <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-navy-100 text-navy-600">
-              <Calendar size={20} />
-            </div>
-            <div>
-              <label className="premium-label block mb-2">Select Fiscal Month</label>
-              <select
-                value={selectedMonth || ""}
-                onChange={(e) => setSelectedMonth(e.target.value)}
-                className="premium-input !py-2.5 !w-auto min-w-[200px]"
-                style={{ paddingRight: '4rem' }}
-              >
-                {availableMonths.map((month) => (
-                  <option key={month} value={month}>
-                    {formatMonthLabel(month)}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-100 text-gold-600">
-              <Store size={20} />
-            </div>
-            <div>
-              <label className="premium-label block mb-2">Filter by Outlet</label>
-              <select
-                value={selectedOutlet}
-                onChange={(e) => handleOutletChange(e.target.value)}
-                className="premium-input !py-2.5 !w-auto min-w-[200px]"
-                style={{ paddingRight: '4rem' }}
-              >
-                <option value="all">All Outlets</option>
-                {outlets.map((outlet) => (
-                  <option key={outlet.id} value={outlet.id}>
-                    {outlet.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-        </div>
+      <ListStatsBar items={[
+        { label: "Total Allocated", value: isLoading ? "--" : formatCurrency(budgetData?.totalMonthlyBudget || 0), tone: "accent" },
+        { label: "Total Spent", value: isLoading ? "--" : formatCurrency(budgetData?.totalExpensesSoFar || 0) },
+        { label: "Remaining", value: isLoading ? "--" : formatCurrency(budgetData?.remainingBalance || 0), tone: "success" },
+        { label: "Utilization", value: isLoading ? "--" : `${Number(budgetData?.spendPercentage || 0).toFixed(0)}%`, tone: "warning" },
+      ]} />
+      <div className="glass-card !p-2.5 flex flex-wrap items-center gap-2.5">
+        <label className="flex items-center gap-2 text-xs font-medium text-[var(--ui-muted)]"><Calendar size={16} /> Month
+          <select aria-label="Select month" value={selectedMonth || ""} onChange={(e) => setSelectedMonth(e.target.value)} className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs text-[var(--ui-text)]">
+            {availableMonths.map(month => <option key={month} value={month}>{formatMonthLabel(month)}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-xs font-medium text-[var(--ui-muted)]"><Store size={16} /> Outlet
+          <select aria-label="Filter by outlet" value={selectedOutlet} onChange={(e) => handleOutletChange(e.target.value)} className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs text-[var(--ui-text)]">
+            <option value="all">All Outlets</option>{outlets.map(outlet => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}
+          </select>
+        </label>
       </div>
 
       {/* Budget Edit Modal */}
       {isEditingBudget && selectedOutletData && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/40 px-4 backdrop-blur-sm">
-          <div className="card-solid w-full max-w-lg max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+          <div className="glass-card !p-5 w-full max-w-lg max-h-[90vh] flex flex-col shadow-xl">
+            <div className="flex items-center justify-between pb-4 border-b border-[var(--ui-border)]">
               <div>
-                <h2 className="text-3xl text-navy-900">Allocate Budget</h2>
+                <h2 className="text-base font-semibold text-[var(--ui-text)]">Allocate Budget</h2>
               </div>
               <button
                 type="button"
+                aria-label="Close"
                 className="btn-premium-outline !p-2 rounded-full flex-shrink-0"
                 onClick={() => setIsEditingBudget(false)}
               >
@@ -244,7 +215,7 @@ export function BudgetsPage() {
                 <div>
                   <label className="premium-label">Outlet</label>
                   <input
-                    className="premium-input bg-slate-50"
+                    className="premium-input !bg-[var(--ui-surface-2)]"
                     value={selectedOutletName}
                     disabled
                   />
@@ -302,77 +273,49 @@ export function BudgetsPage() {
         </div>
       )}
 
-      {/* Budget Summary Cards */}
-      <div className="grid gap-2 grid-cols-2 lg:grid-cols-4 mb-3">
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Total Allocated</span>
-          <span className="text-base font-bold text-emerald-600">
-            {isLoading ? "--" : formatCurrency(budgetData?.totalMonthlyBudget || 0)}
-          </span>
-        </div>
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Total Spent</span>
-          <span className="text-base font-bold text-navy-900">
-            {isLoading ? "--" : formatCurrency(budgetData?.totalExpensesSoFar || 0)}
-          </span>
-        </div>
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Remaining</span>
-          <span className="text-base font-bold text-gold-600">
-            {isLoading ? "--" : formatCurrency(budgetData?.remainingBalance || 0)}
-          </span>
-        </div>
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <span className="text-xs text-navy-600 font-medium">Utilization</span>
-          <span className="text-base font-bold text-rose-600">
-            {isLoading ? "--" : `${budgetData?.spendPercentage?.toFixed(0) || 0}%`}
-          </span>
-        </div>
-      </div>
-
       {/* Budget History Section */}
-      <div className="glass-card" style={{ padding: 0 }}>
-        <div className="px-5 py-4 border-b border-navy-100">
-          <h2 className="text-xl font-bold text-navy-900">Budget History</h2>
-          <p className="text-sm text-slate-500 mt-1">Track budget changes</p>
+      <div className="table-container">
+        <div className="px-3.5 py-3 border-b border-[var(--ui-border)]">
+          <h2 className="text-sm font-semibold text-[var(--ui-text)]">Budget History</h2>
+          <p className="text-xs text-[var(--ui-muted)] mt-1">Track budget changes</p>
         </div>
 
         {historyLoading ? (
           <div className="py-12 text-center">
-            <div className="w-8 h-8 border-2 border-navy-100 border-t-navy-600 rounded-full animate-spin mx-auto" />
-            <p className="mt-3 text-sm text-slate-500">Loading...</p>
+            <div className="w-8 h-8 border-2 border-[var(--ui-border)] border-t-navy-600 rounded-full animate-spin mx-auto" />
+            <p className="mt-3 text-sm text-[var(--ui-muted)]">Loading...</p>
           </div>
         ) : budgetHistory.length === 0 ? (
-          <div className="py-12 text-center text-slate-400">
+          <div className="py-12 text-center text-[var(--ui-muted)]">
             <History size={40} className="mx-auto mb-3 opacity-30" />
             <p className="text-sm">No budget changes recorded</p>
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="premium-table min-w-[700px]">
                 <thead>
                   <tr>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-navy-600 bg-slate-50">Date</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-navy-600 bg-slate-50">Outlet</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-navy-600 bg-slate-50">Month</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-navy-600 bg-slate-50">Change</th>
-                    <th className="text-right py-3 px-4 text-sm font-semibold text-navy-600 bg-slate-50">New Amount</th>
-                    <th className="text-left py-3 px-4 text-sm font-semibold text-navy-600 bg-slate-50">Reason</th>
+                    <th className="text-left">Date</th>
+                    <th className="text-left">Outlet</th>
+                    <th className="text-left">Month</th>
+                    <th className="text-right">Change</th>
+                    <th className="text-right">New Amount</th>
+                    <th className="text-left">Reason</th>
                   </tr>
                 </thead>
                 <tbody>
                   {budgetHistory.map((record) => (
-                    <tr key={record.id} className="bg-white hover:bg-slate-50/50 transition-colors border-b border-slate-100">
+                    <tr key={record.id} className="transition-colors">
                       <td className="py-3 px-4">
-                        <div className="text-sm font-medium text-navy-900">
+                        <div className="text-sm font-medium text-[var(--ui-text)]">
                           {new Date(record.changedAt).toLocaleDateString("en-IN", {
                             day: "2-digit",
                             month: "short",
                             year: "numeric",
                           })}
                         </div>
-                        <div className="text-xs text-navy-400">
+                        <div className="text-xs text-[var(--ui-muted)]">
                           {new Date(record.changedAt).toLocaleTimeString("en-IN", {
                             hour: "2-digit",
                             minute: "2-digit",
@@ -380,10 +323,10 @@ export function BudgetsPage() {
                         </div>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="text-sm font-medium text-navy-900">{record.outletName}</span>
+                        <span className="text-sm font-medium text-[var(--ui-text)]">{record.outletName}</span>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="text-sm text-navy-600">{formatMonthLabel(record.monthKey)}</span>
+                        <span className="text-sm text-[var(--ui-muted)]">{formatMonthLabel(record.monthKey)}</span>
                       </td>
                       <td className="py-3 px-4 text-right">
                         <div className={`text-sm font-semibold ${
@@ -392,15 +335,15 @@ export function BudgetsPage() {
                           {record.changeType === "increase" ? "+" : "-"}
                           {formatCurrency(record.changeAmount)}
                         </div>
-                        <div className="text-xs text-navy-400">
+                        <div className="text-xs text-[var(--ui-muted)]">
                           from {formatCurrency(record.previousAmount)}
                         </div>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        <span className="text-sm font-semibold text-navy-900">{formatCurrency(record.newAmount)}</span>
+                        <span className="text-sm font-semibold text-[var(--ui-text)]">{formatCurrency(record.newAmount)}</span>
                       </td>
                       <td className="py-3 px-4">
-                        <span className="text-sm text-slate-500">{record.reason}</span>
+                        <span className="text-sm text-[var(--ui-muted)]">{record.reason}</span>
                       </td>
                     </tr>
                   ))}
@@ -409,13 +352,9 @@ export function BudgetsPage() {
             </div>
 
             {/* Footer */}
-            <div className="px-4 py-3 flex justify-between items-center border-t border-navy-100">
-              <div className="text-sm text-navy-500">
+            <div className="px-4 py-3 flex justify-between items-center border-t border-[var(--ui-border)]">
+              <div className="text-sm text-[var(--ui-muted)]">
                 Showing {budgetHistory.length} budget change{budgetHistory.length !== 1 ? 's' : ''}
-              </div>
-              <div className="flex gap-2">
-                <button className="btn-premium-outline !py-2 !px-4" disabled>Previous</button>
-                <button className="btn-premium-outline !py-2 !px-4">Next</button>
               </div>
             </div>
           </>

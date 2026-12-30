@@ -15,6 +15,7 @@ import {
   Store,
 } from "lucide-react";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { ListStatsBar, ListFilterBar } from "../../components/ui/ListLayout";
 import {
   fetchBudgetSummaryFromAPI,
   fetchExpensesFromAPI,
@@ -37,6 +38,8 @@ export function ExpenseListPage() {
   const [selectedOutletId, setSelectedOutletId] = useState(userOutletId);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState("all");
 
   const loadData = async () => {
     setIsLoading(true);
@@ -90,12 +93,23 @@ export function ExpenseListPage() {
     }
   };
 
+  const paymentStatus = (expense) => {
+    const paid = (expense.payments || []).reduce((sum, payment) => sum + Number(payment.totalAmount || 0), 0);
+    if (paid <= 0) return "unpaid";
+    return paid >= Number(expense.totalAmount || expense.total_amount || 0) ? "paid" : "partial";
+  };
+  const counts = expenses.reduce((result, expense) => { result[paymentStatus(expense)]++; return result; }, { paid: 0, partial: 0, unpaid: 0 });
+  const filteredExpenses = expenses.filter((expense) => {
+    const query = searchQuery.trim().toLowerCase();
+    return (!query || [expense.itemName, expense.billNo].some(value => String(value || "").toLowerCase().includes(query))) && (paymentFilter === "all" || paymentStatus(expense) === paymentFilter);
+  });
+
   return (
-    <div className="space-y-8 animate-in fade-in duration-700">
+    <div className="space-y-3">
       <PageHeader
-        eyebrow="Finance & Treasury"
         title="Expense Management"
-        description="Monitor outlet expenses, budget runway, and spending history for real-time financial control."
+        description="Monitor expenses and manage spending for the current month."
+        action={<button onClick={() => navigate(selectedOutletId ? `/expenses/add?outletId=${selectedOutletId}` : "/expenses/add")} className="btn-premium-primary disabled:cursor-not-allowed disabled:opacity-50" disabled={budget && budget.remainingBalance <= 0}><PlusCircle size={16} /> Add Expense</button>}
       />
 
       {/* Budget Alert */}
@@ -142,92 +156,25 @@ export function ExpenseListPage() {
         </div>
       )}
 
-      {/* Summary Cards */}
-      <div className="grid gap-2 grid-cols-1 md:grid-cols-3 mb-3">
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <div className="flex items-center gap-2">
-            <Wallet className="h-4 w-4 text-gold-600" />
-            <span className="text-xs text-navy-600 font-medium">Total Budget</span>
-          </div>
-          <span className="text-base font-bold text-navy-900">
-            {budget ? formatCurrency(budget.totalMonthlyBudget) : "--"}
-          </span>
-        </div>
-
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <div className="flex items-center gap-2">
-            <ArrowUpRight className={`h-4 w-4 ${budget?.spendPercentage >= 90 ? "text-rose-500" : "text-navy-600"}`} />
-            <span className="text-xs text-navy-600 font-medium">Accrued Expenses</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="text-base font-bold text-navy-900">
-              {budget ? formatCurrency(budget.totalExpensesSoFar) : "--"}
-            </span>
-            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-              budget?.spendPercentage >= 90 ? "bg-rose-100 text-rose-700" :
-              budget?.spendPercentage >= 75 ? "bg-amber-100 text-amber-700" :
-              "bg-navy-100 text-navy-700"
-            }`}>
-              {budget ? Math.round((budget.totalExpensesSoFar / budget.totalMonthlyBudget) * 100) : 0}%
-            </span>
-          </div>
-        </div>
-
-        <div className="glass-card !p-2.5 flex items-center justify-between px-3">
-          <div className="flex items-center gap-2">
-            <PieChart className={`h-4 w-4 ${budget?.remainingBalance <= 0 ? "text-rose-500" : "text-emerald-600"}`} />
-            <span className="text-xs text-navy-600 font-medium">Available Balance</span>
-          </div>
-          <span className={`text-base font-bold ${
-            budget?.remainingBalance <= 0 ? "text-rose-600" :
-            budget?.remainingBalance < budget?.totalMonthlyBudget * 0.1 ? "text-amber-600" :
-            "text-emerald-600"
-          }`}>
-            {budget ? formatCurrency(budget.remainingBalance) : "--"}
-          </span>
-        </div>
-      </div>
-
-      {/* Action Bar */}
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold-500 text-navy-900 shadow-lg shadow-gold-500/20">
-            <Receipt size={20} />
-          </div>
-          <h2 className="text-xl">Spending History</h2>
-        </div>
-        <div className="flex items-center gap-3">
-          {isAdmin && (
-            <div className="flex items-center gap-2 bg-gold-50 border border-gold-200 rounded-xl px-4 py-2">
-              <Store size={16} className="text-gold-600" />
-              <select
-                value={selectedOutletId || ""}
-                onChange={(e) => setSelectedOutletId(e.target.value || null)}
-                className="bg-transparent font-semibold text-navy-900 text-sm min-w-[160px] outline-none cursor-pointer"
-              >
-                <option value="">All Outlets</option>
-                {outlets.map((outlet) => (
-                  <option key={outlet.id} value={outlet.id}>
-                    {outlet.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <button
-            onClick={() => navigate(selectedOutletId ? `/expenses/add?outletId=${selectedOutletId}` : "/expenses/add")}
-            className="btn-premium-primary flex items-center gap-2"
-            disabled={budget && budget.remainingBalance <= 0}
-          >
-            <PlusCircle size={18} />
-            Add Expense
-          </button>
-        </div>
-      </div>
+      <ListStatsBar items={[
+        { label: "Total Budget", value: budget ? formatCurrency(budget.totalMonthlyBudget) : "--" },
+        { label: "Accrued Expenses", value: budget ? formatCurrency(budget.totalExpensesSoFar) : "--", tone: "accent" },
+        { label: "Available Balance", value: budget ? formatCurrency(budget.remainingBalance) : "--", tone: budget && budget.remainingBalance <= 0 ? "danger" : "success" },
+        { label: "Expenses", value: expenses.length },
+      ]} />
+      <ListFilterBar searchValue={searchQuery} onSearchChange={setSearchQuery} searchPlaceholder="Search item or reference..."
+        statusOptions={[
+          { value: "all", label: "All", count: expenses.length },
+          { value: "paid", label: "Paid", count: counts.paid },
+          { value: "partial", label: "Partial", count: counts.partial },
+          { value: "unpaid", label: "Unpaid", count: counts.unpaid },
+        ]} statusValue={paymentFilter} onStatusChange={setPaymentFilter}
+        rightSlot={isAdmin && <select aria-label="Filter by outlet" value={selectedOutletId || ""} onChange={(e) => setSelectedOutletId(e.target.value || null)} className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-3 py-1.5 text-xs text-[var(--ui-text)]"><option value="">All Outlets</option>{outlets.map(outlet => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}</select>}
+      />
 
       {/* Expense History Table */}
-      <div className="table-container">
-        <table className="premium-table">
+      <div className="table-container overflow-x-auto">
+        <table className="premium-table min-w-[720px]">
           <thead>
             <tr>
               <th>Item Details</th>
@@ -236,7 +183,7 @@ export function ExpenseListPage() {
               <th className="text-right">Unit Price</th>
               <th className="text-right">Net Amount</th>
               <th className="text-center">Payment</th>
-              <th className="w-20"></th>
+              <th className="text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -249,22 +196,22 @@ export function ExpenseListPage() {
                   </div>
                 </td>
               </tr>
-            ) : expenses.length === 0 ? (
+            ) : filteredExpenses.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-20 text-center">
                   <div className="flex flex-col items-center gap-3 opacity-30">
                     <History size={48} />
-                    <p className="text-sm font-medium">No expense records found for this cycle</p>
+                    <p className="text-sm font-medium">No expenses found for the selected filters</p>
                   </div>
                 </td>
               </tr>
             ) : (
-              expenses.map((expense) => (
+              filteredExpenses.map((expense) => (
                 <tr key={expense.id} className="group">
                   <td>
                     <div className="flex flex-col">
-                      <span className="font-bold text-navy-900">{expense.itemName}</span>
-                      <span className="text-[10px] text-navy-400">
+                      <span className="font-bold text-[var(--ui-text)]">{expense.itemName}</span>
+                      <span className="text-[10px] text-[var(--ui-muted)]">
                         {new Date(expense.createdAt).toLocaleDateString('en-IN', {
                           day: '2-digit',
                           month: 'short',
@@ -274,14 +221,14 @@ export function ExpenseListPage() {
                     </div>
                   </td>
                   <td className="text-center">
-                    <span className="status-badge bg-navy-50 text-navy-600 border border-navy-100/50">
+                    <span className="status-badge bg-[var(--ui-surface-2)] text-[var(--ui-muted)] border border-[var(--ui-border)]">
                       {expense.billNo || "N/A"}
                     </span>
                   </td>
-                  <td className="text-right font-medium text-navy-700">{expense.qty || "--"}</td>
-                  <td className="text-right text-navy-600">{formatCurrency(expense.price)}</td>
+                  <td className="text-right font-medium text-[var(--ui-text)]">{expense.qty || "--"}</td>
+                  <td className="text-right text-[var(--ui-muted)]">{formatCurrency(expense.price)}</td>
                   <td className="text-right">
-                    <span className="font-black text-navy-900">{formatCurrency(expense.totalAmount)}</span>
+                    <span className="font-black text-[var(--ui-text)]">{formatCurrency(expense.totalAmount)}</span>
                   </td>
                   <td className="text-center">
                     {(() => {
@@ -312,7 +259,9 @@ export function ExpenseListPage() {
                   <td className="text-right">
                     <button
                       onClick={() => handleDelete(expense.id)}
-                      className="rounded-xl p-2.5 text-navy-300 transition-all hover:bg-rose-50 hover:text-rose-500 group-hover:scale-110"
+                      title="Delete expense"
+                      aria-label="Delete expense"
+                      className="rounded-xl p-2.5 text-[var(--ui-muted)] transition-all hover:bg-rose-50 hover:text-rose-500 group-hover:scale-110"
                     >
                       <Trash2 size={16} />
                     </button>
