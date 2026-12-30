@@ -1,3 +1,4 @@
+import { useConfirm } from "../../components/ui/ConfirmProvider";
 import React, { useState, useEffect } from "react";
 import {
   Ticket,
@@ -53,6 +54,7 @@ import {
 import { BillDetailModal } from "../pos/BillDetailModal";
 
 export function VoucherManagementPage() {
+  const confirmAction = useConfirm();
   const [activeTab, setActiveTab] = useState("vouchers"); // "vouchers" | "redemptions" | "rewardRules"
   const [vouchers, setVouchers] = useState([]);
   const [stats, setStats] = useState({ total: 0, active: 0, inactive: 0, redeemed: 0, expired: 0 });
@@ -451,7 +453,7 @@ export function VoucherManagementPage() {
       alert("Cannot delete a redeemed voucher as it is tied to past billing records.");
       return;
     }
-    if (!window.confirm(`Are you sure you want to permanently delete voucher "${voucher.code}"?`)) return;
+    if (!await confirmAction(`Are you sure you want to permanently delete voucher "${voucher.code}"?`)) return;
     try {
       const res = await deleteVoucherAPI(voucher.id);
       if (res.success) {

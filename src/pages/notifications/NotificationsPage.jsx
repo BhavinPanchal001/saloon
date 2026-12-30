@@ -1,3 +1,4 @@
+import { useConfirm } from "../../components/ui/ConfirmProvider";
 import { useState, useEffect, useCallback } from "react";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { useToastStore } from "../../stores/toastStore";
@@ -27,6 +28,7 @@ const notificationColors = {
 };
 
 export function NotificationsPage() {
+  const confirmAction = useConfirm();
   const toast = useToastStore();
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -73,6 +75,7 @@ export function NotificationsPage() {
   };
 
   const deleteNotification = async (id) => {
+    if (!await confirmAction("Delete this notification?")) return;
     try {
       await deleteNotificationAPI(id);
       setNotifications(prev => prev.filter(n => n.id !== id));
@@ -83,6 +86,7 @@ export function NotificationsPage() {
   };
 
   const clearAll = async () => {
+    if (!await confirmAction("Delete all notifications?", { title: "Clear notifications", confirmText: "Clear all" })) return;
     try {
       await clearAllNotificationsAPI();
       setNotifications([]);

@@ -1,3 +1,4 @@
+import { useConfirm } from "../../components/ui/ConfirmProvider";
 import { useEffect, useState, useMemo } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
@@ -27,6 +28,7 @@ import {
 
 
 export default function PurchaseOrderPage() {
+  const confirmAction = useConfirm();
   const toast = useToastStore();
   const navigate = useNavigate();
   const { id } = useParams();
@@ -381,6 +383,7 @@ export default function PurchaseOrderPage() {
                   type="button"
                   onClick={async () => {
                     try {
+                      if (!await confirmAction("Delete this saved attachment?")) return;
                       await deleteAttachmentAPI(id);
                       setExistingAttachment(null);
                       toast.success("Attachment removed");

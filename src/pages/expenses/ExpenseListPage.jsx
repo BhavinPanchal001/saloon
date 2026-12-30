@@ -1,3 +1,4 @@
+import { useConfirm } from "../../components/ui/ConfirmProvider";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -24,6 +25,7 @@ import { useAuthStore } from "../../stores/authStore";
 import { formatCurrency } from "../../utils/format";
 
 export function ExpenseListPage() {
+  const confirmAction = useConfirm();
   const user = useAuthStore((state) => state.user);
   const isAdmin = user?.role === "admin" || user?.role === "super_admin";
   const userOutletId = user?.outlet_id;
@@ -83,9 +85,8 @@ export function ExpenseListPage() {
   }, [selectedOutletId]);
 
   const handleDelete = async (id) => {
-    if (window.confirm("Are you sure you want to delete this expense?")) {
-      await deleteExpenseAPI(id);
-      loadData();
+    if (await confirmAction("Are you sure you want to delete this expense?")) {
+      try { await deleteExpenseAPI(id); await loadData(); } catch (err) { setError(err.message || "Failed to delete expense."); }
     }
   };
 

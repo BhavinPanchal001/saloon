@@ -1,3 +1,4 @@
+import { useConfirm } from "../../components/ui/ConfirmProvider";
 import React, { useEffect, useState } from "react";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { ListStatsBar } from "../../components/ui/ListLayout";
@@ -13,6 +14,7 @@ import {
 } from "../../services/posShiftApi";
 
 export function POSTerminalsPage() {
+  const confirmAction = useConfirm();
   const user = useAuthStore((state) => state.user);
   const toast = useToastStore();
 
@@ -116,7 +118,7 @@ export function POSTerminalsPage() {
 
   const handleDeactivate = async (term) => {
     if (!canManageTerminals) return;
-    if (!window.confirm(`Are you sure you want to deactivate terminal "${term.name}"?`)) return;
+    if (!await confirmAction(`Are you sure you want to deactivate terminal "${term.name}"?`, { title: "Deactivate terminal", confirmText: "Deactivate" })) return;
 
     try {
       const res = await deleteTerminalAPI(term.id);

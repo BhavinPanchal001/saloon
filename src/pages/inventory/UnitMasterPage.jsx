@@ -1,3 +1,4 @@
+import { ConfirmModal } from "../../components/ui/Modal";
 import { useEffect, useState, useMemo } from "react";
 import { X, Ruler, ArrowLeftRight, ToggleLeft, ToggleRight, Trash2, Edit2, Plus } from "lucide-react";
 import { PageHeader } from "../../components/ui/PageHeader";
@@ -288,33 +289,7 @@ export function UnitMasterPage() {
                       >
                         <Edit2 className="w-4 h-4" />
                       </button>
-                      {deleteConfirmId === unit.id ? (
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(unit.id)}
-                            className="rounded-lg bg-rose-500 px-2 py-1 text-xs font-semibold text-white hover:bg-rose-600"
-                          >
-                            Confirm
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteConfirmId(null)}
-                            className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-200"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => setDeleteConfirmId(unit.id)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-500 transition-colors hover:bg-rose-50"
-                          title="Delete"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
+                      <button type="button" onClick={() => setDeleteConfirmId(unit.id)} className="flex h-8 w-8 items-center justify-center rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/15" title="Delete" aria-label="Delete unit group"><Trash2 size={14} /></button>
                     </div>
                   </td>
                 </tr>
@@ -475,6 +450,7 @@ export function UnitMasterPage() {
           </div>
         </div>
       ) : null}
+      <ConfirmModal isOpen={deleteConfirmId !== null} onClose={() => setDeleteConfirmId(null)} onConfirm={() => handleDelete(deleteConfirmId)} title="Delete unit group" message="Are you sure you want to delete this unit group?" confirmText="Delete" />
     </div>
   );
 }

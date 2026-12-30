@@ -1,3 +1,4 @@
+import { useConfirm } from "../../components/ui/ConfirmProvider";
 import React, { useState, useEffect } from "react";
 import {
   Tag,
@@ -21,6 +22,7 @@ import {
 } from "../../services/api";
 
 export function CouponManagementPage() {
+  const confirmAction = useConfirm();
   const [coupons, setCoupons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -93,7 +95,7 @@ export function CouponManagementPage() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this coupon?")) return;
+    if (!await confirmAction("Are you sure you want to delete this coupon?")) return;
     try {
       const res = await deleteCouponAPI(id);
       if (res.success) {

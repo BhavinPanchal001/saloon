@@ -1,3 +1,4 @@
+import { useConfirm } from "../../../../components/ui/ConfirmProvider";
 import React, { useState, useEffect } from 'react';
 import { Plus, Search, Edit, Trash2, DollarSign, Clock, Calendar, Shield, Briefcase, FileText, Check, AlertCircle } from 'lucide-react';
 import ContractModuleLayout from '../../components/ContractModuleLayout';
@@ -25,6 +26,7 @@ const MASTER_TABS = [
 ];
 
 const ContractMastersPage: React.FC = () => {
+  const confirmAction = useConfirm();
   const toast = useToastStore();
   const [activeTab, setActiveTab] = useState('roles');
   const [searchTerm, setSearchTerm] = useState('');
@@ -102,7 +104,7 @@ const ContractMastersPage: React.FC = () => {
 
   // Handle delete actions
   const handleDeleteItem = async (id: string, isOccasion = false) => {
-    if (!window.confirm('Are you sure you want to delete this master record? This action cannot be undone.')) {
+    if (!await confirmAction('Are you sure you want to delete this master record? This action cannot be undone.')) {
       return;
     }
 

@@ -1,3 +1,5 @@
+import { useToastStore } from "../../../stores/toastStore";
+import { useConfirm } from "../../../components/ui/ConfirmProvider";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Edit2, Power, Trash2 } from "lucide-react";
@@ -11,6 +13,8 @@ import { formatCurrency } from "../../../utils/format";
 import { formatPackageValue } from "../utils/packageFormUtils";
 
 export function PackageProfilePage() {
+  const confirmAction = useConfirm();
+  const toast = useToastStore();
   const navigate = useNavigate();
   const { packageId } = useParams();
   const [servicePackage, setServicePackage] = useState(null);
@@ -25,12 +29,11 @@ export function PackageProfilePage() {
   }, [packageId]);
 
   const handleDelete = async () => {
-    const shouldDelete = window.confirm(
+    const shouldDelete = await confirmAction(
       "Delete this package? This will remove it from the package directory and POS catalog.",
     );
     if (!shouldDelete) return;
-    await deletePackageAPI(packageId);
-    navigate("/packages");
+    try { await deletePackageAPI(packageId); navigate("/packages"); } catch (error) { toast.error(error.message || "Failed to delete package."); }
   };
 
   const handleStatusToggle = async () => {

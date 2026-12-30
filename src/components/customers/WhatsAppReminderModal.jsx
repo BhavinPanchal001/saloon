@@ -176,20 +176,20 @@ export function WhatsAppReminderModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-100 max-w-xl w-full p-6 space-y-5 my-8">
+    <div role="dialog" aria-modal="true" aria-label="WhatsApp reminder" className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fadeIn">
+      <div className="bg-[var(--ui-surface)] rounded-xl shadow-2xl border border-[var(--ui-border)] max-w-xl w-full p-6 space-y-5 my-8">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--ui-border)] pb-4">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 shadow-xs">
               <MessageCircle className="w-6 h-6" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-800">
+              <h2 className="text-lg font-bold text-[var(--ui-text)]">
                 Send WhatsApp Payment Reminder
               </h2>
-              <p className="text-xs text-slate-500 font-medium flex items-center gap-1.5 mt-0.5">
-                <span>To: <strong className="text-slate-700">{customer?.name}</strong></span>
+              <p className="text-xs text-[var(--ui-muted)] font-medium flex items-center gap-1.5 mt-0.5">
+                <span>To: <strong className="text-[var(--ui-text)]">{customer?.name}</strong></span>
                 <span>•</span>
                 <span className="flex items-center gap-1 text-emerald-700 font-semibold">
                   <Phone className="w-3 h-3" /> {customer?.phone || "No phone number"}
@@ -199,7 +199,7 @@ export function WhatsAppReminderModal({
           </div>
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+            className="p-2 rounded-xl text-[var(--ui-muted)] hover:text-[var(--ui-muted)] hover:bg-slate-100 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -226,7 +226,7 @@ export function WhatsAppReminderModal({
         )}
 
         {loading ? (
-          <div className="py-12 flex flex-col items-center justify-center text-slate-400 gap-2">
+          <div className="py-12 flex flex-col items-center justify-center text-[var(--ui-muted)] gap-2">
             <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
             <span className="text-xs font-semibold">Loading statement details...</span>
           </div>
@@ -255,21 +255,21 @@ export function WhatsAppReminderModal({
 
             {/* Pending Bills Breakdown List (if multiple) */}
             {pendingBills.length > 0 && !targetBill && (
-              <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-3.5 space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              <div className="bg-[var(--ui-surface-2)] border border-[var(--ui-border)]/80 rounded-2xl p-3.5 space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-[var(--ui-muted)]">
                   <span className="flex items-center gap-1.5">
-                    <Receipt className="w-3.5 h-3.5 text-slate-400" />
+                    <Receipt className="w-3.5 h-3.5 text-[var(--ui-muted)]" />
                     Pending Bills Breakdown
                   </span>
                   <span>{pendingBills.length} Bills</span>
                 </div>
                 <div className="max-h-28 overflow-y-auto space-y-1.5 pr-1 divide-y divide-slate-200/60">
                   {pendingBills.map((b) => (
-                    <div key={b.id} className="pt-1.5 first:pt-0 flex items-center justify-between text-xs text-slate-700">
+                    <div key={b.id} className="pt-1.5 first:pt-0 flex items-center justify-between text-xs text-[var(--ui-text)]">
                       <div className="flex items-center gap-2">
-                        <span className="font-bold text-slate-800">Bill #{b.billNumber || b.bill_number}</span>
+                        <span className="font-bold text-[var(--ui-text)]">Bill #{b.billNumber || b.bill_number}</span>
                         {b.createdAt && (
-                          <span className="text-[10px] text-slate-400">
+                          <span className="text-[10px] text-[var(--ui-muted)]">
                             {new Date(b.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}
                           </span>
                         )}
@@ -286,7 +286,7 @@ export function WhatsAppReminderModal({
             {/* Message Preview & Customization Textarea */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-[var(--ui-muted)] flex items-center gap-1.5">
                   <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
                   WhatsApp Message Preview
                 </label>
@@ -308,25 +308,25 @@ export function WhatsAppReminderModal({
                     setCustomMessage(e.target.value);
                     setIsEditing(true);
                   }}
-                  className="w-full font-mono text-xs text-slate-800 bg-emerald-50/20 border border-emerald-200 rounded-2xl p-3.5 focus:bg-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 leading-relaxed transition-all resize-y shadow-inner"
+                  className="premium-input font-mono !text-xs leading-relaxed resize-y"
                   placeholder="Type reminder message..."
                 />
-                <span className="absolute bottom-3 right-3 text-[10px] text-slate-400 bg-white/90 px-2 py-0.5 rounded-md border border-slate-100">
+                <span className="absolute bottom-3 right-3 text-[10px] text-[var(--ui-muted)] bg-[var(--ui-surface)]/90 px-2 py-0.5 rounded-md border border-[var(--ui-border)]">
                   {customMessage.length} characters
                 </span>
               </div>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[11px] text-[var(--ui-muted)]">
                 You can freely edit or customize this message before sending.
               </p>
             </div>
 
             {/* Action Buttons */}
-            <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-[var(--ui-border)]">
               <button
                 type="button"
                 onClick={onClose}
                 disabled={submitting}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition-colors text-center"
+                className="px-4 py-2.5 rounded-xl text-xs font-bold text-[var(--ui-muted)] hover:bg-slate-100 transition-colors text-center"
               >
                 Cancel
               </button>

@@ -1,3 +1,4 @@
+import { ConfirmModal } from "../../../components/ui/Modal";
 import React, { useEffect, useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Loader2, Search, Trash2, Eye, Edit2, Copy } from 'lucide-react';
@@ -350,33 +351,7 @@ const ServiceListPage: React.FC = () => {
           </table>
         </div>
       )}
-      {/* Delete Confirmation Modal */}
-      {deleteId !== null && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="glass-card w-full max-w-sm p-6 space-y-4">
-            <h3 className="text-lg font-bold text-navy-900">Delete Service</h3>
-            <p className="text-sm text-slate-600">
-              Are you sure you want to delete <span className="font-semibold">{allServices.find(s => s.id === deleteId)?.serviceName}</span>? This action cannot be undone.
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button
-                className="btn-premium-outline !py-2 !px-4 text-sm"
-                onClick={() => setDeleteId(null)}
-                disabled={deleting}
-              >
-                Cancel
-              </button>
-              <button
-                className="rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50"
-                onClick={handleDelete}
-                disabled={deleting}
-              >
-                {deleting ? 'Deleting...' : 'Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal isOpen={deleteId !== null} onClose={() => setDeleteId(null)} onConfirm={handleDelete} title="Delete service" message={`Are you sure you want to delete ${allServices.find(s => s.id === deleteId)?.serviceName || 'this service'}? This action cannot be undone.`} confirmText="Delete" isLoading={deleting} />
     </div>
   );
 };

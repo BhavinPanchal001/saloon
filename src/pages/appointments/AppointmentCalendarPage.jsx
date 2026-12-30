@@ -1,3 +1,4 @@
+import { useConfirm } from "../../components/ui/ConfirmProvider";
 import React, { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -31,6 +32,7 @@ import {
 import { useAuthStore } from "../../stores/authStore";
 
 export function AppointmentCalendarPage() {
+  const confirmAction = useConfirm();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryDate = searchParams.get("date");
@@ -299,7 +301,7 @@ export function AppointmentCalendarPage() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this appointment?")) return;
+    if (!await confirmAction("Are you sure you want to delete this appointment?")) return;
     try {
       await deleteAppointmentAPI(id);
       loadAppointments();

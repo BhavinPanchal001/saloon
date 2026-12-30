@@ -76,16 +76,16 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
   const tier = customer?.loyaltyTier;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/50 backdrop-blur-xs p-4 animate-in fade-in">
-      <div className="bg-white rounded-3xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-navy-100">
+    <div role="dialog" aria-modal="true" aria-label="Customer loyalty" className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/50 backdrop-blur-xs p-4 animate-in fade-in">
+      <div className="bg-[var(--ui-surface)] rounded-xl max-w-2xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden border border-[var(--ui-border)]">
         {/* Header */}
-        <div className="p-6 border-b border-navy-100/60 flex items-center justify-between bg-gradient-to-r from-gold-50/50 via-cream to-white">
+        <div className="p-6 border-b border-[var(--ui-border)] flex items-center justify-between bg-[var(--ui-surface)]">
           <div className="flex items-center gap-3.5">
             <div className="h-11 w-11 rounded-2xl bg-gold-100/80 border border-gold-200/80 text-gold-700 flex items-center justify-center shadow-2xs">
               <Award className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-lg font-bold font-serif text-navy-900 flex items-center gap-2">
+              <h3 className="text-lg font-bold  text-[var(--ui-text)] flex items-center gap-2">
                 {customer?.name || "Customer Loyalty Ledger"}
                 {tier && (
                   <span
@@ -96,26 +96,26 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
                   </span>
                 )}
               </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Phone: <span className="font-semibold text-navy-900">{customer?.phone}</span> • Lifetime Spend: <span className="font-semibold text-navy-900">₹{Number(customer?.total_spend || 0).toLocaleString("en-IN")}</span>
+              <p className="text-xs text-[var(--ui-muted)] mt-0.5">
+                Phone: <span className="font-semibold text-[var(--ui-text)]">{customer?.phone}</span> • Lifetime Spend: <span className="font-semibold text-[var(--ui-text)]">₹{Number(customer?.total_spend || 0).toLocaleString("en-IN")}</span>
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-navy-900 rounded-xl hover:bg-slate-100 transition"
+            className="p-2 text-[var(--ui-muted)] hover:text-[var(--ui-text)] rounded-xl hover:bg-slate-100 transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Balance Overview Card */}
-        <div className="p-5 bg-slate-50/60 border-b border-navy-100/60 flex flex-wrap items-center justify-between gap-4">
+        <div className="p-5 bg-[var(--ui-surface-2)] border-b border-[var(--ui-border)] flex flex-wrap items-center justify-between gap-4">
           <div>
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+            <span className="text-[10px] font-black uppercase tracking-wider text-[var(--ui-muted)]">
               Current Points Balance
             </span>
-            <div className="text-3xl font-extrabold text-navy-900 mt-0.5 flex items-baseline gap-1.5">
+            <div className="text-3xl font-extrabold text-[var(--ui-text)] mt-0.5 flex items-baseline gap-1.5">
               <span>{customer?.loyalty_points || 0}</span>
               <span className="text-sm font-semibold text-gold-700 bg-gold-50 px-2 py-0.5 rounded-md border border-gold-200">
                 Points Available
@@ -125,7 +125,7 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
 
           <button
             onClick={() => setShowAdjustForm(!showAdjustForm)}
-            className="btn-premium-accent inline-flex items-center gap-2 !py-2 !px-4 text-xs font-bold shadow-sm"
+            className="btn-premium-primary inline-flex items-center gap-2 !py-2 !px-4 text-xs font-bold shadow-sm"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             {showAdjustForm ? "Cancel Adjustment" : "Manual Adjustment"}
@@ -134,8 +134,8 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
 
         {/* Manual Adjustment Form (Collapsible) */}
         {showAdjustForm && (
-          <form onSubmit={handleAdjustSubmit} className="p-5 bg-white border-b border-navy-100 space-y-4 animate-in fade-in">
-            <h4 className="text-xs font-black uppercase tracking-wider text-navy-800">
+          <form onSubmit={handleAdjustSubmit} className="p-5 bg-[var(--ui-surface)] border-b border-[var(--ui-border)] space-y-4 animate-in fade-in">
+            <h4 className="text-xs font-black uppercase tracking-wider text-[var(--ui-text)]">
               Adjust Customer Points Balance
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
@@ -191,10 +191,10 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
         {/* Ledger Transaction History */}
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           <div className="flex items-center justify-between">
-            <h4 className="text-xs font-black uppercase tracking-wider text-navy-800">
+            <h4 className="text-xs font-black uppercase tracking-wider text-[var(--ui-text)]">
               Points History & Audit Ledger
             </h4>
-            <span className="text-[11px] text-slate-400">
+            <span className="text-[11px] text-[var(--ui-muted)]">
               {history.length} transactions recorded
             </span>
           </div>
@@ -204,7 +204,7 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
               <RefreshCw className="w-6 h-6 animate-spin" />
             </div>
           ) : history.length === 0 ? (
-            <div className="text-center py-10 text-slate-400 text-xs font-medium">
+            <div className="text-center py-10 text-[var(--ui-muted)] text-xs font-medium">
               No point transactions recorded for this customer yet.
             </div>
           ) : (
@@ -214,7 +214,7 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
                 return (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between p-3.5 rounded-xl bg-white border border-slate-100 shadow-2xs hover:border-navy-100 transition"
+                    className="flex items-center justify-between p-3.5 rounded-xl bg-[var(--ui-surface)] border border-[var(--ui-border)] shadow-2xs hover:border-[var(--ui-border)] transition"
                   >
                     <div className="flex items-center gap-3">
                       <div
@@ -231,15 +231,15 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
                         )}
                       </div>
                       <div>
-                        <div className="font-bold text-navy-900 text-xs flex items-center gap-2">
+                        <div className="font-bold text-[var(--ui-text)] text-xs flex items-center gap-2">
                           <span className="capitalize">{item.type}</span>
                           {item.bill && (
-                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold">
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 text-[var(--ui-text)] font-bold">
                               Bill #{item.bill.bill_number}
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-slate-400 mt-0.5 flex flex-wrap items-center gap-2">
+                        <div className="text-[11px] text-[var(--ui-muted)] mt-0.5 flex flex-wrap items-center gap-2">
                           <span>{new Date(item.createdAt).toLocaleString()}</span>
                           {item.tier_name && <span>• Tier: {item.tier_name}</span>}
                           {item.notes && <span>• {item.notes}</span>}
@@ -255,7 +255,7 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
                       >
                         {isPositive ? `+${item.points}` : item.points} Pts
                       </div>
-                      <div className="text-[10px] text-slate-400">
+                      <div className="text-[10px] text-[var(--ui-muted)]">
                         Balance: {item.balance_after} Pts
                       </div>
                     </div>

@@ -1,15 +1,18 @@
+import { useConfirm } from "../../components/ui/ConfirmProvider";
 import React, { useState, useEffect } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
-import { Users, Search, Plus, Phone, Mail, Award, DollarSign, Calendar, Eye, Edit2, Trash2, Wallet, Ticket, MessageCircle, X } from "lucide-react";
+import { Users, Search, Plus, Phone, Mail, Award, DollarSign, Calendar, Eye, Edit2, Trash2, Wallet, Ticket, MessageCircle, X, CheckCircle2 } from "lucide-react";
 import { fetchCustomersAPI, createCustomerAPI, updateCustomerAPI, deleteCustomerAPI } from "../../services/api";
 import { CustomerLedgerModal } from "../../components/customers/CustomerLedgerModal";
 import { CustomerLoyaltyModal } from "../../components/customers/CustomerLoyaltyModal";
 import { CustomerVouchersModal } from "../../components/customers/CustomerVouchersModal";
 import { WhatsAppReminderModal } from "../../components/customers/WhatsAppReminderModal";
 import { ListStatsBar, ListFilterBar } from "../../components/ui/ListLayout";
+import { Modal } from "../../components/ui/Modal";
 import { formatCurrency } from "../../utils/format";
 
 export function CustomerListPage() {
+  const confirmAction = useConfirm();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const customerIdParam = searchParams.get("customerId");
@@ -117,7 +120,7 @@ export function CustomerListPage() {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this customer?")) return;
+    if (!await confirmAction(`Are you sure you want to delete ${customers.find((customer) => customer.id === id)?.name || "this customer"}?`)) return;
     try {
       await deleteCustomerAPI(id);
       loadCustomers();
@@ -197,12 +200,12 @@ export function CustomerListPage() {
 
       {/* Customer Grid / Table */}
       {loading ? (
-        <div className="text-center py-12 text-slate-400 font-medium">Loading customers...</div>
+        <div className="text-center py-12 text-[var(--ui-muted)] font-medium">Loading customers...</div>
       ) : customers.length === 0 ? (
-        <div className="bg-white p-12 rounded-2xl text-center border border-slate-100">
+        <div className="glass-card !p-10 text-center">
           <Users className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-          <h3 className="text-lg font-bold text-slate-700">No Customers Found</h3>
-          <p className="text-slate-400 text-sm mt-1">Get started by creating your first client profile.</p>
+          <h3 className="text-sm font-semibold text-[var(--ui-text)]">No Customers Found</h3>
+          <p className="text-[var(--ui-muted)] text-xs mt-1">Get started by creating your first client profile.</p>
         </div>
       ) : customers.filter((c) => dueFilter !== "dues" || Number(c.credit_balance || 0) < 0).length === 0 ? (
         <div className="glass-card p-10 text-center">
@@ -237,11 +240,11 @@ export function CustomerListPage() {
                         id={`customer-row-${c.id}`}
                         className={`transition-all duration-300 ${
                           isHighlighted
-                            ? "bg-amber-50/90 ring-2 ring-gold-500/70 border-l-4 border-l-gold-500 shadow-sm"
-                            : "hover:bg-slate-50/60"
+                            ? "bg-[var(--ui-accent-soft)]"
+                            : ""
                         }`}
                       >
-                        <td className="px-6 py-4 font-semibold text-slate-800">
+                        <td className="font-semibold text-[var(--ui-text)]">
                           <div className="flex items-center gap-2">
                             <span>{c.name}</span>
                             {isHighlighted && (
@@ -258,29 +261,29 @@ export function CustomerListPage() {
                               </span>
                             )}
                           </div>
-                          {c.notes && <p className="text-xs text-slate-400 font-normal truncate max-w-xs">{c.notes}</p>}
+                          {c.notes && <p className="text-xs text-[var(--ui-muted)] font-normal truncate max-w-xs">{c.notes}</p>}
                         </td>
                     <td className="px-6 py-4">
-                      <div className="flex items-center gap-1.5 text-slate-700">
+                      <div className="flex items-center gap-1.5 text-[var(--ui-text)]">
                         <Phone className="w-3.5 h-3.5 text-indigo-500" /> {c.phone}
                       </div>
                       {c.email && (
-                        <div className="flex items-center gap-1.5 text-xs text-slate-400 mt-0.5">
+                        <div className="flex items-center gap-1.5 text-xs text-[var(--ui-muted)] mt-0.5">
                           <Mail className="w-3.5 h-3.5" /> {c.email}
                         </div>
                       )}
                     </td>
                     <td className="px-6 py-4">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+                      <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--ui-surface-2)] text-[var(--ui-muted)]">
                         {c.gender || "Unspecified"}
                       </span>
                       {c.dob && (
-                        <div className="text-xs text-slate-400 mt-1 flex items-center gap-1">
+                        <div className="text-xs text-[var(--ui-muted)] mt-1 flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5" /> {c.dob}
                         </div>
                       )}
                     </td>
-                    <td className="px-6 py-4 font-semibold text-slate-700">{c.total_visits || 0}</td>
+                    <td className="font-semibold text-[var(--ui-text)]">{c.total_visits || 0}</td>
                     <td className="font-semibold text-emerald-600 tabular-nums">
                       {formatCurrency(c.total_spend || 0)}
                     </td>
@@ -312,7 +315,7 @@ export function CustomerListPage() {
                         <span className="text-xs font-semibold text-[var(--ui-muted)] tabular-nums">{formatCurrency(0)}</span>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button
                           type="button"
@@ -320,7 +323,7 @@ export function CustomerListPage() {
                           className={`p-2 rounded-lg transition-all ${
                             Number(c.credit_balance || 0) < 0
                               ? "text-emerald-600 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 shadow-2xs"
-                              : "text-slate-400 hover:text-emerald-600 hover:bg-emerald-50"
+                              : "text-[var(--ui-muted)] hover:text-emerald-600 hover:bg-emerald-50"
                           }`}
                           title={
                             Number(c.credit_balance || 0) < 0
@@ -332,35 +335,35 @@ export function CustomerListPage() {
                         </button>
                         <button
                           onClick={() => setSelectedLoyaltyCustomer(c)}
-                          className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                          className="p-2 text-[var(--ui-muted)] hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
                           title="Loyalty Points & History"
                         >
                           <Award className="w-4 h-4 text-amber-500" />
                         </button>
                         <button
                           onClick={() => setSelectedVoucherCustomer(c)}
-                          className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                          className="p-2 text-[var(--ui-muted)] hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
                           title="Customer Vouchers & Gift Cards"
                         >
                           <Ticket className="w-4 h-4 text-amber-600" />
                         </button>
                         <button
                           onClick={() => setSelectedLedgerCustomer(c)}
-                          className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                          className="p-2 text-[var(--ui-muted)] hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
                           title="View Ledger & Settle Balance"
                         >
                           <Wallet className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleEdit(c)}
-                          className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                          className="p-2 text-[var(--ui-muted)] hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
                           title="Edit Customer Profile"
                         >
                           <Edit2 className="w-4 h-4" />
                         </button>
                         <button
                           onClick={() => handleDelete(c.id)}
-                          className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          className="p-2 text-[var(--ui-muted)] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
                           title="Delete Customer"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -378,44 +381,40 @@ export function CustomerListPage() {
 
       {/* Add / Edit Customer Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-100 max-w-md w-full p-6 space-y-4">
-            <h3 className="text-lg font-bold text-slate-800">
-              {editingCustomerId ? "Edit Customer Profile" : "Add New Customer"}
-            </h3>
+        <Modal isOpen={showAddModal} onClose={() => setShowAddModal(false)} title={editingCustomerId ? "Edit Customer Profile" : "Add New Customer"}>
             {error && <div className="p-3 rounded-xl bg-rose-50 text-rose-600 text-sm font-medium">{error}</div>}
             <form onSubmit={handleSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Full Name *</label>
+                <label className="premium-label">Full Name *</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Ananya Sharma"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm"
+                  className="premium-input"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Phone Number *</label>
+                <label className="premium-label">Phone Number *</label>
                 <input
                   type="tel"
                   required
                   placeholder="e.g. 9876543210"
                   value={formData.phone}
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm"
+                  className="premium-input"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Gender</label>
+                  <label className="premium-label">Gender</label>
                   <select
                     value={formData.gender}
                     onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white"
+                    className="premium-input"
                   >
                     <option value="Female">Female</option>
                     <option value="Male">Male</option>
@@ -423,35 +422,35 @@ export function CustomerListPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Date of Birth</label>
+                  <label className="premium-label">Date of Birth</label>
                   <input
                     type="date"
                     value={formData.dob}
                     onChange={(e) => setFormData({ ...formData, dob: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                    className="premium-input"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Email</label>
+                <label className="premium-label">Email</label>
                 <input
                   type="email"
                   placeholder="ananya@example.com"
                   value={formData.email}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-sm"
+                  className="premium-input"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-600 uppercase mb-1">Notes / Preferences</label>
+                <label className="premium-label">Notes / Preferences</label>
                 <textarea
                   rows="2"
                   placeholder="Hair type, preferences, allergies..."
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm"
+                  className="premium-input"
                 ></textarea>
               </div>
 
@@ -459,20 +458,19 @@ export function CustomerListPage() {
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                  className="btn-premium-outline"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md"
+                  className="btn-premium-primary"
                 >
                   {editingCustomerId ? "Update Profile" : "Save Profile"}
                 </button>
               </div>
             </form>
-          </div>
-        </div>
+        </Modal>
       )}
       {/* Customer Loyalty Modal */}
       {selectedLoyaltyCustomer && (

@@ -1,3 +1,4 @@
+import { useConfirm } from "../../../../components/ui/ConfirmProvider";
 import React, { useState, useEffect } from 'react';
 import { 
   Plus, Search, Filter, MoreHorizontal, Eye, Edit2, Trash2, 
@@ -20,6 +21,7 @@ const formatContractDate = (value?: string) => {
 };
 
 const ContractListPage: React.FC = () => {
+  const confirmAction = useConfirm();
   const [searchTerm, setSearchTerm] = useState('');
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [groups, setGroups] = useState<ContractGroup[]>([]);
@@ -76,7 +78,7 @@ const ContractListPage: React.FC = () => {
   };
 
   const handleDeleteGroup = async (groupId: string) => {
-    if (!window.confirm('Are you sure you want to delete this contract group?')) return;
+    if (!await confirmAction('Are you sure you want to delete this contract group?')) return;
     try {
       await deleteContractGroup(groupId);
       setGroups(prev => prev.filter(g => g.id !== groupId));

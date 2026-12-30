@@ -1,3 +1,4 @@
+import { useConfirm } from "../../components/ui/ConfirmProvider";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { X, ArrowLeftRight, Pencil, Trash2, Tag, Images, ChevronLeft, ChevronRight, Scissors, ShoppingBag, Barcode } from "lucide-react";
@@ -69,6 +70,7 @@ const initialOutletPriceForm = {
 };
 
 export function InventoryPage() {
+  const confirmAction = useConfirm();
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const isAdmin = user?.role === "admin" || user?.role === "super_admin";
@@ -285,7 +287,7 @@ export function InventoryPage() {
   };
 
   const handleDeleteProduct = async (item) => {
-    if (!window.confirm(`Archive "${item.itemName}"? It will be removed from the active catalog. Stock and transaction history will be preserved.`)) return;
+    if (!await confirmAction(`Archive "${item.itemName}"? It will be removed from the active catalog. Stock and transaction history will be preserved.`, { title: "Archive product", confirmText: "Archive" })) return;
     resetMessages();
     try {
       await deleteProductAPI(item.id);
@@ -545,6 +547,7 @@ export function InventoryPage() {
   };
 
   const handleDeleteOutletPrice = async (record) => {
+    if (!await confirmAction("Remove this outlet price? The base price will be used.", { title: "Remove outlet price", confirmText: "Remove" })) return;
     resetMessages();
     try {
       if (record.type !== 'product') {

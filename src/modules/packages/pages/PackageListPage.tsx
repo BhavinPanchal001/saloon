@@ -1,3 +1,5 @@
+import { useToastStore } from "../../../stores/toastStore";
+import { useConfirm } from "../../../components/ui/ConfirmProvider";
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Eye, Edit2, Power } from 'lucide-react';
@@ -14,6 +16,8 @@ import { ListStatsBar, ListFilterBar } from '../../../components/ui/ListLayout';
 import '../styles/packages.css';
 
 const PackageListPage: React.FC = () => {
+  const confirmAction = useConfirm();
+  const toast = useToastStore();
   const [packages, setPackages] = useState<any[]>([]);
   const [outlets, setOutlets] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
@@ -70,9 +74,8 @@ const PackageListPage: React.FC = () => {
   );
 
   const handleDelete = async (packageId: string) => {
-    if (window.confirm("Delete this package? It will be removed from the catalog.")) {
-      await deletePackageAPI(packageId);
-      loadPackagesPage();
+    if (await confirmAction("Delete this package? It will be removed from the catalog.")) {
+      try { await deletePackageAPI(packageId); await loadPackagesPage(); } catch (error: any) { toast.error(error.message || "Failed to delete package."); }
     }
   };
 

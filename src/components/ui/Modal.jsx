@@ -1,3 +1,4 @@
+import { useId, useState } from "react";
 import { X, LogOut, AlertTriangle, Info } from "lucide-react";
 
 /**
@@ -14,6 +15,7 @@ export function Modal({
   size = "md",
   showCloseButton = true,
 }) {
+  const titleId = useId();
   if (!isOpen) return null;
 
   const sizeClasses = {
@@ -29,7 +31,7 @@ export function Modal({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-premium-in"
       role="dialog"
       aria-modal="true"
-      aria-labelledby={title ? "modal-title" : undefined}
+      aria-labelledby={title ? titleId : undefined}
     >
       {/* Backdrop */}
       <div
@@ -47,7 +49,7 @@ export function Modal({
           <div className="flex items-center justify-between border-b border-[var(--ui-border)] px-5 py-3.5">
             {title && (
               <h2
-                id="modal-title"
+                id={titleId}
                 className="text-base font-semibold text-[var(--ui-text)]"
               >
                 {title}
@@ -87,6 +89,8 @@ export function ConfirmModal({
   variant = "danger", // danger, warning, info
   isLoading = false,
 }) {
+  const [submitting, setSubmitting] = useState(false);
+  const busy = isLoading || submitting;
   const variantStyles = {
     danger: "btn-premium bg-rose-500 text-white hover:bg-rose-600",
     warning: "btn-premium bg-amber-500 text-white hover:bg-amber-600",
@@ -104,12 +108,13 @@ export function ConfirmModal({
   };
 
   const handleConfirm = async () => {
-    await onConfirm();
-    onClose();
+    if (busy) return;
+    setSubmitting(true);
+    try { await onConfirm(); onClose(); } finally { setSubmitting(false); }
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={title} size="sm">
+    <Modal isOpen={isOpen} onClose={busy ? () => {} : onClose} title={title} size="sm" showCloseButton={!busy}>
       <div className="space-y-5">
         {variantIcons[variant] && (
           <div className="flex justify-center">
@@ -118,23 +123,23 @@ export function ConfirmModal({
         )}
 
         {message && (
-          <p className="text-center text-sm leading-relaxed text-navy-600">{message}</p>
+          <p className="text-center text-sm leading-relaxed text-[var(--ui-muted)]">{message}</p>
         )}
 
         <div className="flex justify-end gap-3 pt-2">
           <button
             onClick={onClose}
             className="btn-premium-outline"
-            disabled={isLoading}
+            disabled={busy}
           >
             {cancelText}
           </button>
           <button
             onClick={handleConfirm}
             className={variantStyles[variant] ?? "btn-premium bg-slate-700 text-white hover:bg-slate-800"}
-            disabled={isLoading}
+            disabled={busy}
           >
-            {isLoading ? "Processing..." : confirmText}
+            {busy ? "Processing..." : confirmText}
           </button>
         </div>
       </div>

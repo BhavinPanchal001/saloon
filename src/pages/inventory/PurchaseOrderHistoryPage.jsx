@@ -1,3 +1,4 @@
+import { useConfirm } from "../../components/ui/ConfirmProvider";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { LoadingState } from "../../components/ui/LoadingState";
@@ -31,6 +32,7 @@ const statusColors = {
 };
 
 export function PurchaseOrderHistoryPage() {
+  const confirmAction = useConfirm();
   const toast = useToastStore();
   const navigate = useNavigate();
   const [orders, setOrders] = useState([]);
@@ -62,7 +64,7 @@ export function PurchaseOrderHistoryPage() {
   };
 
   const handleDelete = async (orderId) => {
-    if (!confirm("Are you sure you want to delete this purchase order? This action cannot be undone.")) {
+    if (!await confirmAction("Are you sure you want to delete this purchase order? This action cannot be undone.")) {
       return;
     }
     try {
@@ -75,7 +77,7 @@ export function PurchaseOrderHistoryPage() {
   };
 
   const handleDeletePayment = async (paymentId) => {
-    if (!confirm("Are you sure you want to delete this payment?")) {
+    if (!await confirmAction("Are you sure you want to delete this payment?")) {
       return;
     }
     try {

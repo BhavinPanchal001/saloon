@@ -1,3 +1,4 @@
+import { ConfirmModal } from "../../components/ui/Modal";
 import React, { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -737,39 +738,7 @@ export function RewardSettingsTab() {
         </div>
       )}
 
-      {/* ─── Delete Confirmation Modal ─── */}
-      {deletingTier && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/50 backdrop-blur-xs p-4 animate-in fade-in">
-          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-navy-100 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto border border-rose-100">
-              <Trash2 className="w-6 h-6" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-navy-900">Delete Loyalty Tier?</h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Are you sure you want to remove the <strong className="text-navy-900">"{deletingTier.name}"</strong> tier? 
-                Existing customers assigned to this tier will be re-evaluated on their next visit.
-              </p>
-            </div>
-            <div className="flex items-center justify-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setDeletingTier(null)}
-                className="btn-premium-outline !py-2 !px-4 text-xs font-bold"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmDeleteTier}
-                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs rounded-xl shadow-sm transition"
-              >
-                Delete Tier
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmModal isOpen={!!deletingTier} onClose={() => setDeletingTier(null)} onConfirm={handleConfirmDeleteTier} title="Delete loyalty tier" message={`Remove the "${deletingTier?.name}" tier? Existing customers assigned to this tier will be re-evaluated on their next visit.`} confirmText="Delete tier" />
     </div>
   );
 }

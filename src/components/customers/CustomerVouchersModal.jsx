@@ -1,3 +1,4 @@
+import { useConfirm } from "../ui/ConfirmProvider";
 import React, { useState, useEffect } from "react";
 import {
   Ticket,
@@ -19,6 +20,7 @@ import {
 } from "../../services/api";
 
 export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
+  const confirmAction = useConfirm();
   const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showIssueForm, setShowIssueForm] = useState(false);
@@ -117,7 +119,7 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
   };
 
   const handleCancel = async (id) => {
-    if (!window.confirm("Are you sure you want to cancel this voucher?")) return;
+    if (!await confirmAction("Are you sure you want to cancel this voucher?", { title: "Cancel voucher", confirmText: "Cancel voucher" })) return;
     try {
       const res = await cancelVoucherAPI(id);
       if (res.success) {
@@ -133,24 +135,24 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
   if (!customer) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-white w-full max-w-xl rounded-2xl shadow-xl overflow-hidden border border-gray-100 flex flex-col max-h-[90vh]">
+    <div role="dialog" aria-modal="true" aria-label="Customer vouchers" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fadeIn">
+      <div className="bg-[var(--ui-surface)] w-full max-w-xl rounded-2xl shadow-xl overflow-hidden border border-[var(--ui-border)] flex flex-col max-h-[90vh]">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-gray-50/50">
+        <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--ui-border)] bg-[var(--ui-surface-2)]">
           <div className="flex items-center gap-2.5">
             <div className="p-2 bg-amber-100/70 text-amber-700 rounded-xl">
               <Gift className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-gray-900 text-base">{customer.name} - Vouchers</h3>
-              <p className="text-xs text-gray-500">{customer.phone || "No phone registered"}</p>
+              <h3 className="font-bold text-[var(--ui-text)] text-base">{customer.name} - Vouchers</h3>
+              <p className="text-xs text-[var(--ui-muted)]">{customer.phone || "No phone registered"}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             {!showIssueForm && (
               <button
                 onClick={() => setShowIssueForm(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold rounded-lg shadow-sm transition-all"
+                className="btn-premium-primary"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Issue New</span>
@@ -158,7 +160,7 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
             )}
             <button
               onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
+              className="text-[var(--ui-muted)] hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -175,13 +177,13 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
 
         {/* Issue Form Drawer */}
         {showIssueForm && (
-          <form onSubmit={handleIssueSubmit} className="p-5 border-b border-gray-200 bg-amber-50/30 space-y-3">
+          <form onSubmit={handleIssueSubmit} className="p-5 border-b border-[var(--ui-border)] bg-[var(--ui-surface-2)] space-y-3">
             <div className="flex items-center justify-between">
-              <h4 className="text-xs font-bold text-amber-900 uppercase tracking-wide">Issue Voucher to {customer.name}</h4>
+              <h4 className="text-xs font-bold text-[var(--ui-text)] uppercase tracking-wide">Issue Voucher to {customer.name}</h4>
               <button
                 type="button"
                 onClick={() => setShowIssueForm(false)}
-                className="text-gray-400 hover:text-gray-600 text-xs font-medium"
+                className="text-[var(--ui-muted)] hover:text-gray-600 text-xs font-medium"
               >
                 Cancel
               </button>
@@ -189,11 +191,11 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-gray-700 mb-1">Type</label>
+                <label className="block text-[11px] font-semibold text-[var(--ui-text)] mb-1">Type</label>
                 <select
                   value={formData.voucherType}
                   onChange={(e) => setFormData({ ...formData, voucherType: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  className="premium-input !py-1.5 !text-xs"
                 >
                   <option value="cash">Cash / Gift Value (₹)</option>
                   <option value="flat">Flat Discount (₹)</option>
@@ -202,7 +204,7 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                <label className="block text-[11px] font-semibold text-[var(--ui-text)] mb-1">
                   Value {formData.voucherType === "percent" ? "(%)" : "(₹)"} *
                 </label>
                 <input
@@ -212,30 +214,30 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
                   placeholder={formData.voucherType === "percent" ? "20" : "500"}
                   value={formData.value}
                   onChange={(e) => setFormData({ ...formData, value: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  className="premium-input !py-1.5 !text-xs"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-gray-700 mb-1">Min Spend (₹)</label>
+                <label className="block text-[11px] font-semibold text-[var(--ui-text)] mb-1">Min Spend (₹)</label>
                 <input
                   type="number"
                   min="0"
                   placeholder="0 (No minimum)"
                   value={formData.minSpend}
                   onChange={(e) => setFormData({ ...formData, minSpend: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  className="premium-input !py-1.5 !text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-gray-700 mb-1">Validity</label>
+                <label className="block text-[11px] font-semibold text-[var(--ui-text)] mb-1">Validity</label>
                 <select
                   value={formData.validityDays}
                   onChange={(e) => setFormData({ ...formData, validityDays: e.target.value })}
-                  className="w-full px-2.5 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  className="premium-input !py-1.5 !text-xs"
                 >
                   <option value="15">15 Days</option>
                   <option value="30">30 Days</option>
@@ -246,18 +248,18 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-gray-700 mb-1">Occasion / Note</label>
+              <label className="block text-[11px] font-semibold text-[var(--ui-text)] mb-1">Occasion / Note</label>
               <input
                 type="text"
                 placeholder="e.g. Birthday Treat, Special VIP Perk"
                 value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                className="w-full px-2.5 py-1.5 text-xs bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500"
+                className="premium-input !py-1.5 !text-xs"
               />
             </div>
 
             <div className="flex items-center justify-between pt-1">
-              <label className="flex items-center gap-2 cursor-pointer text-xs text-gray-700">
+              <label className="flex items-center gap-2 cursor-pointer text-xs text-[var(--ui-text)]">
                 <input
                   type="checkbox"
                   checked={formData.sendWhatsApp}
@@ -270,7 +272,7 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold rounded-lg shadow-sm transition-all"
+                className="btn-premium-primary"
               >
                 {submitting ? "Issuing..." : "Confirm & Issue"}
               </button>
@@ -281,15 +283,15 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
         {/* Vouchers List */}
         <div className="flex-1 overflow-y-auto p-5 space-y-3">
           {loading ? (
-            <div className="py-12 text-center text-gray-400">
+            <div className="py-12 text-center text-[var(--ui-muted)]">
               <div className="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
               <p className="text-xs">Loading customer vouchers...</p>
             </div>
           ) : vouchers.length === 0 ? (
-            <div className="py-12 text-center text-gray-400">
+            <div className="py-12 text-center text-[var(--ui-muted)]">
               <Ticket className="w-10 h-10 mx-auto mb-2 opacity-30 text-amber-500" />
-              <p className="text-sm font-semibold text-gray-700">No vouchers issued yet</p>
-              <p className="text-xs text-gray-400 mt-0.5">Click "Issue New" to give this customer a voucher.</p>
+              <p className="text-sm font-semibold text-[var(--ui-text)]">No vouchers issued yet</p>
+              <p className="text-xs text-[var(--ui-muted)] mt-0.5">Click "Issue New" to give this customer a voucher.</p>
             </div>
           ) : (
             vouchers.map((v) => {
@@ -302,7 +304,7 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
               return (
                 <div
                   key={v.id}
-                  className="p-3.5 rounded-xl border border-gray-100 bg-white hover:border-amber-200 transition-all shadow-sm space-y-2"
+                  className="p-3.5 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface)] hover:border-amber-200 transition-all shadow-sm space-y-2"
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -312,7 +314,7 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
                       <button
                         onClick={() => handleCopy(v.code)}
                         title="Copy Code"
-                        className="text-gray-400 hover:text-amber-600 transition-colors"
+                        className="text-[var(--ui-muted)] hover:text-amber-600 transition-colors"
                       >
                         {copiedCode === v.code ? (
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
@@ -332,7 +334,7 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
                           Expired
                         </span>
                       ) : v.status === "cancelled" ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600 border border-gray-200">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-gray-100 text-gray-600 border border-[var(--ui-border)]">
                           Cancelled
                         </span>
                       ) : (
@@ -351,22 +353,22 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
                           : `₹${Number(v.initial_value).toFixed(2)} OFF`}
                       </span>
                       {v.voucher_type === "cash" && (
-                        <span className="ml-2 text-gray-500 text-[11px]">
+                        <span className="ml-2 text-[var(--ui-muted)] text-[11px]">
                           (Balance: ₹{Number(v.balance_value).toFixed(2)})
                         </span>
                       )}
                     </div>
 
-                    <div className="text-[11px] text-gray-400">
+                    <div className="text-[11px] text-[var(--ui-muted)]">
                       {v.valid_until ? `Valid until ${v.valid_until}` : "No expiry"}
                     </div>
                   </div>
 
-                  {v.notes && <div className="text-[11px] text-gray-500 italic">{v.notes}</div>}
+                  {v.notes && <div className="text-[11px] text-[var(--ui-muted)] italic">{v.notes}</div>}
 
                   {/* Footer actions */}
                   <div className="pt-2 border-t border-gray-50 flex items-center justify-between text-[11px]">
-                    <span className="text-gray-400">
+                    <span className="text-[var(--ui-muted)]">
                       Issued: {v.valid_from || v.created_at?.split("T")[0]}
                     </span>
                     <div className="flex items-center gap-2">

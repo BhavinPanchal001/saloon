@@ -1,3 +1,4 @@
+import { ConfirmModal } from "../../../components/ui/Modal";
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
@@ -417,31 +418,7 @@ interface DeleteModalProps {
 }
 
 const DeleteModal: React.FC<DeleteModalProps> = ({ onClose, onConfirm }) => (
-  <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-    <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4">
-      <div className="flex items-center gap-3 text-rose-600">
-        <AlertCircle className="w-8 h-8" />
-        <h3 className="text-lg font-bold text-slate-900">Delete Bank Account</h3>
-      </div>
-      <p className="text-slate-600">
-        Are you sure you want to delete this bank account? This action cannot be undone.
-      </p>
-      <div className="flex gap-3 pt-2">
-        <button
-          onClick={onClose}
-          className="flex-1 py-3 text-sm font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-all"
-        >
-          Cancel
-        </button>
-        <button
-          onClick={onConfirm}
-          className="flex-1 py-3 px-6 text-sm font-bold text-white bg-rose-600 rounded-xl hover:bg-rose-700 shadow-lg shadow-rose-200 transition-all"
-        >
-          Delete
-        </button>
-      </div>
-    </div>
-  </div>
+  <ConfirmModal isOpen onClose={onClose} onConfirm={onConfirm} title="Delete bank account" message="Are you sure you want to delete this bank account? This action cannot be undone." confirmText="Delete" />
 );
 
 interface AddMoneyModalProps {
