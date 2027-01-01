@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { fetchCustomerPointsHistoryAPI, adjustCustomerPointsAPI } from "../../services/api";
 import { useToastStore } from "../../stores/toastStore";
+import { formatCurrency } from "../../utils/format";
 
 export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated }) {
   const toast = useToastStore();
@@ -42,6 +43,17 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
       loadHistory();
     }
   }, [customerId]);
+
+  useEffect(() => {
+    if (!customerId) return;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [customerId, onClose]);
 
   const handleAdjustSubmit = async (e) => {
     e.preventDefault();
@@ -97,12 +109,14 @@ export function CustomerLoyaltyModal({ customerId, onClose, onCustomerUpdated })
                 )}
               </h3>
               <p className="text-xs text-[var(--ui-muted)] mt-0.5">
-                Phone: <span className="font-semibold text-[var(--ui-text)]">{customer?.phone}</span> • Lifetime Spend: <span className="font-semibold text-[var(--ui-text)]">₹{Number(customer?.total_spend || 0).toLocaleString("en-IN")}</span>
+                Phone: <span className="font-semibold text-[var(--ui-text)]">{customer?.phone}</span> • Lifetime Spend: <span className="font-semibold text-[var(--ui-text)]">{formatCurrency(customer?.total_spend || 0)}</span>
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close"
             className="p-2 text-[var(--ui-muted)] hover:text-[var(--ui-text)] rounded-xl hover:bg-slate-100 transition"
           >
             <X className="w-5 h-5" />

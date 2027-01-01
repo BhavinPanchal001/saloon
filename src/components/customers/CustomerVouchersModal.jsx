@@ -18,6 +18,7 @@ import {
   cancelVoucherAPI,
   resendVoucherWhatsAppAPI,
 } from "../../services/api";
+import { formatCurrency } from "../../utils/format";
 
 export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
   const confirmAction = useConfirm();
@@ -55,6 +56,17 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
   useEffect(() => {
     loadVouchers();
   }, [customer?.id]);
+
+  useEffect(() => {
+    if (!customer) return;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        onClose?.();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [customer, onClose]);
 
   const handleIssueSubmit = async (e) => {
     e.preventDefault();
@@ -159,7 +171,9 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
               </button>
             )}
             <button
+              type="button"
               onClick={onClose}
+              aria-label="Close"
               className="text-[var(--ui-muted)] hover:text-gray-600 p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
             >
               <X className="w-5 h-5" />
@@ -197,15 +211,15 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
                   onChange={(e) => setFormData({ ...formData, voucherType: e.target.value })}
                   className="premium-input !py-1.5 !text-xs"
                 >
-                  <option value="cash">Cash / Gift Value (₹)</option>
-                  <option value="flat">Flat Discount (₹)</option>
+                  <option value="cash">Cash / Gift Value (RM)</option>
+                  <option value="flat">Flat Discount (RM)</option>
                   <option value="percent">Percentage (%)</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-[var(--ui-text)] mb-1">
-                  Value {formData.voucherType === "percent" ? "(%)" : "(₹)"} *
+                  Value {formData.voucherType === "percent" ? "(%)" : "(RM)"} *
                 </label>
                 <input
                   type="number"
@@ -221,7 +235,7 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-semibold text-[var(--ui-text)] mb-1">Min Spend (₹)</label>
+                <label className="block text-[11px] font-semibold text-[var(--ui-text)] mb-1">Min Spend (RM)</label>
                 <input
                   type="number"
                   min="0"
@@ -350,11 +364,11 @@ export function CustomerVouchersModal({ customer, onClose, onVoucherIssued }) {
                       <span className="font-bold text-emerald-700 text-sm">
                         {v.voucher_type === "percent"
                           ? `${Number(v.initial_value)}% OFF`
-                          : `₹${Number(v.initial_value).toFixed(2)} OFF`}
+                          : `${formatCurrency(v.initial_value)} OFF`}
                       </span>
                       {v.voucher_type === "cash" && (
                         <span className="ml-2 text-[var(--ui-muted)] text-[11px]">
-                          (Balance: ₹{Number(v.balance_value).toFixed(2)})
+                          (Balance: {formatCurrency(v.balance_value)})
                         </span>
                       )}
                     </div>

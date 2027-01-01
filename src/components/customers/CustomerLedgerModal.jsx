@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { X, Wallet, ArrowDownRight, ArrowUpRight, ShieldAlert, History, PlusCircle, CreditCard, ArrowLeft, Search, CheckCircle2, Phone, Mail, Award, MessageCircle } from "lucide-react";
 import { fetchCustomerLedgerAPI, settleCustomerBalanceAPI } from "../../services/api";
+import { formatCurrency } from "../../utils/format";
 import { WhatsAppReminderModal } from "./WhatsAppReminderModal";
 
 export function CustomerLedgerModal({ customer, onClose, onUpdate }) {
@@ -175,12 +176,12 @@ export function CustomerLedgerModal({ customer, onClose, onUpdate }) {
               <span className="block text-[10px] font-bold uppercase tracking-widest text-[var(--ui-muted)]">Net Account Balance</span>
               {netBalance > 0 ? (
                 <span className="text-base font-extrabold text-emerald-600 flex items-center gap-1">
-                  <ArrowDownRight className="w-4.5 h-4.5" /> +₹{netBalance.toLocaleString("en-IN", { minimumFractionDigits: 2 })} (Store Credit)
+                  <ArrowDownRight className="w-4.5 h-4.5" /> +{formatCurrency(netBalance)} (Store Credit)
                 </span>
               ) : netBalance < 0 ? (
                 <div className="flex items-center gap-2">
                   <span className="text-base font-extrabold text-rose-600 flex items-center gap-1">
-                    <ShieldAlert className="w-4.5 h-4.5 text-rose-500" /> -₹{Math.abs(netBalance).toLocaleString("en-IN", { minimumFractionDigits: 2 })} (Outstanding Due)
+                    <ShieldAlert className="w-4.5 h-4.5 text-rose-500" /> -{formatCurrency(Math.abs(netBalance))} (Outstanding Due)
                   </span>
                   <button
                     type="button"
@@ -196,7 +197,7 @@ export function CustomerLedgerModal({ customer, onClose, onUpdate }) {
                   </button>
                 </div>
               ) : (
-                <span className="text-base font-extrabold text-[var(--ui-text)]">₹0.00 (Account Clean)</span>
+                <span className="text-base font-extrabold text-[var(--ui-text)]">{formatCurrency(0)} (Account Clean)</span>
               )}
             </div>
           </div>
@@ -270,7 +271,7 @@ export function CustomerLedgerModal({ customer, onClose, onUpdate }) {
               </div>
               <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
                 <span className="text-sm font-black text-amber-900 bg-amber-100/80 px-3.5 py-1.5 rounded-xl border border-amber-300/60">
-                  Total Due: ₹{pendingBills.reduce((sum, b) => sum + Number(b.remainingDue), 0).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  Total Due: {formatCurrency(pendingBills.reduce((sum, b) => sum + Number(b.remainingDue), 0))}
                 </span>
                 <button
                   type="button"
@@ -298,11 +299,11 @@ export function CustomerLedgerModal({ customer, onClose, onUpdate }) {
                       </span>
                     </div>
                     <p className="text-xs text-[var(--ui-muted)]">
-                      Date: {new Date(b.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })} • Total: ₹{Number(b.total).toLocaleString("en-IN")}
+                      Date: {new Date(b.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })} • Total: {formatCurrency(b.total)}
                     </p>
                   </div>
                   <div className="text-right shrink-0 space-y-1.5">
-                    <span className="block text-sm font-black text-rose-600">₹{Number(b.remainingDue).toFixed(2)}</span>
+                    <span className="block text-sm font-black text-rose-600">{formatCurrency(b.remainingDue)}</span>
                     <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
@@ -370,7 +371,7 @@ export function CustomerLedgerModal({ customer, onClose, onUpdate }) {
                     <tr>
                       <th className="px-3.5 py-2.5">Date & Time</th>
                       <th className="px-3.5 py-2.5">Transaction Type</th>
-                      <th className="px-3.5 py-2.5 text-right">Amount (₹)</th>
+                      <th className="px-3.5 py-2.5 text-right">Amount (RM)</th>
                       <th className="px-3.5 py-2.5 text-right">Balance After</th>
                       <th className="px-3.5 py-2.5">Payment Mode</th>
                       <th className="px-3.5 py-2.5">Linked Bill</th>
@@ -397,10 +398,10 @@ export function CustomerLedgerModal({ customer, onClose, onUpdate }) {
                             ? "text-rose-600"
                             : "text-[var(--ui-text)]"
                         }`}>
-                          {item.type === "deposit" || item.type === "settlement" ? "+" : "-"}₹{Number(item.amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                          {item.type === "deposit" || item.type === "settlement" ? "+" : "-"}{formatCurrency(item.amount)}
                         </td>
                         <td className="px-3.5 py-2.5 text-right font-bold text-[var(--ui-text)] whitespace-nowrap">
-                          ₹{Number(item.balance_after).toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                          {formatCurrency(item.balance_after)}
                         </td>
                         <td className="px-3.5 py-2.5 text-xs font-semibold text-[var(--ui-muted)] whitespace-nowrap">
                           <span className="px-2.5 py-1 rounded-lg bg-[var(--ui-surface-2)] text-[var(--ui-text)]">
@@ -472,7 +473,7 @@ export function CustomerLedgerModal({ customer, onClose, onUpdate }) {
                       <option value="">— General Settlement (Unspecified / All Dues) —</option>
                       {pendingBills.map((b) => (
                         <option key={b.id} value={b.id}>
-                          Bill #{b.billNumber} — Remaining Due: ₹{Number(b.remainingDue).toFixed(2)} ({new Date(b.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })})
+                          Bill #{b.billNumber} — Remaining Due: {formatCurrency(b.remainingDue)} ({new Date(b.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })})
                         </option>
                       ))}
                     </select>
@@ -486,10 +487,10 @@ export function CustomerLedgerModal({ customer, onClose, onUpdate }) {
 
               <div>
                 <label className="block text-xs font-extrabold text-[var(--ui-text)] uppercase tracking-wider mb-2">
-                  Payment Amount (₹) *
+                  Payment Amount (RM) *
                 </label>
                 <div className="relative">
-                  <span className="absolute left-4 top-3 text-[var(--ui-muted)] font-black text-base">₹</span>
+                  <span className="absolute inset-y-0 left-3.5 flex items-center pointer-events-none text-[var(--ui-muted)] font-black text-sm">RM</span>
                   <input
                     type="number"
                     step="0.01"
@@ -498,7 +499,7 @@ export function CustomerLedgerModal({ customer, onClose, onUpdate }) {
                     placeholder="0.00"
                     value={formData.amount}
                     onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-                    className="w-full pl-10 pr-4 py-3 rounded-2xl border border-[var(--ui-border)] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-base font-extrabold text-[var(--ui-text)]"
+                    className="w-full pl-12 pr-4 py-3 rounded-2xl border border-[var(--ui-border)] focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 text-base font-extrabold text-[var(--ui-text)]"
                   />
                 </div>
               </div>

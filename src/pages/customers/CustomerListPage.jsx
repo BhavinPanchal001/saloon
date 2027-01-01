@@ -216,13 +216,13 @@ export function CustomerListPage() {
       ) : (
         <div className="table-container">
           <div className="overflow-x-auto">
-            <table className="premium-table">
+            <table className="premium-table [&_th]:px-2 [&_th]:py-2 [&_td]:px-2 [&_td]:py-2">
               <thead>
                 <tr>
                   <th>Customer Name</th>
                   <th>Contact</th>
                   <th>Gender & DOB</th>
-                  <th>Total Visits</th>
+                  <th className="text-center">Total Visits</th>
                   <th>Total Spend</th>
                   <th>Loyalty Points</th>
                   <th>Credit / Due</th>
@@ -244,9 +244,9 @@ export function CustomerListPage() {
                             : ""
                         }`}
                       >
-                        <td className="font-semibold text-[var(--ui-text)]">
-                          <div className="flex items-center gap-2">
-                            <span>{c.name}</span>
+                        <td className="font-semibold text-[var(--ui-text)] max-w-[165px]">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate max-w-[140px]" title={c.name}>{c.name}</span>
                             {isHighlighted && (
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-gold-500 text-navy-950 animate-pulse">
                                 Selected
@@ -254,73 +254,74 @@ export function CustomerListPage() {
                             )}
                             {c.loyaltyTier && (
                               <span
-                                className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow-xs"
+                                className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow-xs whitespace-nowrap"
                                 style={{ backgroundColor: c.loyaltyTier.badge_color || "#b45309" }}
                               >
                                 {c.loyaltyTier.name}
                               </span>
                             )}
                           </div>
-                          {c.notes && <p className="text-xs text-[var(--ui-muted)] font-normal truncate max-w-xs">{c.notes}</p>}
+                          {c.notes && <p className="text-[11px] text-[var(--ui-muted)] font-normal truncate max-w-[155px]" title={c.notes}>{c.notes}</p>}
                         </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-1.5 text-[var(--ui-text)]">
-                        <Phone className="w-3.5 h-3.5 text-indigo-500" /> {c.phone}
+                    <td className="max-w-[160px]">
+                      <div className="flex items-center gap-1 text-[var(--ui-text)] whitespace-nowrap">
+                        <Phone className="w-3 h-3 text-indigo-500 shrink-0" /> {c.phone}
                       </div>
                       {c.email && (
-                        <div className="flex items-center gap-1.5 text-xs text-[var(--ui-muted)] mt-0.5">
-                          <Mail className="w-3.5 h-3.5" /> {c.email}
+                        <div className="flex items-center gap-1 text-[11px] text-[var(--ui-muted)] mt-0.5 min-w-0" title={c.email}>
+                          <Mail className="w-3 h-3 shrink-0" />
+                          <span className="truncate max-w-[135px]">{c.email}</span>
                         </div>
                       )}
                     </td>
-                    <td className="px-6 py-4">
-                      <span className="inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[var(--ui-surface-2)] text-[var(--ui-muted)]">
+                    <td className="whitespace-nowrap">
+                      <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-[var(--ui-surface-2)] text-[var(--ui-muted)]">
                         {c.gender || "Unspecified"}
                       </span>
                       {c.dob && (
-                        <div className="text-xs text-[var(--ui-muted)] mt-1 flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5" /> {c.dob}
+                        <div className="text-[11px] text-[var(--ui-muted)] mt-1 flex items-center gap-1">
+                          <Calendar className="w-3 h-3 shrink-0" /> {c.dob}
                         </div>
                       )}
                     </td>
-                    <td className="font-semibold text-[var(--ui-text)]">{c.total_visits || 0}</td>
-                    <td className="font-semibold text-emerald-600 tabular-nums">
+                    <td className="text-center font-semibold text-[var(--ui-text)] tabular-nums">{c.total_visits || 0}</td>
+                    <td className="font-semibold text-emerald-600 tabular-nums whitespace-nowrap">
                       {formatCurrency(c.total_spend || 0)}
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="whitespace-nowrap">
                       <button
                         onClick={() => setSelectedLoyaltyCustomer(c)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-xs border border-amber-200 transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold text-[11px] border border-amber-200 transition-colors whitespace-nowrap"
                         title="View Loyalty Points & History"
                       >
-                        <Award className="w-3.5 h-3.5 text-amber-500" /> {c.loyalty_points || 0} pts
+                        <Award className="w-3 h-3 text-amber-500 shrink-0" /> {c.loyalty_points || 0} pts
                       </button>
                     </td>
-                    <td>
+                    <td className="whitespace-nowrap">
                       {Number(c.credit_balance || 0) > 0 ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-xs border border-emerald-200 tabular-nums">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-[11px] border border-emerald-200 tabular-nums">
                           +{formatCurrency(c.credit_balance)} Credit
                         </span>
                       ) : Number(c.credit_balance || 0) < 0 ? (
                         <button
                           type="button"
                           onClick={() => setSelectedReminderCustomer(c)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-xs border border-rose-200 transition-all group tabular-nums"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold text-[11px] border border-rose-200 transition-all group tabular-nums"
                           title="Click to send WhatsApp payment reminder"
                         >
                           <span>-{formatCurrency(Math.abs(Number(c.credit_balance)))} Due</span>
-                          <MessageCircle className="w-3.5 h-3.5 text-rose-500 group-hover:text-emerald-600 transition-colors" />
+                          <MessageCircle className="w-3 h-3 text-rose-500 group-hover:text-emerald-600 transition-colors shrink-0" />
                         </button>
                       ) : (
                         <span className="text-xs font-semibold text-[var(--ui-muted)] tabular-nums">{formatCurrency(0)}</span>
                       )}
                     </td>
-                    <td className="text-right">
-                      <div className="flex items-center justify-end gap-1">
+                    <td className="text-right whitespace-nowrap w-[1%]">
+                      <div className="inline-flex items-center justify-end gap-0.5">
                         <button
                           type="button"
                           onClick={() => setSelectedReminderCustomer(c)}
-                          className={`p-2 rounded-lg transition-all ${
+                          className={`p-1.5 rounded-md transition-all ${
                             Number(c.credit_balance || 0) < 0
                               ? "text-emerald-600 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 shadow-2xs"
                               : "text-[var(--ui-muted)] hover:text-emerald-600 hover:bg-emerald-50"
@@ -331,42 +332,42 @@ export function CustomerListPage() {
                               : "Send WhatsApp Reminder"
                           }
                         >
-                          <MessageCircle className="w-4 h-4" />
+                          <MessageCircle className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => setSelectedLoyaltyCustomer(c)}
-                          className="p-2 text-[var(--ui-muted)] hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                          className="p-1.5 text-[var(--ui-muted)] hover:text-amber-600 hover:bg-amber-50 rounded-md transition-colors"
                           title="Loyalty Points & History"
                         >
-                          <Award className="w-4 h-4 text-amber-500" />
+                          <Award className="w-3.5 h-3.5 text-amber-500" />
                         </button>
                         <button
                           onClick={() => setSelectedVoucherCustomer(c)}
-                          className="p-2 text-[var(--ui-muted)] hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                          className="p-1.5 text-[var(--ui-muted)] hover:text-amber-600 hover:bg-amber-50 rounded-md transition-colors"
                           title="Customer Vouchers & Gift Cards"
                         >
-                          <Ticket className="w-4 h-4 text-amber-600" />
+                          <Ticket className="w-3.5 h-3.5 text-amber-600" />
                         </button>
                         <button
                           onClick={() => setSelectedLedgerCustomer(c)}
-                          className="p-2 text-[var(--ui-muted)] hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                          className="p-1.5 text-[var(--ui-muted)] hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors"
                           title="View Ledger & Settle Balance"
                         >
-                          <Wallet className="w-4 h-4" />
+                          <Wallet className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleEdit(c)}
-                          className="p-2 text-[var(--ui-muted)] hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                          className="p-1.5 text-[var(--ui-muted)] hover:text-indigo-600 hover:bg-indigo-50 rounded-md transition-colors"
                           title="Edit Customer Profile"
                         >
-                          <Edit2 className="w-4 h-4" />
+                          <Edit2 className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => handleDelete(c.id)}
-                          className="p-2 text-[var(--ui-muted)] hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          className="p-1.5 text-[var(--ui-muted)] hover:text-rose-600 hover:bg-rose-50 rounded-md transition-colors"
                           title="Delete Customer"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     </td>

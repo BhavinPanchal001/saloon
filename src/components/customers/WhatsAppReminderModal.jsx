@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { fetchCustomerLedgerAPI, sendCustomerDueReminderWhatsAppAPI } from "../../services/api";
 import { getCompanyInfo } from "../../utils/companyInfo";
+import { formatCurrency } from "../../utils/format";
 
 export function WhatsAppReminderModal({
   customer,
@@ -34,7 +35,11 @@ export function WhatsAppReminderModal({
   const [isEditing, setIsEditing] = useState(false);
 
   const companyInfo = getCompanyInfo();
-  const currency = companyInfo.currency || "₹";
+  const currency = companyInfo.currency || "RM";
+  const formatAmount = (val) =>
+    currency === "RM"
+      ? formatCurrency(val)
+      : `${currency}${Number(val || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const salonName = companyInfo.name || "Glowy Saloon";
   const salonPhone = companyInfo.phone || "";
 
@@ -52,8 +57,8 @@ export function WhatsAppReminderModal({
               })
             : "";
           const bNum = b.billNumber || b.bill_number || b.id;
-          const dueVal = Number(b.remainingDue !== undefined ? b.remainingDue : b.total || 0).toFixed(2);
-          return `• *Bill #${bNum}*${dateStr ? ` (${dateStr})` : ""}: ${currency}${dueVal}`;
+          const dueVal = b.remainingDue !== undefined ? b.remainingDue : b.total || 0;
+          return `• *Bill #${bNum}*${dateStr ? ` (${dateStr})` : ""}: ${formatAmount(dueVal)}`;
         })
         .join("\n");
     }
@@ -66,7 +71,7 @@ export function WhatsAppReminderModal({
       `Greetings from *${salonName}*! We hope you enjoyed your visit.\n` +
       `This is a friendly reminder regarding your outstanding bill payment.\n\n` +
       (billsBreakdown ? `📋 *Pending Bills / Due Statement:*\n${billsBreakdown}\n━━━━━━━━━━━━━━━━━━━━\n` : "") +
-      `💰 *Total Amount Due:* *${currency}${Number(dueAmount).toFixed(2)}*\n\n` +
+      `💰 *Total Amount Due:* *${formatAmount(dueAmount)}*\n\n` +
       `💳 You may settle your balance at the salon counter on your next visit or via UPI.\n` +
       `${phoneSection}\n\n` +
       `If you have already cleared this payment, please disregard this message.\n` +
@@ -248,7 +253,7 @@ export function WhatsAppReminderModal({
               </div>
               <div className="text-right">
                 <span className="text-2xl font-black text-rose-600 tracking-tight">
-                  {currency}{Number(totalDue).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {formatAmount(totalDue)}
                 </span>
               </div>
             </div>
@@ -275,7 +280,7 @@ export function WhatsAppReminderModal({
                         )}
                       </div>
                       <span className="font-extrabold text-rose-600">
-                        {currency}{Number(b.remainingDue !== undefined ? b.remainingDue : b.total || 0).toFixed(2)}
+                        {formatAmount(b.remainingDue !== undefined ? b.remainingDue : b.total || 0)}
                       </span>
                     </div>
                   ))}
