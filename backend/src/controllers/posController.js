@@ -2,6 +2,8 @@ const { checkoutHash, assertSameCheckout } = require("../utils/checkoutRequest")
 const costs = require("../services/inventoryCostService");
 const returns = require('../services/saleReturnService');
 const updateLock = require('../utils/updateLock');
+const Coupon = require('../models/Coupon');
+const { cleanCode, evaluateCoupon, money: couponMoney } = require('../services/couponRules');
 const { Op } = require('sequelize');
 const { checkOutlet } = require('../services/hrAccess');
 const { localToday } = require('../services/contractTimeline');
@@ -420,11 +422,13 @@ const checkout = async (req, res) => {
     costs.validateLines(lineItems);
     const subtotal = Number(costs.money(lineItems.reduce((sum, item) => sum.plus(costs.numeric(item.price, 'Selling price').times(costs.positive(item.qty))), costs.D(0))));
     const nonnegative = (value, label) => {
-      const amount = costs.D(value || 0);
+      let amount;
+      try { amount = costs.D(value || 0); } catch { costs.invalid(`${label} must be a valid number.`); }
       if (!amount.isFinite() || amount.lt(0)) costs.invalid(`${label} must be non-negative.`);
       return Number(costs.money(amount));
     };
-    const saleDiscount = nonnegative(discountAmount, 'Discount');
+    const hasCoupon = couponId != null || couponCode != null;
+    const saleDiscount = hasCoupon ? couponMoney(discountAmount, 'Coupon discount').toNumber() : nonnegative(discountAmount, 'Discount');
     const voucherDiscount = nonnegative(voucherDiscountAmount, 'Voucher discount');
     if (saleDiscount + voucherDiscount > subtotal) costs.invalid('Discounts exceed the sale subtotal.');
     let total = Number(costs.money(costs.D(subtotal).minus(saleDiscount).minus(voucherDiscount).plus(nonnegative(tax, 'Tax'))));
@@ -452,6 +456,17 @@ const checkout = async (req, res) => {
         req.params = { ...req.params, id: existing.id };
         return getBillById(req, res);
       }
+    }
+    let verifiedCoupon = null;
+    if (hasCoupon) {
+      if (!['number','string'].includes(typeof couponId) || !/^[1-9]\d*$/.test(String(couponId)) || (!Number.isSafeInteger(Number(couponId)) || Number(couponId) > 2147483647))
+        costs.invalid('Valid coupon ID and code are required.');
+      const code = cleanCode(couponCode);
+      const coupon = await Coupon.findByPk(couponId, updateLock(transaction));
+      if (!coupon || coupon.code !== code) costs.invalid('Coupon ID and code do not match.');
+      verifiedCoupon = evaluateCoupon(coupon, subtotal);
+      if (!costs.D(verifiedCoupon.discount_amount).eq(saleDiscount))
+        costs.invalid('Coupon discount has changed. Reapply the coupon before checkout.');
     }
     const terminalId = posTerminalId ?? req.body.pos_terminal_id;
     const shiftId = posShiftId ?? req.body.pos_shift_id;
@@ -550,14 +565,14 @@ const checkout = async (req, res) => {
         payment_method: effectivePaymentMethod,
         bank_id: bankId || null,
         subtotal: subtotal || 0,
-        discount_type: ['flat', 'fixed'].includes(discountType) ? 'flat' : discountType || null,
-        discount_value: discountValue || 0,
-        discount_amount: discountAmount || 0,
+        discount_type: verifiedCoupon?.discount_type || (['flat', 'fixed'].includes(discountType) ? 'flat' : discountType || null),
+        discount_value: verifiedCoupon?.discount_value ?? (discountValue || 0),
+        discount_amount: verifiedCoupon?.discount_amount ?? saleDiscount,
         tax: tax || 0,
         total: total || 0,
         status: billStatus,
-        coupon_id: couponId || null,
-        coupon_code: couponCode || null,
+        coupon_id: verifiedCoupon?.coupon_id || null,
+        coupon_code: verifiedCoupon?.code || null,
         voucher_id: voucherId || null,
         voucher_code: voucherCode || null,
         voucher_discount_amount: voucherDiscountAmount || 0,
@@ -568,9 +583,8 @@ const checkout = async (req, res) => {
       { transaction }
     );
 
-    if (couponId) {
-      const Coupon = require('../models/Coupon');
-      await Coupon.increment('used_count', { by: 1, where: { id: couponId }, transaction });
+    if (verifiedCoupon) {
+      await Coupon.increment('used_count', { by: 1, where: { id: verifiedCoupon.coupon_id }, transaction });
     }
 
     if (voucherId) {
@@ -801,8 +815,8 @@ const checkout = async (req, res) => {
   } catch (err) {
     if (!transaction.finished) await transaction.rollback();
     console.error('Error during checkout:', err);
-    const retry = ['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(err.original?.code);
-    return res.status(retry ? 409 : err.status || 500).json({ message: retry ? 'Stock changed while processing. Retry this checkout with the same request key.' : err.status ? err.message : 'Server error during checkout.' });
+    const retry = ['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT', 'ER_CHECKREAD'].includes(err.original?.code);
+    return res.status(retry ? 409 : err.status || 500).json({ message: retry ? 'Stock or coupon changed while processing. Retry this checkout with the same request key.' : err.status ? err.message : 'Server error during checkout.' });
   }
 };
 

@@ -1,5 +1,5 @@
 import { useConfirm } from "../../components/ui/ConfirmProvider";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   Tag,
   Plus,
@@ -12,6 +12,7 @@ import {
   X,
   Sparkles,
 } from "lucide-react";
+import { formatCurrency } from "../../utils/format";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { ListStatsBar, ListFilterBar } from "../../components/ui/ListLayout";
 import {
@@ -48,6 +49,28 @@ export function CouponManagementPage() {
 
   const [formData, setFormData] = useState(initialFormState);
   const [submitting, setSubmitting] = useState(false);
+  const dialogRef = useRef(null);
+  const returnFocus = useRef(null);
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const dialog = dialogRef.current;
+    returnFocus.current = document.activeElement;
+    dialog.querySelector("#coupon-code")?.focus();
+    const keydown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (!dialog.querySelector('button[type="submit"]')?.disabled) setIsModalOpen(false);
+      }
+      if (event.key === "Tab") {
+        const elements = [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex="0"]')];
+        const first = elements[0], last = elements[elements.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
+      }
+    };
+    document.addEventListener("keydown", keydown);
+    return () => { document.removeEventListener("keydown", keydown); returnFocus.current?.focus(); };
+  }, [isModalOpen]);
 
   const loadCoupons = async () => {
     try {
@@ -122,16 +145,20 @@ export function CouponManagementPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
+    if (!formData.code.trim()) { setErrorMsg("Coupon code is required."); return; }
+    if (formData.valid_from && formData.valid_until && formData.valid_from > formData.valid_until) {
+      setErrorMsg("Valid from must not be after valid until."); return;
+    }
     setSubmitting(true);
 
     try {
       const payload = {
         ...formData,
         code: formData.code.trim().toUpperCase(),
-        discount_value: parseFloat(formData.discount_value) || 0,
-        min_spend: formData.min_spend ? parseFloat(formData.min_spend) : 0,
-        max_discount_amount: formData.max_discount_amount ? parseFloat(formData.max_discount_amount) : null,
-        usage_limit: formData.usage_limit ? parseInt(formData.usage_limit, 10) : null,
+        discount_value: formData.discount_value,
+        min_spend: formData.min_spend || 0,
+        max_discount_amount: formData.max_discount_amount || null,
+        usage_limit: formData.usage_limit || null,
       };
 
       let res;
@@ -262,16 +289,16 @@ export function CouponManagementPage() {
                     {coupon.discount_type === "percent" ? (
                       <span>{coupon.discount_value}% OFF</span>
                     ) : (
-                      <span>₹{coupon.discount_value} OFF</span>
+                      <span>{formatCurrency(coupon.discount_value)} OFF</span>
                     )}
                     {coupon.max_discount_amount > 0 && (
                       <span className="block text-xs text-navy-400 font-normal">
-                        Max: ₹{coupon.max_discount_amount}
+                        Max: {formatCurrency(coupon.max_discount_amount)}
                       </span>
                     )}
                   </td>
                   <td className="text-navy-600">
-                    {coupon.min_spend > 0 ? `₹${coupon.min_spend}` : "None"}
+                    {coupon.min_spend > 0 ? formatCurrency(coupon.min_spend) : "None"}
                   </td>
                   <td className="text-xs text-navy-600">
                     <div>From: {coupon.valid_from ? coupon.valid_from.split("T")[0] : "Anytime"}</div>
@@ -321,10 +348,10 @@ export function CouponManagementPage() {
       {/* Coupon Modal Form matching Glowy theme */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-navy-950/50 backdrop-blur-sm p-4">
-          <div className="relative w-full max-w-lg rounded-3xl border border-navy-100 bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
+          <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="coupon-dialog-title" className="relative w-full max-w-lg rounded-3xl border border-navy-100 bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
             <div className="flex items-center justify-between border-b border-navy-100 pb-4 mb-6">
               <div>
-                <h2 className="text-xl font-bold text-navy-900 flex items-center gap-2">
+                <h2 id="coupon-dialog-title" className="text-xl font-bold text-navy-900 flex items-center gap-2">
                   <Sparkles className="w-5 h-5 text-gold-500" />
                   {editingCoupon ? "Edit Coupon" : "Create New Coupon"}
                 </h2>
@@ -334,6 +361,8 @@ export function CouponManagementPage() {
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
+                disabled={submitting}
+                aria-label="Close coupon dialog"
                 className="rounded-xl p-2 text-navy-400 hover:bg-navy-50 transition"
               >
                 <X size={18} />
@@ -342,15 +371,16 @@ export function CouponManagementPage() {
 
             <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto pr-1 flex-1">
               {errorMsg && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-medium flex items-center gap-2">
+                <div role="alert" className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-medium flex items-center gap-2">
                   <AlertCircle size={16} className="shrink-0" />
                   <span>{errorMsg}</span>
                 </div>
               )}
 
               <div>
-                <label className="premium-label block mb-1">Coupon Code *</label>
-                <input
+                <label htmlFor="coupon-code" className="premium-label block mb-1">Coupon Code *</label>
+                  <input id="coupon-code"
+                  maxLength={50}
                   type="text"
                   required
                   placeholder="e.g. SUMMER50"
@@ -361,8 +391,9 @@ export function CouponManagementPage() {
               </div>
 
               <div>
-                <label className="premium-label block mb-1">Title / Name</label>
-                <input
+                <label htmlFor="coupon-title" className="premium-label block mb-1">Title / Name</label>
+                  <input id="coupon-title"
+                  maxLength={100}
                   type="text"
                   placeholder="e.g. Summer Special 50% Off"
                   value={formData.title}
@@ -371,21 +402,21 @@ export function CouponManagementPage() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="premium-label block mb-1">Discount Type *</label>
-                  <select
+                  <label htmlFor="coupon-type" className="premium-label block mb-1">Discount Type *</label>
+                  <select id="coupon-type"
                     value={formData.discount_type}
                     onChange={(e) => setFormData({ ...formData, discount_type: e.target.value })}
                     className="premium-input"
                   >
                     <option value="percent">Percentage (%)</option>
-                    <option value="flat">Flat Amount (₹)</option>
+                    <option value="flat">Flat Amount (RM)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="premium-label block mb-1">Discount Value *</label>
-                  <input
+                  <label htmlFor="coupon-value" className="premium-label block mb-1">Discount Value *</label>
+                  <input id="coupon-value" max={formData.discount_type === "percent" ? 100 : 99999999.99}
                     type="number"
                     step="0.01"
                     min="0"
@@ -398,10 +429,10 @@ export function CouponManagementPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="premium-label block mb-1">Min Spend (₹)</label>
-                  <input
+                  <label htmlFor="coupon-minimum" className="premium-label block mb-1">Min Spend (RM)</label>
+                  <input id="coupon-minimum" max={99999999.99}
                     type="number"
                     step="0.01"
                     min="0"
@@ -412,8 +443,8 @@ export function CouponManagementPage() {
                   />
                 </div>
                 <div>
-                  <label className="premium-label block mb-1">Max Discount (₹)</label>
-                  <input
+                  <label htmlFor="coupon-maximum" className="premium-label block mb-1">Max Discount (RM)</label>
+                  <input id="coupon-maximum" max={99999999.99}
                     type="number"
                     step="0.01"
                     min="0"
@@ -425,10 +456,10 @@ export function CouponManagementPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="premium-label block mb-1">Valid From</label>
-                  <input
+                  <label htmlFor="coupon-from" className="premium-label block mb-1">Valid From</label>
+                  <input id="coupon-from"
                     type="date"
                     value={formData.valid_from}
                     onChange={(e) => setFormData({ ...formData, valid_from: e.target.value })}
@@ -436,8 +467,8 @@ export function CouponManagementPage() {
                   />
                 </div>
                 <div>
-                  <label className="premium-label block mb-1">Valid Until</label>
-                  <input
+                  <label htmlFor="coupon-until" className="premium-label block mb-1">Valid Until</label>
+                  <input id="coupon-until" min={formData.valid_from || undefined}
                     type="date"
                     value={formData.valid_until}
                     onChange={(e) => setFormData({ ...formData, valid_until: e.target.value })}
@@ -447,8 +478,8 @@ export function CouponManagementPage() {
               </div>
 
               <div>
-                <label className="premium-label block mb-1">Usage Limit (Times)</label>
-                <input
+                <label htmlFor="coupon-limit" className="premium-label block mb-1">Usage Limit (Times)</label>
+                  <input id="coupon-limit" max={2147483647} step="1"
                   type="number"
                   min="1"
                   placeholder="Unlimited"
@@ -475,6 +506,7 @@ export function CouponManagementPage() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
+                  disabled={submitting}
                   className="btn-premium-outline"
                 >
                   Cancel

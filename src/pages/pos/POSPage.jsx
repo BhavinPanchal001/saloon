@@ -121,6 +121,16 @@ export function POSPage() {
   const [couponCodeInput, setCouponCodeInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [couponLoading, setCouponLoading] = useState(false);
+  const couponRequestId = useRef(0);
+  const couponSubtotalRef = useRef(0);
+  const resetCoupon = () => {
+    couponRequestId.current++;
+    setAppliedCoupon(null);
+    setCouponCodeInput("");
+    setCouponLoading(false);
+    setDiscountType("percent");
+    setDiscountValue("");
+  };
   const [stockErrors, setStockErrors] = useState([]);
   const [allowOutOfStockCheckout, setAllowOutOfStockCheckout] = useState(false);
   const [autoSendWhatsAppOnPOS, setAutoSendWhatsAppOnPOS] = useState(true);
@@ -356,11 +366,21 @@ export function POSPage() {
           phone: billData.customer?.phone || "",
         });
 
-        // Predefine discounts
+        // Treat an existing invoice's discount as its persisted historical snapshot.
+        resetCoupon();
         setDiscountType(billData.discountType || "percent");
         setDiscountValue(billData.discountValue !== undefined && billData.discountValue !== null ? String(billData.discountValue) : "");
         if (billData.couponCode) {
-          setAppliedCoupon({ code: billData.couponCode, coupon_id: billData.couponId });
+          setAppliedCoupon({
+            code: billData.couponCode,
+            coupon_id: billData.couponId,
+            discount_type: billData.discountType,
+            discount_value: billData.discountValue,
+            discount_amount: Number(billData.discountAmount || 0),
+            historical: true,
+            quotedSubtotal: Number(billData.subtotal),
+          });
+          setCouponCodeInput(billData.couponCode);
         }
 
         // Predefine payments
@@ -462,8 +482,7 @@ export function POSPage() {
     setEditWhatsApp(false);
     setCart([]);
     resetCustomerFields();
-    setDiscountValue("");
-    setAppliedCoupon(null);
+    resetCoupon();
     setPaymentMethod("");
     setPaymentDetails([]);
     setTransactionReference("");
@@ -721,7 +740,8 @@ export function POSPage() {
     setCart([]);
     setPaymentMethod("");
     setSelectedBankId("");
-    setDiscountValue("");
+    if (!editingBillId) resetCoupon();
+    else if (!appliedCoupon) setDiscountValue("");
     toast.success("Cart cleared");
   };
 
@@ -881,25 +901,38 @@ export function POSPage() {
     setFilteredCatalog(filtered);
   }, [searchQuery, activeCategory, catalog]);
 
-  const handleApplyCoupon = async () => {
-    if (!couponCodeInput.trim()) {
-      toast.error("Please enter a coupon code");
-      return;
-    }
+  const quoteCoupon = async (code, quotedSubtotal, revalidating = false) => {
+    const requestId = ++couponRequestId.current;
+    setCouponLoading(true);
     try {
-      setCouponLoading(true);
-      const res = await validateCouponAPI(couponCodeInput, subtotal);
-      if (res.success) {
-        setAppliedCoupon(res.data);
-        setDiscountType(res.data.discount_type);
-        setDiscountValue(res.data.discount_value);
-        toast.success(`Coupon ${res.data.code} applied! Saved ${formatCurrency(res.data.discount_amount)}`);
+      const res = await validateCouponAPI(code, quotedSubtotal);
+      if (requestId !== couponRequestId.current) return;
+      if (couponSubtotalRef.current !== quotedSubtotal) {
+        if (!revalidating) toast.info("Cart changed. Apply the coupon again.");
+        return;
       }
+      if (!res.success) throw new Error(res.message || "Invalid coupon");
+      setAppliedCoupon({ ...res.data, quotedSubtotal });
+      setCouponCodeInput(res.data.code);
+      setDiscountType(res.data.discount_type);
+      setDiscountValue(res.data.discount_value);
+      if (!revalidating) toast.success(`Coupon ${res.data.code} applied! Saved ${formatCurrency(res.data.discount_amount)}`);
     } catch (err) {
+      if (requestId !== couponRequestId.current || couponSubtotalRef.current !== quotedSubtotal) return;
+      if (revalidating) resetCoupon();
       toast.error(err.message || "Failed to apply coupon");
     } finally {
-      setCouponLoading(false);
+      if (requestId === couponRequestId.current) setCouponLoading(false);
     }
+  };
+  const handleApplyCoupon = () => {
+    if (editingBillId || pendingEdit || !cart.length || !couponCodeInput.trim()) return;
+    return quoteCoupon(couponCodeInput, couponSubtotal);
+  };
+  const handleRemoveCoupon = () => {
+    if (editingBillId) return;
+    resetCoupon();
+    toast.info("Coupon removed");
   };
 
   // Load active vouchers when customer is selected
@@ -945,10 +978,30 @@ export function POSPage() {
     toast.info("Voucher removed");
   };
 
-  const subtotal = cart.reduce((sum, line) => sum + getLinePrice(line) * line.quantity, 0);
-  
+  // Match checkout's selling-price (6 places), quantity (4 places), and
+  // final currency (2 places) rounding before requesting a coupon quote.
+  const rounded = (value, factor) => Math.round((value + Number.EPSILON * Math.max(1, Math.abs(value))) * factor) / factor;
+  const rawSubtotal = cart.reduce((sum, line) => sum + rounded(Number(getLinePrice(line)), 1e6) * rounded(Number(line.quantity), 1e4), 0);
+  const subtotal = rounded(rawSubtotal, 100);
+  const couponSubtotal = subtotal;
+  couponSubtotalRef.current = couponSubtotal;
+  const couponQuotePending = couponLoading || Boolean(appliedCoupon && !appliedCoupon.historical && appliedCoupon.quotedSubtotal !== couponSubtotal);
+  const historicalSubtotalChanged = Boolean(appliedCoupon?.historical && appliedCoupon.quotedSubtotal !== couponSubtotal);
+
+  useEffect(() => {
+    if (editingBillId || pendingEdit) return;
+    if (!cart.length) {
+      if (appliedCoupon || couponLoading || couponCodeInput) resetCoupon();
+      return;
+    }
+    if (appliedCoupon && !appliedCoupon.historical && appliedCoupon.quotedSubtotal !== couponSubtotal) {
+      quoteCoupon(appliedCoupon.code, couponSubtotal, true);
+    }
+    // Each cart change invalidates prior responses; the quote itself is keyed by subtotal.
+  }, [couponSubtotal, cart.length, appliedCoupon?.code, appliedCoupon?.quotedSubtotal, editingBillId, pendingEdit]);
+
   const discountAmount = appliedCoupon
-    ? appliedCoupon.discount_amount
+    ? (couponQuotePending ? 0 : appliedCoupon.discount_amount)
     : discountValue
       ? discountType === "percent"
         ? Math.min(subtotal, (subtotal * Math.min(100, Number(discountValue))) / 100)
@@ -1103,9 +1156,13 @@ export function POSPage() {
     ? (paymentDetails.length === 0 || Math.abs(total - totalEnteredInBreakdown) < 0.01)
     : true;
 
-  const canCheckout = !pendingEdit && (!editingBillId || selectedOutlet === editingOutletId) && cart.length > 0 && isSplitCovered && !nonCashNeedsBank && !hasInvalidEffort && !hasUnconfiguredCommission && !hasMissingCommissionTalent && (!hasStockErrors || allowOutOfStockCheckout);
+  const canCheckout = !couponQuotePending && !historicalSubtotalChanged && !pendingEdit && (!editingBillId || selectedOutlet === editingOutletId) && cart.length > 0 && isSplitCovered && !nonCashNeedsBank && !hasInvalidEffort && !hasUnconfiguredCommission && !hasMissingCommissionTalent && (!hasStockErrors || allowOutOfStockCheckout);
 
   const handleCheckout = async () => {
+    if (couponQuotePending || historicalSubtotalChanged) {
+      toast.error(historicalSubtotalChanged ? "Restore the original subtotal before updating this coupon invoice." : "Wait for the coupon to be revalidated.");
+      return;
+    }
     if (pendingEdit || (editingBillId && selectedOutlet !== editingOutletId)) {
       toast.error("Load the original invoice outlet before updating the bill.");
       return;
@@ -1165,8 +1222,8 @@ export function POSPage() {
 
       outletId,
       subtotal,
-      discountType: discountAmount > 0 ? discountType : null,
-      discountValue: discountAmount > 0 ? Number(discountValue) : 0,
+      discountType: appliedCoupon ? appliedCoupon.discount_type : discountAmount > 0 ? discountType : null,
+      discountValue: appliedCoupon ? Number(appliedCoupon.discount_value) : discountAmount > 0 ? Number(discountValue) : 0,
       discountAmount,
       tax,
       total,
@@ -1269,7 +1326,7 @@ export function POSPage() {
       setCart([]);
       setPaymentMethod("");
       setSelectedBankId("");
-      setDiscountValue("");
+      resetCoupon();
       resetCustomerFields();
       setPaymentDetails([{ paymentMode: "cash", amount: "", bankAccountId: "" }]);
       setTransactionReference("");
@@ -2423,13 +2480,16 @@ export function POSPage() {
                     placeholder="Coupon Code"
                     value={couponCodeInput}
                     onChange={(e) => setCouponCodeInput(e.target.value.toUpperCase())}
-                    disabled={Boolean(appliedCoupon)}
+                    maxLength={50}
+                    aria-label="Coupon code"
+                    disabled={Boolean(appliedCoupon) || couponLoading || Boolean(editingBillId)}
                     className="flex-1 min-w-0 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2.5 py-1 text-xs font-mono font-bold uppercase text-[var(--ui-text)] focus:outline-none disabled:opacity-60"
                   />
                   {appliedCoupon ? (
                     <button
                       type="button"
                       onClick={handleRemoveCoupon}
+                      disabled={Boolean(editingBillId)}
                       className="rounded-lg bg-rose-500/10 px-2.5 py-1 text-xs font-semibold text-rose-600 hover:bg-rose-500/20"
                     >
                       Remove
@@ -2438,7 +2498,7 @@ export function POSPage() {
                     <button
                       type="button"
                       onClick={handleApplyCoupon}
-                      disabled={couponLoading || !couponCodeInput.trim()}
+                      disabled={couponLoading || !cart.length || Boolean(editingBillId) || !couponCodeInput.trim()}
                       className="rounded-lg bg-[var(--ui-accent)] px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
                     >
                       {couponLoading ? "..." : "Apply"}
@@ -2446,11 +2506,14 @@ export function POSPage() {
                   )}
                 </div>
 
+                {couponQuotePending && <p role="status" className="text-xs text-[var(--ui-muted)]">Validating coupon…</p>}
+                {editingBillId && <p className="text-xs text-[var(--ui-muted)]">Coupon changes on existing invoices are not available.</p>}
                 <div className={`flex items-center justify-between gap-2 ${appliedCoupon ? "opacity-40 pointer-events-none" : ""}`}>
                   <span className="text-xs font-semibold text-[var(--ui-muted)]">Manual Disc</span>
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
+                      disabled={Boolean(appliedCoupon) || couponLoading}
                       onClick={() => { setDiscountType("percent"); setDiscountValue(""); }}
                       className={`rounded px-2 py-1 text-xs font-bold transition ${
                         discountType === "percent"
@@ -2462,6 +2525,7 @@ export function POSPage() {
                     </button>
                     <button
                       type="button"
+                      disabled={Boolean(appliedCoupon) || couponLoading}
                       onClick={() => { setDiscountType("flat"); setDiscountValue(""); }}
                       className={`rounded px-2 py-1 text-xs font-bold transition ${
                         discountType === "flat"
@@ -2477,6 +2541,7 @@ export function POSPage() {
                       max={discountType === "percent" ? 100 : undefined}
                       placeholder={discountType === "percent" ? "0–100" : "Amount"}
                       value={discountValue}
+                      disabled={Boolean(appliedCoupon) || couponLoading}
                       onChange={(e) => setDiscountValue(e.target.value)}
                       className="w-20 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] px-2 py-1 text-right text-xs font-semibold text-[var(--ui-text)] focus:outline-none"
                     />
@@ -2485,6 +2550,7 @@ export function POSPage() {
               </div>
             )}
 
+            {historicalSubtotalChanged && <p role="alert" className="text-xs text-amber-600">Restore the original subtotal to update this historical coupon invoice.</p>}
             {/* Summary Lines */}
             <div className="space-y-1.5 text-xs">
               <div className="flex items-center justify-between text-[var(--ui-muted)]">
