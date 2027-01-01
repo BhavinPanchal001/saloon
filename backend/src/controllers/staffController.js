@@ -69,6 +69,7 @@ const toStaffResponse = (staff) => {
     roleId: staff.role_id,
     role: staff.access_role || (staff.role ? staff.role.name : ''),
     assignedOutletId: staff.assigned_outlet_id,
+    employmentStatus: staff.status,
     assignedOutletName: staff.outlet ? staff.outlet.name : 'Unassigned',
     biometricCode: staff.biometric_code || '',
     joiningDate: staff.joining_date,

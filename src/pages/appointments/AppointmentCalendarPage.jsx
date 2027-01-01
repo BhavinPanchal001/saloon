@@ -1,5 +1,6 @@
+import { businessDateKey } from "../../utils/businessDate";
 import { useConfirm } from "../../components/ui/ConfirmProvider";
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Calendar as CalendarIcon,
@@ -25,11 +26,24 @@ import {
   updateAppointmentStatusAPI,
   deleteAppointmentAPI,
   fetchOutletsFromAPI,
-  fetchServicesFromAPI,
+  fetchAppointmentServices,
   fetchStaff,
   fetchCustomersAPI,
 } from "../../services/api";
 import { useAuthStore } from "../../stores/authStore";
+
+function editTime(value) {
+  const match = /^(\d{1,2}):([0-5]\d)\s*(am|pm)?$/i.exec(value || "");
+  if (!match) return "";
+  let hour = Number(match[1]);
+  if (match[3]) hour = hour % 12 + (match[3].toLowerCase() === "pm" ? 12 : 0);
+  return String(hour).padStart(2, "0") + ":" + match[2];
+}
+
+const eligibleStaff = (staff, outlet) => staff.employmentStatus !== "inactive" &&
+  (!staff.assignedOutletId || String(staff.assignedOutletId) === String(outlet));
+const eligibleService = (item, outlet) =>
+  !item.outletIds?.length || item.outletIds.map(String).includes(String(outlet));
 
 export function AppointmentCalendarPage() {
   const confirmAction = useConfirm();
@@ -43,7 +57,7 @@ export function AppointmentCalendarPage() {
   const user = useAuthStore((state) => state.user);
   const [outlets, setOutlets] = useState([]);
   const [selectedOutlet, setSelectedOutlet] = useState(queryOutletId || user?.outlet_id || "");
-  const [selectedDate, setSelectedDate] = useState(queryDate || new Date().toISOString().split("T")[0]);
+  const [selectedDate, setSelectedDate] = useState(queryDate || businessDateKey());
   const [searchTerm, setSearchTerm] = useState(querySearch || "");
   const [highlightedAppointmentId, setHighlightedAppointmentId] = useState(queryAppointmentId ? Number(queryAppointmentId) : null);
   const [otherDatesMatch, setOtherDatesMatch] = useState(null);
@@ -51,6 +65,11 @@ export function AppointmentCalendarPage() {
   const [appointments, setAppointments] = useState([]);
   const [services, setServices] = useState([]);
   const [staffList, setStaffList] = useState([]);
+  const latestLoad = useRef(0);
+  const submission = useRef(null);
+  const [saving, setSaving] = useState(false);
+  const [optionsError, setOptionsError] = useState(false);
+  const [loadError, setLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingAppointmentId, setEditingAppointmentId] = useState(null);
@@ -63,7 +82,7 @@ export function AppointmentCalendarPage() {
     outletId: "",
     serviceId: "",
     staffId: "",
-    appointmentDate: new Date().toISOString().split("T")[0],
+    appointmentDate: businessDateKey(),
     startTime: "10:00",
     endTime: "",
     notes: "",
@@ -105,7 +124,7 @@ export function AppointmentCalendarPage() {
       try {
         const [outletsRes, servicesRes, staffRes] = await Promise.all([
           fetchOutletsFromAPI(),
-          fetchServicesFromAPI(),
+          fetchAppointmentServices(),
           fetchStaff(),
         ]);
         setOutlets(outletsRes || []);
@@ -117,7 +136,7 @@ export function AppointmentCalendarPage() {
         setServices(servicesRes || []);
         setStaffList(staffRes || []);
       } catch (err) {
-        console.error("Failed to load initial data:", err);
+        setOptionsError(true);
         setLoading(false);
       }
     };
@@ -125,6 +144,9 @@ export function AppointmentCalendarPage() {
   }, []);
 
   const loadAppointments = async () => {
+    const version = ++latestLoad.current;
+    setAppointments([]);
+    setLoadError("");
     if (!selectedOutlet) {
       setLoading(false);
       return;
@@ -137,6 +159,7 @@ export function AppointmentCalendarPage() {
         params.search = searchTerm.trim();
       }
       const data = await fetchAppointmentsAPI(params);
+      if (version !== latestLoad.current) return;
       setAppointments(data || []);
 
       // If no appointments on selected date, but searchTerm is provided, check if client has appointments on other dates
@@ -146,7 +169,7 @@ export function AppointmentCalendarPage() {
             outletId: selectedOutlet,
             search: searchTerm.trim(),
           });
-          if (allDatesData && allDatesData.length > 0) {
+          if (version === latestLoad.current && allDatesData && allDatesData.length > 0) {
             setOtherDatesMatch(allDatesData[0]);
           }
         } catch {
@@ -154,15 +177,21 @@ export function AppointmentCalendarPage() {
         }
       }
     } catch (err) {
-      console.error(err);
+      if (version === latestLoad.current) setLoadError("Unable to load appointments. Please retry.");
     } finally {
-      setLoading(false);
+      if (version === latestLoad.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadAppointments();
   }, [selectedOutlet, selectedDate, searchTerm]);
+
+  useEffect(() => {
+    const refresh = () => { if (!showModal && selectedOutlet) loadAppointments(); };
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [showModal, selectedOutlet, selectedDate, searchTerm]);
 
   // Smooth scroll to highlighted appointment if present
   useEffect(() => {
@@ -176,16 +205,11 @@ export function AppointmentCalendarPage() {
     }
   }, [highlightedAppointmentId, appointments]);
 
-  // Filter staff by selected outlet
-  const filteredStaff = useMemo(() => {
-    const outletId = formData.outletId || selectedOutlet;
-    if (!outletId) return staffList;
-    return staffList.filter(
-      (st) => !st.assignedOutletId || String(st.assignedOutletId) === String(outletId)
-    );
-  }, [staffList, formData.outletId, selectedOutlet]);
+  const modalStaff = staffList.filter(st => eligibleStaff(st, formData.outletId));
+  const modalServices = services.filter(item => eligibleService(item, formData.outletId));
 
   const openBookingModal = () => {
+    submission.current = null;
     setError("");
     setEditingAppointmentId(null);
     const defaultOutlet = selectedOutlet || (outlets.length > 0 ? outlets[0].id : "");
@@ -215,8 +239,8 @@ export function AppointmentCalendarPage() {
       serviceId: apt.service_id || "",
       staffId: apt.staff_id || "",
       appointmentDate: apt.appointment_date || selectedDate,
-      startTime: apt.start_time || "10:00",
-      endTime: apt.end_time || "",
+      startTime: editTime(apt.start_time),
+      endTime: editTime(apt.end_time),
       notes: apt.notes || "",
     });
     setShowModal(true);
@@ -263,22 +287,33 @@ export function AppointmentCalendarPage() {
       setError("Please select an outlet.");
       return;
     }
+    if (saving) return;
+    const payload = {
+      ...formData, outletId: targetOutlet, customerName: formData.customerName.trim(),
+      customerPhone: formData.customerPhone.trim(), customerId: formData.customerId || null,
+      serviceId: formData.serviceId || null, staffId: formData.staffId || null,
+    };
+    if (!payload.customerName || !payload.customerPhone) {
+      setError("Enter the client name and phone number.");
+      return;
+    }
+    setSaving(true);
     try {
       if (editingAppointmentId) {
-        await updateAppointmentAPI(editingAppointmentId, {
-          ...formData,
-          outletId: targetOutlet,
-        });
+        await updateAppointmentAPI(editingAppointmentId, payload);
       } else {
-        await createAppointmentAPI({
-          ...formData,
-          outletId: targetOutlet,
-        });
+        const signature = JSON.stringify(payload);
+        if (submission.current?.signature !== signature) {
+          submission.current = { signature, id: crypto.randomUUID() };
+        }
+        await createAppointmentAPI({ ...payload, requestId: submission.current.id });
       }
       setShowModal(false);
       loadAppointments();
     } catch (err) {
       setError(err.message || "Failed to save appointment.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -372,7 +407,12 @@ export function AppointmentCalendarPage() {
             Book, track, and manage client salon appointments and stylist availability.
           </p>
         </div>
+        <button type="button" className="btn-premium-secondary" disabled={loading}
+          onClick={() => selectedOutlet && !optionsError ? loadAppointments() : window.location.reload()}>
+          Refresh
+        </button>
         <button
+          disabled={optionsError || !outlets.length}
           onClick={openBookingModal}
           className="btn-premium-primary"
         >
@@ -490,7 +530,9 @@ export function AppointmentCalendarPage() {
       )}
 
       {/* Appointment Table */}
-      {loading ? (
+      {optionsError || loadError ? (
+        <div role="alert" className="p-4 text-red-600">{optionsError ? "Could not load the calendar options." : loadError} Use Refresh to try again.</div>
+      ) : loading ? (
         <div className="glass-card text-center py-8 text-xs text-[var(--ui-muted)]">Loading appointments...</div>
       ) : filteredAppointments.length === 0 ? (
         <div className="glass-card p-8 text-center">
@@ -580,7 +622,10 @@ export function AppointmentCalendarPage() {
                           className="rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text)] text-xs font-medium py-1 px-2 max-w-[165px] focus:outline-none focus:border-[var(--ui-accent)]"
                         >
                           <option value="">-- Assign Employee --</option>
-                          {filteredStaff.map((st) => (
+                          {apt.staff_id && !staffList.some(st => st.id === apt.staff_id && eligibleStaff(st, apt.outlet_id)) && (
+                            <option value={apt.staff_id} disabled>{apt.staff?.first_name || "Assigned staff"} (unavailable)</option>
+                          )}
+                          {staffList.filter(st => eligibleStaff(st, apt.outlet_id)).map((st) => (
                             <option key={st.id} value={st.id}>
                               {st.name} {st.role ? `(${st.role})` : ""}
                             </option>
@@ -690,11 +735,16 @@ export function AppointmentCalendarPage() {
                   <select
                     required
                     value={formData.outletId}
-                    onChange={(e) => setFormData({ ...formData, outletId: e.target.value })}
+                    onChange={(e) => {
+                      const outletId = e.target.value;
+                      setFormData(prev => ({
+                        ...prev, outletId, staffId: "", serviceId: "", endTime: "",
+                      }));
+                    }}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-medium text-slate-700 focus:outline-none focus:border-indigo-500 shadow-sm"
                   >
                     <option value="">Select Outlet</option>
-                    {outlets.map((o) => (
+                    {outlets.filter(o => o.status === "active").map((o) => (
                       <option key={o.id} value={o.id}>
                         {o.name}
                       </option>
@@ -777,9 +827,12 @@ export function AppointmentCalendarPage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-medium text-slate-700 focus:outline-none focus:border-indigo-500 shadow-sm"
                   >
                     <option value="">Select Service</option>
-                    {services.map((s) => (
+                    {formData.serviceId && !modalServices.some(item => String(item.id) === String(formData.serviceId)) && (
+                      <option disabled value={formData.serviceId}>Previous service (unavailable)</option>
+                    )}
+                    {modalServices.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.serviceName || s.service_name} (₹{s.price} • {s.duration || 30} min)
+                        {s.name} (RM {s.outletPrices?.[formData.outletId] ?? s.price} • {s.duration || 30} min)
                       </option>
                     ))}
                   </select>
@@ -795,7 +848,10 @@ export function AppointmentCalendarPage() {
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white font-medium text-slate-700 focus:outline-none focus:border-indigo-500 shadow-sm"
                   >
                     <option value="">-- Select Employee (Optional) --</option>
-                    {filteredStaff.map((st) => (
+                    {formData.staffId && !modalStaff.some(item => String(item.id) === String(formData.staffId)) && (
+                      <option disabled value={formData.staffId}>Previous employee (unavailable)</option>
+                    )}
+                    {modalStaff.map((st) => (
                       <option key={st.id} value={st.id}>
                         {st.name} {st.role ? `(${st.role})` : ""}
                       </option>
@@ -863,7 +919,7 @@ export function AppointmentCalendarPage() {
                   Cancel
                 </button>
                 <button
-                  type="submit"
+                  type="submit" disabled={saving}
                   className="px-6 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md hover:shadow-indigo-200 transition-all cursor-pointer"
                 >
                   {editingAppointmentId ? "Update Appointment" : "Confirm Booking"}

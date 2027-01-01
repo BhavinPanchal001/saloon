@@ -182,7 +182,7 @@ export default function Pricing() {
                     whileHover={{ scale: 1.03 }}
                     whileTap={{ scale: 0.97 }}
                   >
-                    Book Demo {featured.name}
+                    View booking options
                     <ArrowRight size={16} />
                   </motion.a>
                 </div>
@@ -267,7 +267,7 @@ function SideCard({
         }}
         whileTap={{ scale: 0.97 }}
       >
-        Book Demo {tier.name}
+        View booking options
       </motion.a>
     </motion.div>
   );

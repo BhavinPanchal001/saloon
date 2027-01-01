@@ -255,7 +255,7 @@ export default function MyAppointmentsPage() {
     setIsSubmitting(true);
     const fullPhone = getFullPhoneNumber();
 
-    const result = await registerCustomerWithPhone(fullPhone, guestName.trim(), guestEmail.trim());
+    const result = await registerWithPhone(fullPhone, guestName.trim(), guestEmail.trim());
 
     setIsSubmitting(false);
     if (result.success) {
@@ -377,7 +377,7 @@ export default function MyAppointmentsPage() {
               My Appointments
             </h1>
             <p className="mt-3 text-sm md:text-base text-muted-foreground max-w-md mx-auto">
-              View your salon bookings, check reservation status, or reschedule your upcoming glow sessions.
+              View your bookings and check their status. To reschedule, please contact the salon.
             </p>
           </FadeIn>
 

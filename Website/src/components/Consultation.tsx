@@ -6,8 +6,6 @@ import {
   Phone,
   Mail,
   Sparkles,
-  Send,
-  CheckCircle2,
   Clock,
   HeartHandshake,
   ShieldCheck,
@@ -34,8 +32,7 @@ export default function Consultation() {
   const [email, setEmail] = useState("");
   const [selectedInterest, setSelectedInterest] = useState(ritualInterests[0]);
   const [message, setMessage] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
+  const [showContact, setShowContact] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,15 +45,7 @@ export default function Consultation() {
       return;
     }
 
-    setIsSubmitting(true);
-
-    setTimeout(() => {
-      setIsSubmitting(false);
-      setSubmitted(true);
-      toast.success("Consultation Request Received", {
-        description: `Thank you ${firstName.trim()}! Our master ritualist will contact you shortly.`,
-      });
-    }, 900);
+    setShowContact(true);
   };
 
   const handleReset = () => {
@@ -66,7 +55,7 @@ export default function Consultation() {
     setEmail("");
     setMessage("");
     setSelectedInterest(ritualInterests[0]);
-    setSubmitted(false);
+    setShowContact(false);
   };
 
   return (
@@ -91,7 +80,7 @@ export default function Consultation() {
           <FadeIn delay={0.2}>
             <p className="mt-4 text-sm sm:text-base text-muted-foreground leading-relaxed">
               Seeking tailored beauty guidance, bridal care, or a customized hair & skin regimen?
-              Share your details and our senior ritualists will compose a personalized itinerary.
+              Prepare your questions, then call our team to plan your visit.
             </p>
           </FadeIn>
         </div>
@@ -122,8 +111,8 @@ export default function Consultation() {
                       <Clock size={15} className="text-gold" />
                     </div>
                     <div>
-                      <h4 className="text-sm font-medium text-ivory">Prompt Concierge Reply</h4>
-                      <p className="text-xs text-ivory/70">Personal response via WhatsApp or call within 2 hours.</p>
+                      <h4 className="text-sm font-medium text-ivory">Consult by phone</h4>
+                      <p className="text-xs text-ivory/70">Prepare your details here, then call the salon. This form does not send an online request.</p>
                     </div>
                   </div>
 
@@ -164,29 +153,29 @@ export default function Consultation() {
           {/* Right card: Form with First & Last Name fields */}
           <FadeIn delay={0.25} className="lg:col-span-7 h-full">
             <div className="h-full rounded-[2rem] bg-card/85 backdrop-blur-xl border border-border/80 shadow-soft p-8 sm:p-10 flex flex-col justify-center">
-              {submitted ? (
+              {showContact ? (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.95 }}
                   animate={{ opacity: 1, scale: 1 }}
                   className="py-10 text-center"
                 >
                   <div className="w-16 h-16 rounded-full bg-gold/15 text-gold flex items-center justify-center mx-auto mb-5 shadow-soft">
-                    <CheckCircle2 size={32} />
+                    <Phone size={32} />
                   </div>
                   <h3 className="font-display text-2xl text-primary mb-2">
-                    Inquiry Received, {firstName}!
+                    Contact the salon
                   </h3>
-                  <p className="text-sm text-muted-foreground max-w-md mx-auto mb-6">
-                    Our concierge team has received your request for{" "}
-                    <span className="font-medium text-primary">{selectedInterest}</span>. We will reach out to you at{" "}
-                    <span className="font-medium text-primary">{phone}</span> shortly.
+                  <p role="status" className="text-sm text-muted-foreground max-w-md mx-auto mb-6">
+                    Your details have not been sent. Please call the salon to request a consultation for {selectedInterest}.
                   </p>
+                  <a className="block mb-6 underline" href="tel:+60322821234">Call +60 3-2282 1234</a>
+                  <button type="button" className="block mx-auto mb-4 underline" onClick={() => setShowContact(false)}>Edit details</button>
                   <button
                     type="button"
                     onClick={handleReset}
                     className="inline-flex items-center gap-2 rounded-full border border-primary/30 px-6 py-2.5 text-sm font-medium text-primary hover:bg-cream hover:scale-105 active:scale-95 transition-all cursor-pointer"
                   >
-                    Submit Another Request
+                    Clear details
                   </button>
                 </motion.div>
               ) : (
@@ -333,19 +322,12 @@ export default function Consultation() {
                   <div className="pt-2">
                     <motion.button
                       type="submit"
-                      disabled={isSubmitting}
                       whileHover={{ scale: 1.02 }}
                       whileTap={{ scale: 0.98 }}
                       className="w-full h-12 rounded-xl bg-gradient-to-r from-gold via-gold-soft to-gold text-primary font-medium text-sm flex items-center justify-center gap-2 shadow-glow hover:brightness-105 transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      {isSubmitting ? (
-                        <span>Submitting Your Inquiry...</span>
-                      ) : (
-                        <>
-                          <Send size={15} />
-                          <span>Request Bespoke Consultation</span>
-                        </>
-                      )}
+                      <Phone size={15} />
+                      <span>Continue to call the salon</span>
                     </motion.button>
                   </div>
                 </form>

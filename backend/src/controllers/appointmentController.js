@@ -1,48 +1,18 @@
-const { Appointment, Customer, Outlet, Staff, Service, Package } = require('../models');
+const { sequelize, Appointment, Customer, Outlet, Staff, Service, Package, OutletPackagePrice } = require('../models');
 const { Op } = require('sequelize');
 
-// Helper to calculate end time from start time and duration
-const calculateEndTime = (startTime, durationMinutes = 30) => {
-  if (!startTime) return null;
-  let hours = 0;
-  let minutes = 0;
-  const is12Hour = /am|pm/i.test(startTime);
-
-  if (is12Hour) {
-    const match = startTime.match(/(\d+):(\d+)\s*(AM|PM)/i);
-    if (match) {
-      hours = parseInt(match[1], 10);
-      minutes = parseInt(match[2], 10);
-      const period = match[3].toUpperCase();
-      if (period === 'PM' && hours < 12) hours += 12;
-      if (period === 'AM' && hours === 12) hours = 0;
-    }
-  } else {
-    const parts = startTime.split(':');
-    hours = parseInt(parts[0], 10) || 0;
-    minutes = parseInt(parts[1], 10) || 0;
-  }
-
-  const totalMinutes = hours * 60 + minutes + Number(durationMinutes);
-  const endHours = Math.floor(totalMinutes / 60) % 24;
-  const endMins = totalMinutes % 60;
-
-  if (is12Hour) {
-    const period = endHours >= 12 ? 'PM' : 'AM';
-    const displayHours = endHours % 12 === 0 ? 12 : endHours % 12;
-    return `${String(displayHours).padStart(2, '0')}:${String(endMins).padStart(2, '0')} ${period}`;
-  }
-
-  return `${String(endHours).padStart(2, '0')}:${String(endMins).padStart(2, '0')}`;
-};
+const { check, clock, statuses, optionalId, contact, interval, chronological } = require('../utils/appointmentValues');
+const { offeredAt, resolveSelection, pricesFor, applyOutletPrices } = require('../services/appointmentCatalog');
+const updateLock = require('../utils/updateLock');
+const createOnce = require('../services/appointmentRequests');
 
 // GET /api/appointments
 const getAppointments = async (req, res) => {
   try {
     const { outletId, date, staffId, status, search, appointmentId } = req.query;
-    const where = {};
+    const where = { ...req.appointmentScope };
 
-    if (outletId) where.outlet_id = outletId;
+    if (outletId && !where.outlet_id) where.outlet_id = outletId;
     if (appointmentId) {
       where.id = appointmentId;
     } else if (date) {
@@ -68,7 +38,8 @@ const getAppointments = async (req, res) => {
       order: [['appointment_date', 'ASC'], ['start_time', 'ASC']],
     });
 
-    return res.json(appointments);
+    await applyOutletPrices(appointments);
+    return res.json(appointments.sort(chronological));
   } catch (err) {
     console.error('Error fetching appointments:', err);
     return res.status(500).json({ message: 'Server error fetching appointments.' });
@@ -78,7 +49,8 @@ const getAppointments = async (req, res) => {
 // GET /api/appointments/:id
 const getAppointmentById = async (req, res) => {
   try {
-    const appointment = await Appointment.findByPk(req.params.id, {
+    const appointment = await Appointment.findOne({
+      where: { id: req.params.id, ...req.appointmentScope },
       include: [
         { model: Customer, as: 'customer' },
         { model: Outlet, as: 'outlet' },
@@ -91,6 +63,7 @@ const getAppointmentById = async (req, res) => {
       return res.status(404).json({ message: 'Appointment not found.' });
     }
 
+    await applyOutletPrices([appointment]);
     return res.json(appointment);
   } catch (err) {
     console.error('Error fetching appointment:', err);
@@ -98,71 +71,81 @@ const getAppointmentById = async (req, res) => {
   }
 };
 
-// POST /api/appointments (Internal / Admin)
-const createAppointment = async (req, res) => {
+function handleError(res, err) {
+  if (err.appointmentStatus) return res.status(err.appointmentStatus).json({ message: err.message });
+  console.error('Appointment save failed:', err);
+  return res.status(500).json({ message: 'Unable to save the appointment. Please retry.' });
+}
+
+async function resolveClient(body, details, online, transaction) {
+  const phone = details.customer_phone;
+  const email = online && body.email ? body.email.trim() : null;
+  if (!online && optionalId(body.customerId)) {
+    const client = await Customer.findByPk(body.customerId, { transaction });
+    check(client, 'Select a valid customer.');
+    return client.id;
+  }
+  // Use the submitted contact for guest bookings. A previous session's ID may describe someone else.
+  const digits = phone.replace(/\D/g, '');
+  const where = online ? { [Op.or]: [
+    { phone }, { phone: digits }, { phone: '+' + digits }, { phone: { [Op.like]: '%' + digits.slice(-10) } },
+  ] } : { phone };
+  let customer = await Customer.findOne({ where, transaction });
+  if (!customer) {
+    customer = await Customer.create({ name: details.customer_name, phone, email }, { transaction });
+  } else if (email && !customer.email) {
+    await customer.update({ email }, { transaction });
+  }
+  return customer.id;
+}
+
+async function saveNew(body, online, transaction) {
+  const details = contact(body.customerName || (online && body.name),
+    body.customerPhone || (online && body.phone), online && body.email);
+  let outletId = optionalId(body.outletId);
+  if (online && !outletId) {
+    const outlet = await Outlet.findOne({ where: { status: 'active' }, order: [['id', 'ASC']], transaction });
+    outletId = outlet?.id;
+  }
+  check(outletId, 'Select an active outlet.');
+  const staffId = online ? null : optionalId(body.staffId);
+  let serviceId = optionalId(body.serviceId);
+  check(body.notes == null || typeof body.notes === 'string', 'Enter valid appointment notes.');
+  let notes = body.notes?.trim() || '';
+  const packageId = online && optionalId(body.packageId);
+  if (packageId) {
+    check(!serviceId, 'Choose one offering.');
+    const pkg = await Package.findByPk(packageId, { transaction });
+    check(pkg?.status === 'active' && pkg.bookable_online && offeredAt(pkg, outletId),
+      'Package unavailable at this outlet.');
+    notes = ('[Package #' + pkg.id + ': ' + pkg.package_name + '] ' + notes).trim();
+  } else if (online && !serviceId) {
+    check(typeof body.service === 'string' && body.service.trim(), 'Choose a service.');
+    const title = body.service.trim();
+    const service = await Service.findOne({ where: { service_name: title }, transaction });
+    if (service) serviceId = service.id;
+    else notes = ('[Service: ' + title + '] ' + notes).trim();
+  }
+  const service = await resolveSelection(outletId, serviceId, staffId, transaction);
+  const times = interval(body.appointmentDate || (online && body.date),
+    body.startTime || (online && body.time), online ? null : body.endTime,
+    service?.duration || (online ? 45 : null));
+  const status = online ? 'requested' : body.status || 'confirmed';
+  check(statuses.includes(status), 'Invalid status value.');
+  const customer_id = await resolveClient(body, details, online, transaction);
+  const appointment = await Appointment.create({
+    ...details, ...times, customer_id, status, outlet_id: outletId,
+    staff_id: staffId, service_id: serviceId, notes: notes || null,
+  }, { transaction });
+  return appointment.id;
+}
+
+const createBooking = online => async (req, res) => {
   try {
-    const {
-      outletId,
-      customerId,
-      customerName,
-      customerPhone,
-      staffId,
-      serviceId,
-      appointmentDate,
-      startTime,
-      endTime,
-      notes,
-      status,
-    } = req.body;
-
-    const parsedOutletId = outletId ? Number(outletId) : null;
-    const parsedStaffId = staffId && staffId !== '' ? Number(staffId) : null;
-    const parsedServiceId = serviceId && serviceId !== '' ? Number(serviceId) : null;
-    const parsedCustomerId = customerId && customerId !== '' ? Number(customerId) : null;
-
-    if (!parsedOutletId || !customerName || !customerPhone || !appointmentDate || !startTime) {
-      return res.status(400).json({
-        message: 'outletId, customerName, customerPhone, appointmentDate, and startTime are required.',
-      });
-    }
-
-    // Auto find or link customer if phone exists
-    let finalCustomerId = parsedCustomerId;
-    if (!finalCustomerId && customerPhone) {
-      let customer = await Customer.findOne({ where: { phone: customerPhone.trim() } });
-      if (!customer) {
-        customer = await Customer.create({
-          name: customerName.trim(),
-          phone: customerPhone.trim(),
-        });
-      }
-      finalCustomerId = customer.id;
-    }
-
-    // Auto calculate endTime if not provided and serviceId exists
-    let finalEndTime = endTime || null;
-    if (!finalEndTime && parsedServiceId) {
-      const srv = await Service.findByPk(parsedServiceId);
-      if (srv && srv.duration) {
-        finalEndTime = calculateEndTime(startTime, srv.duration);
-      }
-    }
-
-    const newAppointment = await Appointment.create({
-      outlet_id: parsedOutletId,
-      customer_id: finalCustomerId || null,
-      customer_name: customerName.trim(),
-      customer_phone: customerPhone.trim(),
-      staff_id: parsedStaffId || null,
-      service_id: parsedServiceId || null,
-      appointment_date: appointmentDate,
-      start_time: startTime,
-      end_time: finalEndTime,
-      notes: notes ? notes.trim() : null,
-      status: status || 'confirmed',
-    });
-
-    const appointment = await Appointment.findByPk(newAppointment.id, {
+    const scope = online ? 'website' : 'staff-' + req.user.id;
+    const id = await createOnce(req.body, scope, t => saveNew(req.body, online, t));
+    const appointment = await Appointment.findOne({
+      where: { id, ...req.appointmentScope },
       include: [
         { model: Customer, as: 'customer', attributes: ['id', 'name', 'phone', 'email'] },
         { model: Outlet, as: 'outlet', attributes: ['id', 'name', 'code'] },
@@ -170,148 +153,21 @@ const createAppointment = async (req, res) => {
         { model: Service, as: 'service', attributes: ['id', 'service_name', 'price', 'duration'] },
       ],
     });
-
+    check(appointment, 'This request no longer has an available appointment. Please contact the salon.', 409);
+    await applyOutletPrices([appointment]);
+    if (online) {
+      // Do not include an existing CRM profile in a public receipt.
+      const { customer, staff, ...receipt } = appointment.toJSON();
+      return res.status(201).json({ message: 'Appointment request received.', appointment: receipt });
+    }
     return res.status(201).json(appointment);
   } catch (err) {
-    console.error('Error creating appointment:', err);
-    return res.status(500).json({ message: 'Server error creating appointment.' });
+    return handleError(res, err);
   }
 };
 
-// POST /api/appointments/public (Public Booking from Website)
-const createPublicAppointment = async (req, res) => {
-  try {
-    const {
-      name,
-      customerName,
-      phone,
-      customerPhone,
-      email,
-      service,
-      serviceId,
-      date,
-      appointmentDate,
-      time,
-      startTime,
-      notes,
-      outletId,
-    } = req.body;
-
-    const finalName = (customerName || name || '').trim();
-    const finalPhone = (customerPhone || phone || '').trim();
-    const finalDate = appointmentDate || date;
-    const finalTime = startTime || time;
-    const finalEmail = email ? email.trim() : null;
-
-    if (!finalName || !finalPhone || !finalDate || !finalTime) {
-      return res.status(400).json({
-        message: 'Name, phone number, date, and time are required.',
-      });
-    }
-
-    // Resolve Outlet: if none provided, fallback to the first active outlet
-    let targetOutletId = outletId ? Number(outletId) : null;
-    if (!targetOutletId) {
-      const activeOutlet = await Outlet.findOne({ where: { status: 'active' } }) || await Outlet.findOne();
-      if (activeOutlet) {
-        targetOutletId = activeOutlet.id;
-      }
-    }
-
-    if (!targetOutletId) {
-      return res.status(400).json({ message: 'No salon outlet available for booking.' });
-    }
-
-    // Find or resolve customer
-    let customer = null;
-    if (req.body.customerId) {
-      customer = await Customer.findByPk(req.body.customerId);
-    }
-
-    if (!customer) {
-      const cleanDigits = finalPhone.replace(/\D/g, '');
-      const last10 = cleanDigits.length >= 10 ? cleanDigits.slice(-10) : cleanDigits;
-      const phoneConditions = [
-        { phone: finalPhone },
-        { phone: cleanDigits },
-        { phone: `+${cleanDigits}` },
-      ];
-      if (last10 && last10.length >= 7) {
-        phoneConditions.push({ phone: { [Op.like]: `%${last10}` } });
-      }
-
-      customer = await Customer.findOne({
-        where: { [Op.or]: phoneConditions },
-      });
-    }
-
-    if (!customer) {
-      customer = await Customer.create({
-        name: finalName,
-        phone: finalPhone,
-        email: finalEmail,
-      });
-    } else if (finalEmail && !customer.email) {
-      await customer.update({ email: finalEmail });
-    }
-
-
-    // Resolve Service if passed by name or ID
-    let parsedServiceId = serviceId ? Number(serviceId) : null;
-    let serviceDuration = 45;
-    let extraNotes = notes ? notes.trim() : '';
-
-    if (!parsedServiceId && service) {
-      const srv = await Service.findOne({
-        where: {
-          service_name: { [Op.like]: `%${service.trim()}%` },
-        },
-      });
-      if (srv) {
-        parsedServiceId = srv.id;
-        serviceDuration = srv.duration || 45;
-      } else {
-        // If it's a package or custom service, record it in notes
-        extraNotes = extraNotes ? `[Service: ${service}] ${extraNotes}` : `[Service: ${service}]`;
-      }
-    } else if (parsedServiceId) {
-      const srv = await Service.findByPk(parsedServiceId);
-      if (srv && srv.duration) serviceDuration = srv.duration;
-    }
-
-    const calculatedEndTime = calculateEndTime(finalTime, serviceDuration);
-
-    const newAppointment = await Appointment.create({
-      outlet_id: targetOutletId,
-      customer_id: customer.id,
-      customer_name: finalName,
-      customer_phone: finalPhone,
-      staff_id: null,
-      service_id: parsedServiceId || null,
-      appointment_date: finalDate,
-      start_time: finalTime,
-      end_time: calculatedEndTime,
-      notes: extraNotes || null,
-      status: 'requested',
-    });
-
-    const appointment = await Appointment.findByPk(newAppointment.id, {
-      include: [
-        { model: Customer, as: 'customer', attributes: ['id', 'name', 'phone', 'email'] },
-        { model: Outlet, as: 'outlet', attributes: ['id', 'name', 'code'] },
-        { model: Service, as: 'service', attributes: ['id', 'service_name', 'price', 'duration'] },
-      ],
-    });
-
-    return res.status(201).json({
-      message: 'Appointment reserved successfully!',
-      appointment,
-    });
-  } catch (err) {
-    console.error('Error creating public appointment:', err);
-    return res.status(500).json({ message: 'Server error processing your reservation.' });
-  }
-};
+const createAppointment = createBooking(false);
+const createPublicAppointment = createBooking(true);
 
 // GET /api/appointments/public/services (Fetch available services and outlets for booking form)
 const getPublicServicesAndOutlets = async (req, res) => {
@@ -319,29 +175,36 @@ const getPublicServicesAndOutlets = async (req, res) => {
     const [services, outlets, packages] = await Promise.all([
       Service.findAll({
         where: { status: 'active' },
-        attributes: ['id', 'service_name', 'price', 'duration', 'category_id'],
+        attributes: ['id', 'service_name', 'price', 'duration', 'category_id', 'assigned_outlet_ids'],
         order: [['service_name', 'ASC']],
       }),
       Outlet.findAll({
         where: { status: 'active' },
-        attributes: ['id', 'name', 'code', 'city', 'state'],
+        attributes: ['id', 'name', 'code', 'city'],
       }),
-      Package ? Package.findAll({
-        where: { status: 'active' },
-        attributes: ['id', 'name', 'price', 'description'],
-      }).catch(() => []) : [],
+      Package.findAll({
+        where: { status: 'active', bookable_online: true },
+        attributes: ['id', 'package_name', 'price', 'description', 'assigned_outlet_ids'],
+      }),
     ]);
 
+    const packageRows = await OutletPackagePrice.findAll();
+    const packagePrices = new Map(packageRows.map(row => [row.outlet_id + "/" + row.package_id, Number(row.price)]));
+    const prices = await pricesFor(outlets.map(o => o.id), services.map(s => s.id));
     return res.json({
       services: services.map(s => ({
         id: s.id,
         name: s.service_name,
+        outletIds: s.assigned_outlet_ids,
+        outletPrices: Object.fromEntries(outlets.map(o => [o.id, prices.get(o.id + '/' + s.id) ?? Number(s.price)])),
         price: Number(s.price),
         duration: s.duration,
       })),
       packages: (packages || []).map(p => ({
         id: p.id,
-        name: p.name,
+        name: p.package_name,
+        outletPrices: Object.fromEntries(outlets.map(o => [o.id, packagePrices.get(o.id + "/" + p.id) ?? Number(p.price)])),
+        outletIds: p.assigned_outlet_ids,
         price: Number(p.price),
       })),
       outlets: outlets.map(o => ({
@@ -360,12 +223,11 @@ const getPublicServicesAndOutlets = async (req, res) => {
 const updateAppointmentStatus = async (req, res) => {
   try {
     const { status } = req.body;
-    const validStatuses = ['requested', 'confirmed', 'in_progress', 'completed', 'cancelled', 'no_show'];
-    if (!validStatuses.includes(status)) {
+    if (!statuses.includes(status)) {
       return res.status(400).json({ message: 'Invalid status value.' });
     }
 
-    const appointment = await Appointment.findByPk(req.params.id);
+    const appointment = await Appointment.findOne({ where: { id: req.params.id, ...req.appointmentScope } });
     if (!appointment) {
       return res.status(404).json({ message: 'Appointment not found.' });
     }
@@ -381,50 +243,49 @@ const updateAppointmentStatus = async (req, res) => {
 // PUT /api/appointments/:id
 const updateAppointment = async (req, res) => {
   try {
-    const appointment = await Appointment.findByPk(req.params.id);
-    if (!appointment) {
-      return res.status(404).json({ message: 'Appointment not found.' });
-    }
-
-    const {
-      outletId,
-      customerId,
-      customerName,
-      customerPhone,
-      staffId,
-      serviceId,
-      appointmentDate,
-      startTime,
-      endTime,
-      notes,
-      status,
-    } = req.body;
-
-    await appointment.update({
-      outlet_id: outletId !== undefined ? outletId : appointment.outlet_id,
-      customer_id: customerId !== undefined ? customerId : appointment.customer_id,
-      customer_name: customerName !== undefined ? customerName : appointment.customer_name,
-      customer_phone: customerPhone !== undefined ? customerPhone : appointment.customer_phone,
-      staff_id: staffId !== undefined ? staffId : appointment.staff_id,
-      service_id: serviceId !== undefined ? serviceId : appointment.service_id,
-      appointment_date: appointmentDate !== undefined ? appointmentDate : appointment.appointment_date,
-      start_time: startTime !== undefined ? startTime : appointment.start_time,
-      end_time: endTime !== undefined ? endTime : appointment.end_time,
-      notes: notes !== undefined ? notes : appointment.notes,
-      status: status !== undefined ? status : appointment.status,
+    const result = await sequelize.transaction(async transaction => {
+      const apt = await Appointment.findOne({
+        where: { id: req.params.id, ...req.appointmentScope }, ...updateLock(transaction),
+      });
+      check(apt, 'Appointment not found.', 404);
+      const b = req.body;
+      const {
+        outletId = apt.outlet_id, staffId = apt.staff_id, serviceId = apt.service_id,
+        customerId = apt.customer_id, customerName = apt.customer_name, customerPhone = apt.customer_phone,
+        appointmentDate = apt.appointment_date, startTime = apt.start_time, status = apt.status,
+      } = b;
+      const outlet_id = optionalId(outletId);
+      const staff_id = optionalId(staffId);
+      const service_id = optionalId(serviceId);
+      const customer_id = optionalId(customerId);
+      const details = contact(customerName, customerPhone);
+      check(outlet_id, 'Select an outlet.');
+      check(statuses.includes(status), 'Invalid status value.');
+      if (customer_id && customer_id !== apt.customer_id) {
+        check(await Customer.findByPk(customer_id, { transaction }), 'Select a valid customer.');
+      }
+      const changed = service_id !== apt.service_id || clock(startTime) !== clock(apt.start_time);
+      const moved = changed || appointmentDate !== apt.appointment_date ||
+        outlet_id !== apt.outlet_id || staff_id !== apt.staff_id;
+      const service = moved && await resolveSelection(outlet_id, service_id, staff_id, transaction);
+      const end = b.endTime === undefined && !changed ? apt.end_time : b.endTime;
+      check(b.notes == null || typeof b.notes === 'string', 'Enter valid appointment notes.');
+      const times = interval(appointmentDate, startTime, end, service?.duration);
+      return apt.update({
+        ...details, ...times, outlet_id, customer_id, staff_id, service_id, status,
+        ...(b.notes !== undefined && { notes: b.notes }),
+      }, { transaction });
     });
-
-    return res.json(appointment);
+    return res.json(result);
   } catch (err) {
-    console.error('Error updating appointment:', err);
-    return res.status(500).json({ message: 'Server error updating appointment.' });
+    return handleError(res, err);
   }
 };
 
 // DELETE /api/appointments/:id
 const deleteAppointment = async (req, res) => {
   try {
-    const appointment = await Appointment.findByPk(req.params.id);
+    const appointment = await Appointment.findOne({ where: { id: req.params.id, ...req.appointmentScope } });
     if (!appointment) {
       return res.status(404).json({ message: 'Appointment not found.' });
     }

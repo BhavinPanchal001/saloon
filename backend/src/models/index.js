@@ -284,6 +284,7 @@ module.exports = {
   Customer,
   CustomerLedger,
   Appointment,
+  AppointmentRequest: require("./AppointmentRequest"),
   PosTerminal,
   PosShift,
   PosShiftMovement,

@@ -10,13 +10,13 @@ import g6 from "@/assets/g6.jpg";
 import hero from "@/assets/hero.jpg";
 
 const services = [
-  { icon: Scissors, title: "Hair Styling", desc: "Precision cuts, soft layers, editorial blowouts.", duration: "60–90 min", from: "RM 1,800", img: "/hairsytlish.jpg" },
-  { icon: Droplets, title: "Hair Spa", desc: "Cold-pressed botanicals to restore softness and shine.", duration: "75 min", from: "RM 2,400", img: "/hair spa.jpg" },
-  { icon: Brush, title: "Makeup", desc: "Dewy day looks to luminous evenings.", duration: "60 min", from: "RM 2,200", img: hero },
-  { icon: Flower2, title: "Facial Treatments", desc: "Lymphatic massage with hand-blended serums.", duration: "75 min", from: "RM 3,200", img: g1 },
-  { icon: Sparkles, title: "Skincare Rituals", desc: "Custom regimens for visibly luminous skin.", duration: "60 min", from: "RM 2,800", img: "/skincaresalon.jpg" },
-  { icon: Hand, title: "Nail Art", desc: "Sculpted nails, minimalist or signature finishes.", duration: "60 min", from: "RM 1,400", img: g4 },
-  { icon: Crown, title: "Signature Experience", desc: "Our curated salon ritual for a complete transformation.", duration: "Half day", from: "RM 19,999", img: "/salon_interior.png" },
+  { icon: Scissors, title: "Hair Styling", desc: "Precision cuts, soft layers, editorial blowouts.", img: "/hairsytlish.jpg" },
+  { icon: Droplets, title: "Hair Spa", desc: "Cold-pressed botanicals to restore softness and shine.", img: "/hair spa.jpg" },
+  { icon: Brush, title: "Makeup", desc: "Dewy day looks to luminous evenings.", img: hero },
+  { icon: Flower2, title: "Facial Treatments", desc: "Lymphatic massage with hand-blended serums.", img: g1 },
+  { icon: Sparkles, title: "Skincare Rituals", desc: "Custom regimens for visibly luminous skin.", img: "/skincaresalon.jpg" },
+  { icon: Hand, title: "Nail Art", desc: "Sculpted nails, minimalist or signature finishes.", img: g4 },
+  { icon: Crown, title: "Signature Experience", desc: "Our curated salon ritual for a complete transformation.", img: "/salon_interior.png" },
 ];
 
 export default function Services() {
@@ -88,10 +88,11 @@ export default function Services() {
                       </div>
 
                       <div className="hidden sm:flex flex-col items-end gap-1">
-                        <div className="text-[10px] uppercase tracking-widest text-muted-foreground">From</div>
-                        <div className="font-display text-lg text-primary">{s.from}</div>
+                        <div className="text-[10px] uppercase tracking-widest text-muted-foreground">Pricing</div>
+                        <div className="font-display text-lg text-primary">By salon</div>
                         <a
                           href="#booking"
+                          onClick={() => window.dispatchEvent(new CustomEvent("glowy-select-service", { detail: s.title }))}
                           className={`text-[10px] uppercase tracking-widest transition-all ${isActive ? "text-gold opacity-100" : "text-gold/60 opacity-0 group-hover:opacity-100"
                             } hover:text-primary border-b border-gold/30`}
                         >
@@ -137,10 +138,11 @@ export default function Services() {
                     <h4 className="font-display text-3xl">{a.title}</h4>
                     <div className="mt-4 flex items-center justify-between">
                       <div className="flex items-center gap-2 text-xs text-primary-foreground/80">
-                        <Clock size={13} className="text-gold" /> {a.duration}
+                        <Clock size={13} className="text-gold" /> Choose a salon for details
                       </div>
                       <a
                         href="#booking"
+                        onClick={() => window.dispatchEvent(new CustomEvent("glowy-select-service", { detail: a.title }))}
                         className="inline-flex items-center gap-2 rounded-full bg-gold text-primary px-4 py-2 text-xs hover:bg-gold-soft transition-colors"
                       >
                         Book Now

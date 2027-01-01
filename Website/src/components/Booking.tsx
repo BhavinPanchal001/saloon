@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import { motion, AnimatePresence, type Variants } from "framer-motion";
 import { useCustomerAuth } from "@/hooks/useCustomerAuth";
 import {
@@ -28,50 +28,23 @@ import { FadeIn, SectionLabel } from "./Section";
 import { toast } from "sonner";
 
 /* ── Service catalogue ─────────────────────────────── */
-const services = [
-  {
-    icon: Scissors,
-    title: "Hair Styling",
-    duration: "60–90 min",
-    price: "RM 1,800",
-  },
-  {
-    icon: Droplets,
-    title: "Hair Spa",
-    duration: "75 min",
-    price: "RM 2,400",
-  },
-  {
-    icon: Brush,
-    title: "Makeup",
-    duration: "60 min",
-    price: "RM 2,200",
-  },
-  {
-    icon: Flower2,
-    title: "Facial Treatments",
-    duration: "75 min",
-    price: "RM 3,200",
-  },
-  {
-    icon: Sparkles,
-    title: "Skincare Rituals",
-    duration: "60 min",
-    price: "RM 2,800",
-  },
-  {
-    icon: Hand,
-    title: "Nail Art",
-    duration: "60 min",
-    price: "RM 1,400",
-  },
-  {
-    icon: Crown,
-    title: "Signature Experience",
-    duration: "Half day",
-    price: "RM 19,999",
-  },
-];
+type Offering = {
+  id: number;
+  name: string;
+  duration?: number;
+  outletIds: number[];
+  price: number;
+  outletPrices?: Record<number, number>;
+};
+type Catalog = {
+  outlets: { id: number; name: string; city: string }[];
+  services: Offering[];
+  packages: Offering[];
+};
+const icons: Record<string, typeof Scissors> = {
+  "Hair Styling": Scissors, "Hair Spa": Droplets, Makeup: Brush,
+  "Facial Treatments": Flower2, "Skincare Rituals": Sparkles, "Nail Art": Hand,
+};
 
 const timeSlots = [
   "10:00 AM",
@@ -126,7 +99,52 @@ export default function Booking() {
   const { user } = useCustomerAuth();
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState(1);
-  const [selectedService, setSelectedService] = useState<number | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [catalogError, setCatalogError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [outletId, setOutletId] = useState<number | null>(null);
+  const [selectedService, setSelectedService] = useState<string | null>(null);
+  const [bookingError, setBookingError] = useState("");
+  const errorNotice = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (bookingError) errorNotice.current?.scrollIntoView({ block: "center" });
+  }, [bookingError]);
+  const [reference, setReference] = useState<number | null>(null);
+  const request = useRef<{ signature: string; id: string } | null>(null);
+  const outlet = catalog?.outlets.find(item => item.id === outletId);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setCatalogError(false);
+    fetch(API_BASE + "/appointments/public/services", { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const data: Catalog = await response.json();
+        if (!data.outlets.length || !Array.isArray(data.services) || !Array.isArray(data.packages)) throw new Error();
+        if (!controller.signal.aborted) {
+          setCatalog(data);
+          setOutletId(data.outlets[0].id);
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setCatalogError(true); });
+    return () => controller.abort();
+  }, [attempt]);
+
+  const services = useMemo(() => {
+    if (!catalog || !outletId) return [];
+    const options = (list: Offering[], isPackage: boolean) => list
+      .filter(s => !s.outletIds?.length || s.outletIds.map(Number).includes(outletId))
+      .map(s => ({
+        key: (isPackage ? "package-" : "service-") + s.id,
+        serviceId: isPackage ? undefined : s.id,
+        packageId: isPackage ? s.id : undefined,
+        title: s.name,
+        icon: isPackage ? Crown : icons[s.name] || Sparkles,
+        price: "RM " + (s.outletPrices?.[outletId] ?? s.price).toLocaleString("en-MY"),
+        duration: s.duration ? s.duration + " min" : "Time to be confirmed",
+      }));
+    return [...options(catalog.services, false), ...options(catalog.packages, true)];
+  }, [catalog, outletId]);
   const [date, setDate] = useState<Date | undefined>(undefined);
   const [time, setTime] = useState("");
   const [firstName, setFirstName] = useState("");
@@ -152,64 +170,78 @@ export default function Booking() {
       if (user.phone) setPhone((prev) => prev || user.phone);
       if (user.email) setEmail((prev) => prev || user.email || "");
     }
-  }, [user]);
+  }, [user, submitted]);
+
+  const validation = useMemo(() => {
+    if (fullName.length > 100) return "Enter a name of up to 100 characters.";
+    if (phone.trim() && (!/^\+?[\d ()-]+$/.test(phone.trim()) || phone.trim().length > 20 ||
+      !/^\d{7,15}$/.test(phone.replace(/\D/g, "")))) return "Enter a valid phone number with 7 to 15 digits.";
+    if (email.trim() && (email.trim().length > 150 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) return "Enter a valid email address.";
+    return "";
+  }, [fullName, phone, email]);
 
   const today = useMemo(() => new Date(), []);
 
   const canProceed = useMemo(() => {
-    if (step === 0) return selectedService !== null;
+    if (step === 0) return services.some(s => s.key === selectedService);
     if (step === 1) return date !== undefined && time !== "";
-    if (step === 2) return firstName.trim() !== "" && phone.trim() !== "";
+    if (step === 2) return firstName.trim() !== "" && phone.trim() !== "" && !validation;
     return true;
-  }, [step, selectedService, date, time, firstName, phone]);
+  }, [step, selectedService, services, date, time, firstName, phone, validation]);
 
   const selectedServiceData =
-    selectedService !== null ? services[selectedService] : null;
+    services.find(item => item.key === selectedService);
+
+  useEffect(() => {
+    const select = (event: Event) => {
+      if (isSubmitting || submitted || step !== 0) return;
+      const title = (event as CustomEvent<string>).detail;
+      const option = services.find(s => s.title.toLowerCase() === title.toLowerCase());
+      setSelectedService(option?.key ?? null);
+      setBookingError(option ? "" : "Choose an available service for this outlet below.");
+    };
+    window.addEventListener("glowy-select-service", select);
+    return () => window.removeEventListener("glowy-select-service", select);
+  }, [services, step, submitted, isSubmitting]);
 
   const handleConfirmBooking = useCallback(async () => {
+    if (!date || !outlet || !selectedServiceData) return;
     setIsSubmitting(true);
+    setBookingError("");
     try {
-      const formattedDate = date
-        ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
-        : "";
-
-      const res = await fetch(`${API_BASE}/appointments/public`, {
+      const payload = {
+        name: fullName, phone: phone.trim(), email: email.trim() || undefined,
+        service: selectedServiceData.title, serviceId: selectedServiceData.serviceId,
+        packageId: selectedServiceData.packageId, outletId: outlet.id,
+        date: [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"),
+          String(date.getDate()).padStart(2, "0")].join("-"),
+        time, notes: notes.trim() || undefined,
+      };
+      const signature = JSON.stringify(payload);
+      if (request.current?.signature !== signature) {
+        request.current = { signature, id: crypto.randomUUID() };
+      }
+      const res = await fetch(API_BASE + "/appointments/public", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          customerId: user?.id || undefined,
-          name: fullName || firstName.trim(),
-          phone: phone.trim(),
-          email: email.trim() || undefined,
-          service: selectedServiceData?.title || "",
-          date: formattedDate,
-          time,
-          notes: notes.trim() || undefined,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, requestId: request.current.id }),
+        signal: AbortSignal.timeout(20000),
       });
-
-      const data = await res.json().catch(() => ({}));
+      const data = await res.json();
       if (!res.ok) {
-        toast.error(data.message || "Failed to submit reservation. Please try again.");
+        setBookingError(data.message || "Unable to submit your request. Please try again.");
         return;
       }
-
-      toast.success("Reservation confirmed!", {
-        description: `We'll confirm ${selectedServiceData?.title} on ${formattedDate} at ${time} shortly.`,
-      });
+      if (!Number.isInteger(data?.appointment?.id)) throw new Error("Missing booking reference");
+      setReference(data.appointment.id);
       setSubmitted(true);
-    } catch (err: any) {
-      console.error("Booking submission error:", err);
-      toast.success("Reservation received!", {
-        description: `We'll confirm your reservation shortly.`,
-      });
-      setSubmitted(true);
+      toast.success("Appointment request received.");
+    } catch {
+      setBookingError("We couldn’t verify your booking. Your details are still here. Check your connection and retry.");
     } finally {
       setIsSubmitting(false);
     }
-  }, [date, fullName, firstName, phone, email, selectedServiceData, time, notes]);
+  }, [date, fullName, phone, email, selectedServiceData, time, notes, outlet]);
 
   const goNext = useCallback(async () => {
     if (!canProceed || isSubmitting) return;
@@ -223,6 +255,7 @@ export default function Booking() {
 
   const goBack = useCallback(() => {
     if (isSubmitting) return;
+    setBookingError("");
     setDirection(-1);
     setStep((s) => Math.max(s - 1, 0));
   }, [isSubmitting]);
@@ -238,6 +271,9 @@ export default function Booking() {
     setPhone("");
     setEmail("");
     setNotes("");
+    request.current = null;
+    setReference(null);
+    setBookingError("");
     setSubmitted(false);
   }, []);
 
@@ -355,8 +391,8 @@ export default function Booking() {
                     <Sparkles size={32} className="text-gold" />
                   </div>
                   <h3 className="font-display text-3xl md:text-4xl text-primary">
-                    Your glow is{" "}
-                    <em className="gold-text not-italic">booked.</em>
+                    Request{" "}
+                    <em className="gold-text not-italic">received.</em>
                   </h3>
                   <p className="mt-4 text-muted-foreground max-w-md">
                     We've received your appointment request for{" "}
@@ -374,7 +410,7 @@ export default function Booking() {
                     </span>{" "}
                     at{" "}
                     <span className="text-primary font-medium">{time}</span>.
-                    We'll confirm your booking shortly.
+                    Awaiting confirmation from {outlet?.name}. Reference #{reference}.
                   </p>
                   <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
                     <a
@@ -410,17 +446,28 @@ export default function Booking() {
                         Choose your ritual
                       </h3>
                       <p className="text-sm text-muted-foreground mb-6">
-                        Select the service that speaks to you.
+                        Select your salon and service.
                       </p>
+                      {catalogError ? (
+                        <div role="alert">Booking options are unavailable. <button type="button" className="underline" onClick={() => setAttempt(n => n + 1)}>Retry</button></div>
+                      ) : !catalog ? <p>Loading booking options…</p> : (
+                        <label className="block mb-4">Salon
+                          <select className="block w-full border rounded-xl p-3 mt-1" value={outletId ?? ""}
+                            onChange={e => { setOutletId(Number(e.target.value)); setSelectedService(null); setBookingError(""); }}>
+                            {catalog.outlets.map(o => <option key={o.id} value={o.id}>{o.name} {o.city}</option>)}
+                          </select>
+                        </label>
+                      )}
+                      {catalog && !services.length && <p>No online options for this salon.</p>}
                       <div className="grid sm:grid-cols-2 gap-3">
-                        {services.map((s, i) => {
+                        {services.map(s => {
                           const Icon = s.icon;
-                          const isSelected = selectedService === i;
+                          const isSelected = selectedService === s.key;
                           return (
                             <button
-                              key={s.title}
+                              key={s.key}
                               type="button"
-                              onClick={() => setSelectedService(i)}
+                              onClick={() => { setSelectedService(s.key); setBookingError(""); }}
                               className={`group relative flex items-center gap-4 rounded-2xl border p-4 text-left transition-all duration-200 cursor-pointer hover:-translate-y-0.5 active:scale-[0.99] ${
                                 isSelected
                                   ? "border-gold bg-gold/5 shadow-soft"
@@ -645,11 +692,11 @@ export default function Booking() {
                         Review your booking
                       </h3>
                       <p className="text-sm text-muted-foreground mb-6">
-                        Please confirm all details are correct.
+                        Please confirm your details for {outlet?.name}.
                       </p>
                       <div className="max-w-lg space-y-4">
                         {/* Service */}
-                        <div className="flex items-center gap-4 p-4 rounded-2xl bg-cream/50 border border-border/30">
+                        <div className="flex flex-wrap items-center gap-3 p-4 [overflow-wrap:anywhere] rounded-2xl bg-cream/50 border border-border/30">
                           <div className="w-10 h-10 rounded-xl bg-gold/15 flex items-center justify-center">
                             <selectedServiceData.icon
                               size={18}
@@ -664,7 +711,7 @@ export default function Booking() {
                               {selectedServiceData.title}
                             </div>
                           </div>
-                          <div className="ml-auto text-right">
+                          <div className="sm:ml-auto sm:text-right">
                             <div className="text-xs text-muted-foreground flex items-center gap-1">
                               <Clock size={11} className="text-gold" />
                               {selectedServiceData.duration}
@@ -706,22 +753,22 @@ export default function Booking() {
                           <div className="w-10 h-10 rounded-xl bg-gold/15 flex items-center justify-center">
                             <User size={18} className="text-gold" />
                           </div>
-                          <div>
+                          <div className="min-w-0 [overflow-wrap:anywhere]">
                             <div className="text-xs uppercase tracking-widest text-muted-foreground">
                               Guest
                             </div>
                             <div className="font-display text-lg text-primary">
                               {fullName || "Guest"}
                             </div>
-                            <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                              <span className="flex items-center gap-1">
+                            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                              <span className="flex min-w-0 max-w-full items-center gap-1">
                                 <Phone size={12} />
                                 {phone}
                               </span>
                               {email && (
-                                <span className="flex items-center gap-1">
+                                <span className="flex min-w-0 max-w-full items-center gap-1">
                                   <Mail size={12} />
-                                  {email}
+                                  <span className="min-w-0">{email}</span>
                                 </span>
                               )}
                             </div>
@@ -730,7 +777,7 @@ export default function Booking() {
 
                         {/* Notes */}
                         {notes && (
-                          <div className="p-4 rounded-2xl bg-cream/50 border border-border/30">
+                          <div className="p-4 [overflow-wrap:anywhere] rounded-2xl bg-cream/50 border border-border/30">
                             <div className="text-xs uppercase tracking-widest text-muted-foreground mb-1 flex items-center gap-2">
                               <MessageSquare
                                 size={12}
@@ -752,10 +799,12 @@ export default function Booking() {
           </div>
 
           {/* Bottom controls */}
+          {step === 2 && validation && <p role="alert" className="mx-5 mt-3 text-sm text-red-700">{validation}</p>}
+          {bookingError && <p ref={errorNotice} role="alert" className="mx-5 mt-3 text-sm text-red-700">{bookingError}</p>}
           {!submitted && (
-            <div className="px-8 md:px-12 pb-8">
+            <div className="px-4 sm:px-8 md:px-12 pb-8">
               <div className="gold-divider mb-6" />
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={goBack}
@@ -773,7 +822,7 @@ export default function Booking() {
                   type="button"
                   onClick={goNext}
                   disabled={!canProceed || isSubmitting}
-                  className={`group inline-flex items-center gap-2 rounded-full px-7 py-3 text-sm transition-all duration-200 cursor-pointer ${
+                  className={`group inline-flex items-center gap-2 rounded-full px-4 sm:px-7 py-3 text-sm transition-all duration-200 cursor-pointer ${
                     canProceed && !isSubmitting
                       ? step === 3
                         ? "bg-gradient-to-r from-gold to-gold-soft text-primary shadow-glow hover:scale-105 active:scale-95"
@@ -789,7 +838,7 @@ export default function Booking() {
                   ) : step === 3 ? (
                     <>
                       <Sparkles size={16} />
-                      Confirm Booking
+                      {bookingError ? "Retry Booking" : "Confirm Booking"}
                     </>
                   ) : (
                     <>

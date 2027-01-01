@@ -1815,6 +1815,12 @@ export const fetchCustomerCreditReportAPI = async () => {
 
 // ─── Appointments API ─────────────────────────────────────────────────────────
 
+export const fetchAppointmentServices = async () => {
+  const response = await fetch(`${API_BASE}/appointments/public/services`);
+  const { services } = await handleResponse(response);
+  return services;
+};
+
 export const fetchAppointmentsAPI = async (params = {}) => {
   const query = new URLSearchParams(params).toString();
   const res = await fetch(`${API_BASE}/appointments?${query}`, {

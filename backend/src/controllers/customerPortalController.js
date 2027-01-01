@@ -1,3 +1,5 @@
+const { chronological } = require('../utils/appointmentValues');
+const { applyOutletPrices } = require('../services/appointmentCatalog');
 const jwt = require('jsonwebtoken');
 const { Op } = require('sequelize');
 const { Customer, Appointment, Outlet, Service, Staff } = require('../models');
@@ -241,6 +243,8 @@ const getCustomerAppointments = async (req, res) => {
       ],
     });
 
+    await applyOutletPrices(appointments);
+    appointments.sort((a, b) => chronological(b, a));
     // Classify into upcoming and past for client convenience
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
@@ -315,6 +319,10 @@ const cancelCustomerAppointment = async (req, res) => {
       return res.status(400).json({ message: 'Completed appointments cannot be cancelled.' });
     }
 
+    if (!['requested', 'confirmed'].includes(appointment.status)) {
+      return res.status(400).json({ message: 'Only pending or confirmed visits can be cancelled online.' });
+    }
+
     const cancelNote = reason
       ? `[Cancelled by Customer: ${reason.trim()}]`
       : '[Cancelled by Customer from Website]';
@@ -323,10 +331,11 @@ const cancelCustomerAppointment = async (req, res) => {
       ? `${appointment.notes}\n${cancelNote}`
       : cancelNote;
 
-    await appointment.update({
-      status: 'cancelled',
-      notes: updatedNotes,
+    const [updated] = await Appointment.update({ status: 'cancelled', notes: updatedNotes }, {
+      where: { id: appointment.id, status: appointment.status, updatedAt: appointment.updatedAt },
     });
+    if (!updated) return res.status(409).json({ message: 'Appointment changed. Please refresh and try again.' });
+    await appointment.reload();
 
     return res.json({
       success: true,
